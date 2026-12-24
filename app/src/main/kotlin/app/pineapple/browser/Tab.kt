@@ -23,8 +23,10 @@ class Tab(info: TabInfo) {
     var canGoForward by mutableStateOf(false)
     var secure by mutableStateOf(true)
     var desktop by mutableStateOf(false)
-    /** Address of a playing video that the native player can open. */
-    var video by mutableStateOf<String?>(null)
+    /** The page's video, when the native player can open it. */
+    var video by mutableStateOf<app.pineapple.core.Stream?>(null)
+    /** Waiting for the page to say where its video is up to. */
+    var onTime: ((Double) -> Unit)? = null
     /** How many passages are new since the last visit. */
     var changes by mutableStateOf(0)
     /** The page's text, for handing to the assistant. In memory only. */

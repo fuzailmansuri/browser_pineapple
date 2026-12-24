@@ -348,13 +348,10 @@ private fun Dock(
     }
 }
 
-/** Appears on pages known to have HDR video. It always plays inside the browser. */
+/** Appears once the page has a video the native player can open. It always plays inside the browser. */
 @Composable
 private fun HdrButton(browser: Browser, tab: Tab) {
-    val app = HdrSite.forUrl(tab.info.url)
-    val video = tab.video
-    if (app == null && video == null) return
-    Chip("HDR", "Play here in HDR") { if (video != null) browser.openVideo(video) else browser.openHdrView(tab.info.url) }
+    if (tab.video != null || HdrSite.forUrl(tab.info.url) != null) Chip("HDR", "Play in HDR") { browser.playHdr(tab) }
 }
 
 @Composable

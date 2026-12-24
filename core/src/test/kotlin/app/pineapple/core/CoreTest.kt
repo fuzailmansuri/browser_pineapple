@@ -56,7 +56,6 @@ class CoreTest {
     @Test fun hdrApps() {
         assertEquals(HdrSite.YOUTUBE, HdrSite.forUrl("https://m.youtube.com/watch?v=1"))
         assertEquals(HdrSite.YOUTUBE, HdrSite.forUrl("https://youtu.be/abc"))
-        assertEquals(HdrSite.NETFLIX, HdrSite.forUrl("https://www.netflix.com/in/title/80"))
         assertNull(HdrSite.forUrl("https://www.youtube.com/")); assertNull(HdrSite.forUrl("https://youtube.com.evil.net/watch"))
     }
 
@@ -73,19 +72,33 @@ class CoreTest {
         assertNull(TextSearch.query("a")); assertNull(TextSearch.query("* OR"  .take(1)))
     }
 
-    @Test fun hdrStatusNeverOverclaims() {
-        val base = HdrStatus(true, decodes = true, offered = true)
-        assertTrue("screen" in HdrStatus(false).headline)
-        assertTrue("Choose" in base.headline)
-        assertTrue("no HDR" in base.copy(offered = false).headline)
-        assertTrue("isn't confirmed" in base.copy(stream = "pq", peak = 1f).headline)
-        assertTrue("isn't confirmed" in base.copy(stream = "pq").headline)
-        assertEquals("Playing in HDR", base.copy(stream = "pq", peak = 2f).headline)
-        assertTrue("Playing in HDR" != base.copy(stream = "bt709", peak = 2f).headline)
-        assertTrue("off" in base.copy(on = false, stream = "pq", peak = 2f).headline)
+    @Test fun youTubeIds() {
+        assertEquals("LXb3EKWsInQ", YouTube.videoId("https://m.youtube.com/watch?pp=x&v=LXb3EKWsInQ&t=3#a"))
+        assertEquals("LXb3EKWsInQ", YouTube.videoId("https://www.youtube.com/shorts/LXb3EKWsInQ?x=1"))
+        assertEquals("LXb3EKWsInQ", YouTube.videoId("https://youtu.be/LXb3EKWsInQ"))
+        assertEquals("LXb3EKWsInQ", YouTube.videoId("https://www.youtube.com/embed/LXb3EKWsInQ?rel=0"))
+        assertNull(YouTube.videoId("https://www.youtube.com/feed/subscriptions")); assertNull(YouTube.videoId("https://www.youtube.com/subscriptions"))
+        assertNull(YouTube.videoId("https://youtube.com.evil.net/watch?v=LXb3EKWsInQ")); assertNull(YouTube.videoId("https://www.youtube.com/watch?v=x"))
     }
 
-    @Test fun adHosts() {
-        assertTrue(AdHosts.blocks("securepubads.g.doubleclick.net")); assertTrue(!AdHosts.blocks("www.youtube.com")); assertTrue(!AdHosts.blocks("notcriteo.com")); assertTrue(!AdHosts.blocks(""))
+    @Test fun manifestKeepsHdrOnly() {
+        val sdr = YtFormat(315, "https://a/?x=1&y=2", "video/webm", "vp9", 9, "0-1", "2-3", 3840, 2160, 60)
+        val hdr = sdr.copy(itag = 337, codecs = "vp9.2", transfer = 16)
+        val sound = YtFormat(251, "https://a/s", "audio/webm", "opus", 1, "0-1", "2-3", sampleRate = 48000)
+        val m = YouTube.manifest(listOf(sdr, hdr, sound), 61_005)
+        assertTrue("id=\"337\"" in m && "id=\"251\"" in m && "id=\"315\"" !in m && "x=1&amp;y=2" in m && "PT61.005S" in m && "vp09.02.51.10.01.09.16.09.00" in m)
+        assertTrue("id=\"315\"" in YouTube.manifest(listOf(sdr, sound), 1000))
+    }
+
+    @Test fun cookiesStayWithTheirHost() {
+        val s = Stream("https://video.example/a.m3u8?t=|1", Stream.Kind.HLS, headers = mapOf("Cookie" to "id=1", "Authorization" to "x", "Referer" to "https://example/"))
+        assertEquals("id=1", s.headersFor("video.example")["Cookie"])
+        assertEquals(setOf("Referer"), s.headersFor("cdn.other").keys)
+        assertEquals(setOf("Referer"), s.headersFor(null).keys)
+    }
+
+    @Test fun tenBit() {
+        assertTrue(isTenBit("hvc1.2.4.L153.B0,mp4a.40.2") && isTenBit("av01.0.13M.10.0.110.09.16.09.0") && isTenBit("vp09.02.51.10") && isTenBit("dvh1.05.06"))
+        assertTrue(!isTenBit("hvc1.1.6.L93.B0") && !isTenBit("avc1.64002A") && !isTenBit("av01.0.13M.08") && !isTenBit(null) && !isTenBit("vp9"))
     }
 }

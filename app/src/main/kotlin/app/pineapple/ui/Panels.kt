@@ -95,7 +95,7 @@ fun PageMenuContent(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () 
     Group {
         Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { onClose(); browser.engine.showPanel() })
         Line("Ask Coconut about this page", "Your own AI, offline on this phone", { onClose(); browser.askCoconut(tab) })
-        Line("Open in HDR view", "Experimental. Separate sign-ins, basic ad blocking", { onClose(); browser.openHdrView(tab.info.url) })
+        Line("Play video in HDR", if (tab.video == null && app.pineapple.core.HdrSite.forUrl(tab.info.url) == null) "Start a video on this page first" else "Real HDR when the site has it, HDR Boost when it doesn't", { onClose(); browser.playHdr(tab) })
         Line("Find in page", onClick = onFind)
         Line("Desktop site", trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
         Line("Pin tab", "Other tabs close after a day unused", trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
@@ -147,11 +147,11 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Clear history and cache", onClick = browser::clearBrowsingData, leading = Symbol(Icons.Default.Delete))
                 Line("Sign out of all sites", onClick = { sure = true }, leading = Symbol(Icons.AutoMirrored.Default.ExitToApp))
             }
-            Group("HDR", "Normal tabs don't show HDR. The HDR view opens a page in Android's own web engine and tells you whether HDR is available. It keeps its own sign-ins and has only basic ad blocking.") {
+            Group("HDR", "The HDR player opens a page's video outside the page. The label in its corner says HDR for real HDR video, or HDR Boost for ordinary video with raised highlights. Copy-protected video, as on Netflix, only plays in its own page or app.") {
                 Line("Photos", "Real HDR photos, or HDR Boost for normal ones", leading = Symbol(Icons.Default.Star))
-                Line("Videos", "Tap the HDR button beside the address, or Open in HDR view in the page menu", leading = Symbol(Icons.Default.PlayArrow))
+                Line("Videos", "Tap the HDR button beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
             }
-            Group("About") { Line("Pineapple 0.4.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
+            Group("About") { Line("Pineapple 0.5.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
         }
     }
     if (sure) AlertDialog({ sure = false }, { TextButton({ sure = false; browser.signOutEverywhere() }) { Text("Sign out") } }, dismissButton = { TextButton({ sure = false }) { Text("Cancel") } }, title = { Text("Sign out of all sites?") }, text = { Text("This deletes cookies and site data in every space.") })

@@ -1,5 +1,11 @@
 package app.pineapple.browser
 
+import kotlin.coroutines.resume
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
+import app.pineapple.hdr.VideoRequest
+import app.pineapple.core.YouTube
+import app.pineapple.core.Stream
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
@@ -270,14 +276,6 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }
     }
 
-    /** Shows the page in Android's own web engine, which may output HDR. */
-    fun openHdrView(url: String) {
-        if (!url.startsWith("http")) { notice = "Open a web page first"; return }
-        if (current?.info?.private == true) { notice = "The HDR view is not private, so it is off in private tabs"; return }
-        PlaybackService.pause()
-        context.startActivity(app.pineapple.hdr.HdrWebActivity.open(context, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-
     fun suggestions(query: String) = Suggest.rank(query, visits, System.currentTimeMillis())
 
     fun clearBrowsingData() {
@@ -289,8 +287,6 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     }
 
     fun signOutEverywhere() {
-        android.webkit.CookieManager.getInstance().removeAllCookies(null)
-        android.webkit.WebStorage.getInstance().deleteAllData()
         engine.runtime.storageController.clearData(StorageController.ClearFlags.SITE_DATA)
         notice = "Signed out of all sites"
         current?.session?.reload()
@@ -436,10 +432,28 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }
     }
 
+    /** Plays the page's video in the native HDR player, from where the page had got to. */
+    fun playHdr(tab: Tab) {
+        val stream = tab.video
+        val id = YouTube.videoId(tab.info.url) ?: stream?.let { YouTube.videoId(it.url) }
+        if (id == null && stream == null) { notice = "Start the video first, then try again"; return }
+        PlaybackService.pause()
+        scope.launch {
+            val at = tab.port?.let { port ->
+                withTimeoutOrNull(400) { suspendCancellableCoroutine { c -> tab.onTime = { t -> tab.onTime = null; if (c.isActive) c.resume(t) }; port.postMessage(JSONObject().put("type", "time")) } }
+            }
+            tab.onTime = null
+            openVideo(VideoRequest(id, stream.takeIf { id == null }, tab.info.title, ((at ?: 0.0) * 1000).toLong()))
+        }
+    }
+
     fun openVideo(url: String) {
         PlaybackService.pause()
-        context.startActivity(HdrActivity.video(context, url, current?.info?.url.orEmpty()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val page = current?.info
+        openVideo(VideoRequest(null, Stream(url, Stream.Kind.FILE, headers = page?.let { mapOf("Referer" to it.url) }.orEmpty()), page?.title.orEmpty(), 0))
     }
+
+    private fun openVideo(request: VideoRequest) = context.startActivity(HdrActivity.video(context, request).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     private fun connect(tab: Tab, s: GeckoSession) {
         engine.attach(s, tab, { url, title, text -> onText(tab, url, title, text) }) { icon -> loadIcon(tab.info.url, icon) }

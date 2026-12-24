@@ -56,10 +56,9 @@ object Suggest {
     private fun score(v: Visit, now: Long) = kotlin.math.ln(1.0 + v.count) / (1.0 + (now - v.last).coerceAtLeast(0) / (7.0 * Tabs.DAY))
 }
 
-/** Sites known to have HDR video. */
+/** Sites whose HDR video needs its own way in. */
 enum class HdrSite {
     YOUTUBE,
-    NETFLIX,
     ;
 
     companion object {
@@ -69,7 +68,6 @@ enum class HdrSite {
             return when {
                 host == "youtu.be" && path.isNotEmpty() -> YOUTUBE
                 (host == "youtube.com" || host == "m.youtube.com") && (path.startsWith("watch") || path.startsWith("shorts/")) -> YOUTUBE
-                host == "netflix.com" && (path.startsWith("title/") || path.startsWith("watch/") || "/title/" in path) -> NETFLIX
                 else -> null
             }
         }

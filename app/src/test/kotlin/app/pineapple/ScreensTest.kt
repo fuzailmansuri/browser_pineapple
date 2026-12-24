@@ -73,7 +73,7 @@ class ScreensTest {
             listOf(
                 TabInfo("1", "a", "https://en.wikipedia.org/wiki/Pineapple", "Pineapple - Wikipedia", lastUsed = now),
                 TabInfo("2", "a", "https://www.theverge.com/", "The Verge", lastUsed = now),
-                TabInfo("3", "a", "https://m.youtube.com/watch?v=1", "Costa Rica in 4K HDR", lastUsed = now),
+                TabInfo("3", "a", "https://m.youtube.com/watch?v=LXb3EKWsInQ", "Costa Rica in 4K HDR", lastUsed = now),
                 TabInfo("4", "a", "https://mail.google.com", "Inbox", pinned = true),
                 TabInfo("5", "a", "https://old.example", "Old tab", lastUsed = 0),
             ),
@@ -107,10 +107,9 @@ class ScreensTest {
     }
 
     @Test fun page() { show(browser("3")); shot("page"); 
-        rule.onNodeWithContentDescription("Play here in HDR").performClick()
-        val opened = org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity
-        assertEquals("app.pineapple.hdr.HdrWebActivity", opened.component?.className)
-        assertEquals("https://m.youtube.com/watch?v=1", opened.getStringExtra("url"))
+        rule.onNodeWithContentDescription("Play in HDR").performClick()
+        rule.mainClock.advanceTimeBy(1000); rule.waitUntil(5000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)); org.robolectric.Shadows.shadowOf(rule.activity).peekNextStartedActivity() != null }
+        assertEquals("app.pineapple.hdr.HdrActivity", org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity.component?.className)
     }
 
     @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun pageDark() { show(browser("3")); shot("page-dark") }
@@ -204,4 +203,16 @@ class ScreensTest {
 
     @Test fun loading() { val b = browser("3"); show(b); rule.waitForIdle(); rule.mainClock.autoAdvance = false; rule.runOnUiThread { b.current!!.progress = 0.5f; b.current!!.painted = false; b.previews.clear() }; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeBy(1000)
         File("build/screens/loading.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+
+    /** A real answer from YouTube, parsed the way the player will. */
+    @Test fun youTubeAnswerBecomesAnHdrManifest() {
+        val file = File(System.getenv("YT_FIXTURE") ?: return)
+        val p = app.pineapple.hdr.YouTubeClient.parse(org.json.JSONObject(file.readText()))
+        org.junit.Assert.assertTrue(p.hdr)
+        val m = androidx.media3.exoplayer.dash.manifest.DashManifestParser().parse(android.net.Uri.EMPTY, p.manifest!!.byteInputStream())
+        val formats = m.getPeriod(0).adaptationSets.flatMap { s -> s.representations.map { it.format } }
+        println(formats.joinToString("\n") { "${it.id} ${it.sampleMimeType} ${it.codecs} ${it.width}x${it.height} ${it.frameRate}" })
+        org.junit.Assert.assertTrue(formats.any { it.height == 2160 } && formats.none { it.id == "315" } && formats.any { it.sampleMimeType == "audio/opus" })
+        org.junit.Assert.assertTrue(m.getPeriod(0).adaptationSets.flatMap { it.representations }.all { it.index != null || it.indexUri != null })
+    }
 }

@@ -10,14 +10,20 @@ send({ type: "icon", url: icons[0]?.href ?? location.origin + "/favicon.ico" });
 
 document.addEventListener("playing", e => {
   const src = e.target.currentSrc;
-  if (e.target instanceof HTMLVideoElement && src?.startsWith("http")) send({ type: "video", url: src });
+  if (e.target instanceof HTMLVideoElement && src?.startsWith("http")) browser.runtime.sendMessage({ type: "file", url: src }).then(send);
 }, true);
+browser.runtime.onMessage.addListener(m => { if (m.type === "video") send(m); });
+browser.runtime.sendMessage({ type: "found" }).then(m => { if (m) send(m); }).catch(() => {});
 
 // The page's passages of text: for searching pages by content, and for marking what is new since last time.
 const passages = [];
 let marked = [], at = -1;
 const port = browser.runtime.connectNative("pineapple");
 port.onMessage.addListener(m => {
+  if (m.type === "time") {
+    const v = [...document.querySelectorAll("video")].sort((a, b) => b.clientWidth - a.clientWidth)[0];
+    port.postMessage({ type: "time", at: Number.isFinite(v?.duration) ? v.currentTime : 0 });
+  }
   if (m.type === "fresh") marked = m.at.map(i => passages[i]).filter(Boolean);
   if (m.type === "next" && marked.length) {
     for (const e of marked) { e.style.setProperty("background-color", "#ffd84d", "important"); e.style.setProperty("color", "#1b1600", "important"); }

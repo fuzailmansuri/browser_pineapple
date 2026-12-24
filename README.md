@@ -6,7 +6,8 @@ A fast, one-handed Android browser with ad blocking built in.
 - **Ad blocking.** uBlock Origin, bundled and active before the first page loads.
 - **Spaces.** Each has its own color, favorites and tabs, and can keep separate sign-ins.
 - **One dock.** Tap to type, drag sideways to change tabs, drag up to see everything.
-- **HDR viewer.** Photos and plain video files open in the display's HDR mode. HDR Boost adds highlights to normal photos.
+- **HDR player.** The HDR button plays a page's video in Pineapple's own player: YouTube's HDR tracks, or the HLS, DASH or plain file the page itself loads. Ordinary video gets HDR Boost, which raises highlights in real time.
+- **HDR photos.** Pictures open in the display's HDR mode. HDR Boost adds highlights to normal photos.
 
 ## Build
 
@@ -30,7 +31,7 @@ uBlock Origin's version and checksum sit in the same file. Its filter lists upda
 
 ## Limits
 
-- Normal tabs do not show HDR. The HDR button opens the page in the HDR view, which uses Android's WebView with its own sign-ins and only basic ad blocking. Whether HDR appears there depends on the phone; the bar at the bottom reports it.
+- Normal tabs do not show HDR; the player does. Copy-protected video (Netflix and similar) cannot open in it. YouTube is asked for its streams signed out, in the way its headset app asks. That is outside YouTube's terms, private and age-restricted videos will not open, and it can stop working whenever YouTube changes.
 - No sync with Chrome or Firefox accounts.
 
 ## Third-party code

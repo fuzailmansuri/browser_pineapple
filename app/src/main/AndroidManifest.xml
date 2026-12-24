@@ -54,12 +54,6 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density"
             android:exported="false"
             android:theme="@style/Theme.Pineapple.Viewer" />
-        <activity
-            android:name=".hdr.HdrWebActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"
-            android:exported="false"
-            android:theme="@style/Theme.Pineapple.Viewer" />
-        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
         <service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

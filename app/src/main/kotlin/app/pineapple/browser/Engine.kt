@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.pineapple.core.Stream
 import org.json.JSONObject
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
@@ -95,6 +96,7 @@ class Engine(context: Context) {
                     port.setDelegate(object : WebExtension.PortDelegate {
                         override fun onPortMessage(message: Any, from: WebExtension.Port) {
                             val m = message as? JSONObject ?: return
+                            if (m.optString("type") == "time" && tab.port == from) { tab.onTime?.invoke(m.optDouble("at", 0.0)); return }
                             val lines = m.optJSONArray("text") ?: return
                             // The address comes from the engine, not from the page.
                             if (tab.port == from) texts[tab.id]?.invoke(from.sender.url, m.optString("title"), List(lines.length()) { lines.optString(it) })
@@ -106,7 +108,7 @@ class Engine(context: Context) {
                     val m = message as? JSONObject ?: return null
                     val url = m.optString("url").takeIf { it.startsWith("http") } ?: return null
                     when (m.optString("type")) {
-                        "video" -> tab.video = url
+                        "video" -> if (sender.isTopLevel) tab.video = stream(url, m)
                         "icon" -> if (sender.isTopLevel) icons[tab.id]?.invoke(url)
                     }
                     return null
@@ -122,6 +124,11 @@ class Engine(context: Context) {
                 override fun onOpenPopup(e: WebExtension, a: WebExtension.Action) = openPanel()
             })
         }
+    }
+
+    private fun stream(url: String, m: JSONObject): Stream {
+        val h = m.optJSONObject("headers")
+        return Stream(url, when (m.optString("kind")) { "hls" -> Stream.Kind.HLS; "dash" -> Stream.Kind.DASH; else -> Stream.Kind.FILE }, m.optBoolean("hdr"), h?.keys()?.asSequence()?.associateWith { h.optString(it) }.orEmpty())
     }
 
     private val actions = object : WebExtension.ActionDelegate {
