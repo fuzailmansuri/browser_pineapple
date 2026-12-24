@@ -111,10 +111,32 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     /** Call once the UI is up. Wakes the last tab, unless a link is about to open in its place. */
     fun start(link: Boolean, engine: Boolean = true) {
         if (started) return
-        if (engine) { this.engine; started = true }
+        if (engine) { connectEngine(); started = true }
         if (!link) current?.let(::select)
         refreshVisits()
+        scope.launch {
+            // Icons seen before, so favourites and tabs never start as bare letters.
+            val known = withContext(Dispatchers.IO) { iconDir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.take(80).mapNotNull { f -> BitmapFactory.decodeFile(f.path)?.let { f.name to it } } }
+            known.forEach { (host, icon) -> icons.putIfAbsent(host, icon) }
+        }
     }
+
+    private fun connectEngine() {
+        engine.onOptions = { engine.closePanel(); blockerSettings() }
+        engine.openTab = { url ->
+            engine.closePanel()
+            val session = GeckoSession(GeckoSessionSettings.Builder().useTrackingProtection(true).suspendMediaWhenInactive(false).build())
+            selectOnceOpen(newTab(url, false, session), session)
+            session
+        }
+    }
+
+    /** The engine must open a session it asked for before anything else touches it. */
+    private fun selectOnceOpen(tab: Tab, session: GeckoSession) {
+        scope.launch { while (!session.isOpen && tab.session == session) delay(16); if (tab in tabs) select(tab) }
+    }
+
+    private val iconDir by lazy { File(context.cacheDir, "icons").apply { mkdirs() } }
 
     /** False until the engine exists, so drawing the first frame never waits for it. */
     var started by mutableStateOf(false)
@@ -348,7 +370,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     /** Refreshes the current tab's preview. The engine copies the pixels in the background. */
     fun capture() {
         val tab = current ?: return
-        val from = view?.takeIf { it.session != null && it.session === tab.session && tab.painted } ?: return
+        val from = view?.takeIf { it.session != null && it.session === tab.session && tab.painted && tab.progress == 1f } ?: return
         runCatching { from.capturePixels() }.getOrNull()?.accept({ full ->
             if (full != null) scope.launch {
                 previews[tab.id] = withContext(Dispatchers.Default) {
@@ -412,8 +434,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {
                 val s2 = GeckoSession(settings(tab))
                 val child = newTab(uri, tab.info.private, s2, tab.id)
-                // The engine must open the session before anything else touches it.
-                scope.launch { while (!s2.isOpen && child.session == s2) delay(16); if (child in tabs) select(child) }
+                selectOnceOpen(child, s2)
                 return GeckoResult.fromValue(s2)
             }
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> = GeckoResult.fromValue(errorPage(uri.orEmpty(), error))
@@ -514,7 +535,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     private fun loadIcon(page: String, icon: String) {
         val host = Urls.host(page)
         if (host.isEmpty() || host in icons) return
-        val cache = File(context.cacheDir, "icons").apply { mkdirs() }.resolve(host)
+        val cache = iconDir.resolve(host)
         scope.launch {
             val hit = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(cache.path) }
             if (hit != null) icons[host] = hit else fetch(icon, cache) { ok ->

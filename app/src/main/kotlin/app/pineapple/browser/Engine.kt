@@ -39,6 +39,9 @@ class Engine(context: Context) {
     /** uBlock's own panel for the current page, while open. */
     var panel by mutableStateOf<GeckoSession?>(null)
         private set
+    /** Opens a tab for an extension and returns its session, which the engine then opens. */
+    var openTab: ((String) -> GeckoSession)? = null
+    var onOptions: (() -> Unit)? = null
     private var helper: WebExtension? = null
     private var action: WebExtension.Action? = null
     private val attached = HashMap<GeckoSession, Tab>()
@@ -62,6 +65,10 @@ class Engine(context: Context) {
     private fun blockerReady(ext: WebExtension) {
         ublock = ext
         ext.setActionDelegate(actions)
+        ext.tabDelegate = object : WebExtension.TabDelegate {
+            override fun onNewTab(source: WebExtension, details: WebExtension.CreateTabDetails): GeckoResult<GeckoSession>? = openTab?.let { GeckoResult.fromValue(it(details.url.orEmpty())) }
+            override fun onOpenOptionsPage(source: WebExtension) { onOptions?.invoke() }
+        }
         attached.forEach { (s, t) -> listen(s, t) }
         ready.complete(null)
     }

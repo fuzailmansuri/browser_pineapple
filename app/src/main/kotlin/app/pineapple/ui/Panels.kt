@@ -66,7 +66,7 @@ import java.time.temporal.IsoFields
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PageMenu(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) = ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true)) {
+fun PageMenu(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) = ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surface) {
     PageMenuContent(browser, tab, onClose, onFind, onHistory, onSettings)
 }
 
@@ -182,7 +182,7 @@ fun Dialogs(browser: Browser) {
     browser.ask?.let { ask -> androidx.compose.runtime.key(ask) { AskDialog(ask, browser::answered) } }
     browser.menu?.let { m ->
         val close = { browser.menu = null }
-        ModalBottomSheet(close) {
+        ModalBottomSheet(close, containerColor = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
                 (m.link ?: m.image ?: m.video)?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) }
                 m.link?.let { link ->

@@ -132,7 +132,9 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
                     if (tab != null) {
                         Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), 0) }) {
                             page(tab, Modifier.fillMaxSize())
-                            if (!tab.painted) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                            if (!tab.painted) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                                browser.previews[tab.id]?.let { Preview(tab.info.url, it, browser.icons, Modifier.fillMaxSize(), 64.dp) }
+                            }
                             if (!full) { Corners(); Loading(tab) }
                         }
                         if (!full) for (step in intArrayOf(-1, 1)) Neighbour(browser, step, Modifier.offset { IntOffset((slide.value + step * width).roundToInt(), 0) })
