@@ -5,7 +5,7 @@ object Urls {
         "fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "yclid", "twclid", "ttclid", "igshid", "igsh",
         "mc_eid", "mc_cid", "_hsenc", "_hsmi", "mkt_tok", "vero_id", "oly_enc_id", "oly_anon_id", "s_cid", "srsltid",
     )
-    private val SCHEME = Regex("^(https?|file|about|data|view-source):.*", RegexOption.IGNORE_CASE)
+    private val SCHEME = Regex("^(https?://|about:|view-source:).*", RegexOption.IGNORE_CASE)
     private val HOSTLIKE = Regex("""^([\w-]+\.)+[a-zA-Z][\w-]+(:\d+)?([/?#].*)?$|^localhost(:\d+)?([/?#].*)?$|^\d{1,3}(\.\d{1,3}){3}(:\d+)?([/?#].*)?$""")
 
     /** Drops known tracking parameters and leaves every other byte of the URL untouched. */
@@ -32,8 +32,10 @@ object Urls {
         }
     }
 
-    fun isMediaManifestOrFile(url: String): Boolean {
-        val path = url.substringBefore('?').substringBefore('#').lowercase()
-        return listOf(".m3u8", ".mpd", ".mp4", ".webm", ".mkv", ".mov").any(path::endsWith)
+    /** Host without a leading `www.`, for display and matching. */
+    fun host(url: String): String {
+        if ("://" !in url) return ""
+        return url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
+            .substringAfterLast('@').substringBefore(':').lowercase().removePrefix("www.")
     }
 }

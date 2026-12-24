@@ -1,0 +1,511 @@
+package app.pineapple.browser
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.MediaStore
+import android.util.Base64
+import android.webkit.URLUtil
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.pineapple.PlaybackService
+import app.pineapple.core.Favorite
+import app.pineapple.core.HdrApp
+import app.pineapple.core.Space
+import app.pineapple.core.Suggest
+import app.pineapple.core.TabInfo
+import app.pineapple.core.Tabs
+import app.pineapple.core.Urls
+import app.pineapple.core.Visit
+import app.pineapple.hdr.HdrActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebRequest
+import org.mozilla.geckoview.WebRequestError
+import org.mozilla.geckoview.WebResponse
+import java.io.File
+import java.util.UUID
+
+class LinkMenu(val link: String?, val image: String?, val video: String?)
+
+/** All browser state. The UI reads it; only this class touches engine sessions. */
+class Browser(private val context: Context, private val scope: CoroutineScope, private val store: Store, engine: () -> Engine) {
+    val engine by lazy(engine)
+    private val prefs = context.getSharedPreferences("pineapple", Context.MODE_PRIVATE)
+
+    val spaces = mutableStateListOf<Space>()
+    val tabs = mutableStateListOf<Tab>()
+    val favorites = mutableStateMapOf<String, List<Favorite>>()
+    var space by mutableStateOf("")
+        private set
+    var current by mutableStateOf<Tab?>(null)
+        private set
+    var fullScreen by mutableStateOf(false)
+        private set
+    var ask by mutableStateOf<Ask?>(null)
+        private set
+    var menu by mutableStateOf<LinkMenu?>(null)
+    var notice by mutableStateOf<String?>(null)
+    val icons = mutableStateMapOf<String, Bitmap>()
+    var visits by mutableStateOf<List<Visit>>(emptyList())
+        private set
+    var host: Host? = null
+
+    var searchEngine by mutableStateOf(SearchEngine.entries.find { it.name == prefs.getString("search", null) } ?: SearchEngine.GOOGLE)
+        private set
+    fun chooseSearch(e: SearchEngine) { searchEngine = e; prefs.edit().putString("search", e.name).apply() }
+
+    private val asks = ArrayDeque<Ask>()
+    private val lastTab = HashMap<String, String>()
+    private var saving: Job? = null
+
+    init {
+        val saved = store.load()
+        if (saved == null || saved.spaces.isEmpty()) {
+            spaces.add(Space(newId(), "Personal", 0))
+            favorites[spaces[0].id] = STARTERS
+            space = spaces[0].id
+        } else {
+            spaces.addAll(saved.spaces)
+            favorites.putAll(saved.favorites)
+            space = saved.space.takeIf { id -> spaces.any { it.id == id } } ?: spaces[0].id
+            val stale = Tabs.stale(saved.tabs, saved.current, System.currentTimeMillis())
+            saved.tabs.filter { it.id !in stale }.forEach { t -> tabs.add(Tab(t).apply { state = saved.states[t.id]?.let { runCatching { GeckoSession.SessionState.fromString(it) }.getOrNull() } }) }
+            current = tabs.find { it.id == saved.current }
+        }
+    }
+
+    fun spaceOf(id: String = space) = spaces.first { it.id == id }
+    fun list(id: String = space) = Tabs.ordered(tabs.map { it.info }, id).map { i -> tabs.first { it.id == i.id } }
+
+    // Opening and moving between tabs
+
+    /** Call once the UI is up: wakes the tab that was open last time. */
+    fun start() {
+        if (started) return
+        engine
+        started = true
+        current?.let(::select)
+        refreshVisits()
+    }
+
+    /** False until the engine exists, so drawing the first frame never waits for it. */
+    var started by mutableStateOf(false)
+        private set
+
+    fun open(input: String, private: Boolean = false, background: Boolean = false) {
+        val tab = newTab(Urls.clean(Urls.fromInput(input, searchEngine.template)), private)
+        if (background) notice = "Opened in the background" else select(tab)
+    }
+
+    fun navigate(input: String) {
+        val tab = current ?: return open(input)
+        tab.session?.loadUri(Urls.clean(Urls.fromInput(input, searchEngine.template))) ?: open(input)
+    }
+
+    fun select(tab: Tab) {
+        current?.takeIf { it != tab }?.session?.setActive(false)
+        exitFullScreen()
+        tab.info = tab.info.copy(lastUsed = System.currentTimeMillis())
+        current = tab
+        space = tab.info.space
+        lastTab[space] = tab.id
+        wake(tab)
+        tab.session?.setActive(true)
+        sleepExcess(MAX_LIVE)
+        save()
+    }
+
+    fun swipe(step: Int): Boolean {
+        val next = Tabs.neighbour(tabs.map { it.info }, space, current?.id, step) ?: return false
+        select(tabs.first { it.id == next.id })
+        return true
+    }
+
+    fun close(tab: Tab) {
+        val order = list(tab.info.space)
+        val at = order.indexOf(tab)
+        tabs.remove(tab)
+        sleep(tab, keepState = false)
+        if (current == tab) {
+            current = null
+            val next = tabs.find { it.id == tab.opener } ?: order.getOrNull(at + 1) ?: order.getOrNull(at - 1)
+            if (next != null) select(next)
+        }
+        save()
+    }
+
+    fun clearToday() { list().filter { !it.info.pinned }.forEach { t -> tabs.remove(t); sleep(t, false); if (current == t) current = null }; save() }
+
+    fun home() { current?.session?.setActive(false); current = null; save() }
+
+    fun togglePin(tab: Tab) { tab.info = tab.info.copy(pinned = !tab.info.pinned); save() }
+
+    fun toggleFavorite(tab: Tab) {
+        val all = favorites[tab.info.space].orEmpty()
+        val there = all.any { it.url == tab.info.url }
+        favorites[tab.info.space] = if (there) all.filter { it.url != tab.info.url } else all + Favorite(tab.info.url, tab.info.title.ifEmpty { Urls.host(tab.info.url) })
+        save()
+    }
+
+    fun isFavorite(tab: Tab) = favorites[tab.info.space].orEmpty().any { it.url == tab.info.url }
+
+    fun openFavorite(f: Favorite) = tabs.find { it.info.space == space && Urls.host(it.info.url) == Urls.host(f.url) && !it.info.private }?.let(::select) ?: open(f.url)
+
+    // Spaces
+
+    fun switchSpace(id: String) {
+        if (id == space) return
+        current?.session?.setActive(false)
+        space = id
+        current = null
+        tabs.find { it.id == lastTab[id] }?.let(::select)
+        save()
+    }
+
+    fun addSpace(name: String, color: Int, ownLogins: Boolean) {
+        val s = Space(newId(), name.ifBlank { "Space ${spaces.size + 1}" }, color, ownLogins)
+        spaces.add(s)
+        switchSpace(s.id)
+    }
+
+    fun editSpace(id: String, name: String, color: Int) {
+        val at = spaces.indexOfFirst { it.id == id }
+        spaces[at] = spaces[at].copy(name = name.ifBlank { spaces[at].name }, color = color)
+        save()
+    }
+
+    fun removeSpace(id: String) {
+        if (spaces.size == 1) return
+        val gone = spaceOf(id)
+        if (space == id) switchSpace(spaces.first { it.id != id }.id)
+        tabs.filter { it.info.space == id }.forEach { tabs.remove(it); sleep(it, false) }
+        favorites.remove(id)
+        spaces.remove(gone)
+        if (gone.ownLogins) engine.runtime.storageController.clearDataForSessionContext(id)
+        save()
+    }
+
+    // Page actions
+
+    fun back(): Boolean = when {
+        fullScreen -> { exitFullScreen(); true }
+        current?.canGoBack == true -> { current?.session?.goBack(); true }
+        current?.opener != null -> { current?.let(::close); true }
+        else -> false
+    }
+
+    fun exitFullScreen() { if (fullScreen) current?.session?.exitFullScreen() }
+
+    fun toggleDesktop(tab: Tab) {
+        tab.desktop = !tab.desktop
+        tab.session?.let {
+            it.settings.userAgentMode = if (tab.desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+            it.settings.viewportMode = if (tab.desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+            it.reload()
+        }
+    }
+
+    fun openInApp(app: HdrApp, url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(app.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { context.startActivity(intent); current?.session?.setActive(false) } catch (_: ActivityNotFoundException) { notice = "${app.label} is not installed" }
+    }
+
+    fun suggestions(query: String) = Suggest.rank(query, visits, System.currentTimeMillis())
+
+    fun clearBrowsingData() {
+        store.clearHistory()
+        visits = emptyList()
+        // Not SITE_DATA: that would sign the user out everywhere.
+        engine.runtime.storageController.clearData(StorageController.ClearFlags.ALL_CACHES)
+        notice = "History and cache cleared"
+    }
+
+    fun signOutEverywhere() {
+        engine.runtime.storageController.clearData(StorageController.ClearFlags.SITE_DATA)
+        notice = "Signed out of all sites"
+        current?.session?.reload()
+    }
+
+    /** Fetches with the engine's cookies, so images behind a sign-in still work. */
+    fun fetch(url: String, to: File, done: (Boolean) -> Unit) {
+        val request = WebRequest.Builder(url).apply { current?.info?.url?.let(::referrer) }.build()
+        GeckoWebExecutor(engine.runtime).fetch(request).accept({ r ->
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { runCatching { check(r!!.statusCode in 200..299); r.body!!.use { i -> to.outputStream().use { i.copyTo(it) } } }.isSuccess }
+                done(ok)
+            }
+        }, { scope.launch { done(false) } })
+    }
+
+    fun download(url: String) {
+        GeckoWebExecutor(engine.runtime).fetch(WebRequest.Builder(url).apply { current?.info?.url?.let(::referrer) }.build())
+            .accept({ r -> scope.launch { if (r != null) save(r) } }, { scope.launch { notice = "Download failed" } })
+    }
+
+    fun answered() { ask = asks.removeFirstOrNull() }
+
+    // Sessions
+
+    private fun newTab(url: String, private: Boolean, session: GeckoSession? = null, opener: String? = null): Tab {
+        val tab = Tab(TabInfo(newId(), space, url, private = private, lastUsed = System.currentTimeMillis()))
+        tab.opener = opener
+        if (session != null) { tab.session = session; connect(tab, session) }
+        tabs.add(tab)
+        return tab
+    }
+
+    private fun settings(tab: Tab) = GeckoSessionSettings.Builder()
+        .usePrivateMode(tab.info.private)
+        .contextId(tab.info.space.takeIf { !tab.info.private && spaceOf(it).ownLogins })
+        .useTrackingProtection(true)
+        .suspendMediaWhenInactive(false)
+        .build()
+
+    private fun wake(tab: Tab) {
+        if (tab.session != null) return
+        val s = GeckoSession(settings(tab))
+        tab.session = s
+        connect(tab, s)
+        s.open(engine.runtime)
+        // Waiting for uBlock only matters for the very first page after launch.
+        engine.ready.accept({
+            if (tab.session == s) tab.state?.let(s::restoreState) ?: s.loadUri(tab.info.url)
+        }, {})
+    }
+
+    private fun sleep(tab: Tab, keepState: Boolean) {
+        val s = tab.session ?: return
+        tab.session = null
+        tab.video = null
+        if (!keepState) tab.state = null
+        engine.detach(s)
+        if (s.isOpen) s.close()
+    }
+
+    private fun sleepExcess(max: Int) = tabs.filter { it.session != null && it != current }.sortedByDescending { it.info.lastUsed }.drop(max - 1).forEach { sleep(it, true) }
+
+    fun trimMemory() = sleepExcess(1)
+
+    /** Hidden pages stop drawing and slow their timers; audio keeps playing. */
+    fun visible(on: Boolean) { current?.session?.takeIf { it.isOpen }?.setActive(on) }
+
+    fun find(text: String, back: Boolean = false, done: (Int, Int) -> Unit) {
+        val finder = current?.session?.finder ?: return
+        finder.displayFlags = GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL
+        finder.find(text, if (back) GeckoSession.FINDER_FIND_BACKWARDS else GeckoSession.FINDER_FIND_FORWARD).accept({ r -> if (r != null) done(if (r.found) r.current else 0, r.total) }, {})
+    }
+
+    fun endFind() { current?.session?.finder?.clear() }
+
+    fun blockerSettings() { engine.ublock?.metaData?.optionsPageUrl?.let { select(newTab(it, false)) } }
+
+    fun openPhoto(url: String) {
+        val file = File(context.cacheDir, "photo")
+        fetch(url, file) { ok ->
+            if (ok) context.startActivity(HdrActivity.photo(context, file).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else notice = "The picture could not be loaded"
+        }
+    }
+
+    fun openVideo(url: String) = context.startActivity(HdrActivity.video(context, url, current?.info?.url.orEmpty()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    private fun connect(tab: Tab, s: GeckoSession) {
+        engine.attach(s, tab) { icon -> loadIcon(tab.info.url, icon) }
+        s.promptDelegate = PagePrompts({ enqueue(it) }, { host })
+        s.permissionDelegate = Permissions()
+        s.mediaSessionDelegate = PlaybackService.Watcher(context, tab.info.private)
+        s.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) { tab.progress = 0.05f; tab.video = null }
+            override fun onProgressChange(session: GeckoSession, progress: Int) { tab.progress = progress / 100f }
+            override fun onPageStop(session: GeckoSession, success: Boolean) { tab.progress = 1f }
+            override fun onSecurityChange(session: GeckoSession, info: GeckoSession.ProgressDelegate.SecurityInformation) { tab.secure = info.isSecure }
+            override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) { tab.state = state; save() }
+        }
+        s.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onLocationChange(session: GeckoSession, url: String?, perms: List<GeckoSession.PermissionDelegate.ContentPermission>, gesture: Boolean) {
+                if (url == null || url == "about:blank") return
+                tab.info = tab.info.copy(url = url)
+                if (!tab.info.private && url.startsWith("http")) scope.launch(Dispatchers.IO) { store.visit(url, System.currentTimeMillis()) }
+                save()
+            }
+            override fun onCanGoBack(session: GeckoSession, can: Boolean) { tab.canGoBack = can }
+            override fun onCanGoForward(session: GeckoSession, can: Boolean) { tab.canGoForward = can }
+            override fun onLoadRequest(session: GeckoSession, r: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                if (Regex("^(https?|about|data|blob|javascript|moz-extension|view-source):", RegexOption.IGNORE_CASE).containsMatchIn(r.uri)) return GeckoResult.allow()
+                if (r.hasUserGesture) openExternal(r.uri)
+                return GeckoResult.deny()
+            }
+            // Sign-in pop-ups arrive here and must keep their link to the page that opened them.
+            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {
+                val s2 = GeckoSession(settings(tab))
+                val child = newTab(uri, tab.info.private, s2, tab.id)
+                scope.launch { select(child) }
+                return GeckoResult.fromValue(s2)
+            }
+            override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> = GeckoResult.fromValue(errorPage(uri.orEmpty(), error))
+        }
+        s.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+                tab.info = tab.info.copy(title = title.orEmpty())
+                val url = tab.info.url
+                if (!tab.info.private && !title.isNullOrEmpty()) scope.launch(Dispatchers.IO) { store.title(url, title); refreshVisits() }
+            }
+            override fun onFullScreen(session: GeckoSession, on: Boolean) { if (tab == current) fullScreen = on }
+            override fun onCloseRequest(session: GeckoSession) = close(tab)
+            override fun onContextMenu(session: GeckoSession, x: Int, y: Int, e: GeckoSession.ContentDelegate.ContextElement) {
+                val image = e.srcUri.takeIf { e.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE }
+                val video = e.srcUri.takeIf { e.type == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO && it?.startsWith("http") == true }
+                if (e.linkUri != null || image != null || video != null) menu = LinkMenu(e.linkUri, image, video)
+            }
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) { scope.launch { save(response) } }
+            override fun onCrash(session: GeckoSession) = revive(tab)
+            override fun onKill(session: GeckoSession) = revive(tab)
+        }
+    }
+
+    /** Android may kill a page's process. The visible tab comes straight back; others wait until opened. */
+    private fun revive(tab: Tab) {
+        sleep(tab, true)
+        if (tab == current) { wake(tab); tab.session?.setActive(true) }
+    }
+
+    private fun enqueue(a: Ask) { if (ask == null) ask = a else asks.add(a) }
+
+    private inner class Permissions : GeckoSession.PermissionDelegate {
+        override fun onAndroidPermissionsRequest(s: GeckoSession, permissions: Array<String>?, callback: GeckoSession.PermissionDelegate.Callback) {
+            val h = host
+            if (h == null || permissions == null) callback.reject() else h.requestPermissions(permissions) { if (it) callback.grant() else callback.reject() }
+        }
+
+        override fun onContentPermissionRequest(s: GeckoSession, p: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int> {
+            val allow = GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+            val deny = GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+            val site = Urls.host(p.uri)
+            val question = when (p.permission) {
+                // Muted autoplay is how sites show animations; protected playback is how Netflix and Spotify work.
+                GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE, GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS,
+                GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE -> return GeckoResult.fromValue(allow)
+                GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> "$site wants to know your location"
+                GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS -> "${Urls.host(p.thirdPartyOrigin.orEmpty())} wants to use your sign-in on $site"
+                GeckoSession.PermissionDelegate.PERMISSION_LOCAL_NETWORK_ACCESS, GeckoSession.PermissionDelegate.PERMISSION_LOCAL_DEVICE_ACCESS -> "$site wants to connect to devices on your network"
+                else -> return GeckoResult.fromValue(deny)
+            }
+            val r = GeckoResult<Int>()
+            enqueue(Ask.Message(question, "", "Allow", "Don't allow", { r.complete(allow) }, { r.complete(deny) }, { r.complete(deny) }))
+            return r
+        }
+
+        override fun onMediaPermissionRequest(s: GeckoSession, uri: String, video: Array<GeckoSession.PermissionDelegate.MediaSource>?, audio: Array<GeckoSession.PermissionDelegate.MediaSource>?, callback: GeckoSession.PermissionDelegate.MediaCallback) {
+            val wants = listOfNotNull("camera".takeIf { !video.isNullOrEmpty() }, "microphone".takeIf { !audio.isNullOrEmpty() })
+            val needed = listOfNotNull(Manifest.permission.CAMERA.takeIf { !video.isNullOrEmpty() }, Manifest.permission.RECORD_AUDIO.takeIf { !audio.isNullOrEmpty() }).toTypedArray()
+            enqueue(Ask.Message("${Urls.host(uri)} wants to use your ${wants.joinToString(" and ")}", "", "Allow", "Don't allow", {
+                host?.requestPermissions(needed) { ok -> if (ok) callback.grant(video?.firstOrNull(), audio?.firstOrNull()) else callback.reject() } ?: callback.reject()
+            }, callback::reject, callback::reject))
+        }
+    }
+
+    /** Links meant for other apps. `intent:` links are stripped so a page cannot target private app screens. */
+    private fun openExternal(uri: String) {
+        val intent = runCatching {
+            if (uri.startsWith("intent:")) Intent.parseUri(uri, Intent.URI_INTENT_SCHEME).apply { component = null; selector = null; addCategory(Intent.CATEGORY_BROWSABLE) }
+            else Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+        }.getOrNull() ?: return
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        val fallback = intent.getStringExtra("browser_fallback_url")?.takeIf { it.startsWith("https://") }
+        enqueue(Ask.Message("Open another app?", uri.take(120), "Open", "Cancel", {
+            runCatching { context.startActivity(intent) }.onFailure { if (fallback != null) navigate(fallback) else notice = "No app can open this link" }
+        }, {}, {}))
+    }
+
+    private suspend fun save(r: WebResponse) {
+        val type = r.headers["Content-Type"]?.substringBefore(';') ?: "application/octet-stream"
+        val name = URLUtil.guessFileName(r.uri, r.headers["Content-Disposition"], type)
+        notice = "Downloading $name"
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                val resolver = context.contentResolver
+                val values = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, name); put(MediaStore.Downloads.MIME_TYPE, type); put(MediaStore.Downloads.IS_PENDING, 1) }
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
+                try {
+                    r.setReadTimeoutMillis(60_000)
+                    r.body!!.use { i -> resolver.openOutputStream(uri)!!.use { i.copyTo(it, 1 shl 16) } }
+                    resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
+            }.isSuccess
+        }
+        notice = if (ok) "$name saved to Downloads" else "$name could not be downloaded"
+    }
+
+    private fun loadIcon(page: String, icon: String) {
+        val host = Urls.host(page)
+        if (host.isEmpty() || host in icons) return
+        val cache = File(context.cacheDir, "icons").apply { mkdirs() }.resolve(host)
+        scope.launch {
+            val hit = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(cache.path) }
+            if (hit != null) icons[host] = hit else fetch(icon, cache) { ok ->
+                scope.launch { withContext(Dispatchers.IO) { if (ok) BitmapFactory.decodeFile(cache.path) else null }?.let { icons[host] = it } }
+            }
+        }
+    }
+
+    private fun refreshVisits() { scope.launch { visits = withContext(Dispatchers.IO) { store.visits() } } }
+
+    /** Batches bursts of changes into one write. */
+    private fun save() {
+        saving?.cancel()
+        saving = scope.launch { delay(800); flush() }
+    }
+
+    fun flush() {
+        val keep = tabs.filter { !it.info.private }
+        val infos = keep.map { it.info }
+        val states = keep.mapNotNull { t -> t.state?.let { t.id to it } }
+        val now = Saved(spaces.toList(), infos, favorites.toMap(), space, current?.takeIf { !it.info.private }?.id, emptyMap())
+        // Turning page states into text is the slow part, so it stays off the main thread.
+        scope.launch(Dispatchers.IO) { store.save(Saved(now.spaces, now.tabs, now.favorites, now.space, now.current, states.associate { (id, s) -> id to s.toString() })) }
+    }
+
+    private fun errorPage(uri: String, e: WebRequestError): String {
+        val (title, text) = when (e.category) {
+            WebRequestError.ERROR_CATEGORY_SECURITY -> "This connection is not safe" to "The site's certificate is not valid, so someone could be reading what you send. Pineapple did not open it."
+            WebRequestError.ERROR_CATEGORY_NETWORK -> "Can't reach this site" to "Check your connection, then try again."
+            WebRequestError.ERROR_CATEGORY_URI -> "Can't find this site" to "Check the address for typing mistakes."
+            WebRequestError.ERROR_CATEGORY_SAFEBROWSING -> "This site is dangerous" to "It has been reported for stealing information or installing harmful software."
+            else -> "This page didn't load" to "Try again in a moment."
+        }
+        val html = """<!doctype html><meta name=viewport content="width=device-width"><meta name=color-scheme content="light dark"><style>body{font:17px/1.5 system-ui;margin:0;min-height:90vh;display:flex;flex-direction:column;justify-content:center;padding:32px}h1{font-size:28px;line-height:1.2;margin:0 0 8px}p{margin:0;opacity:.7}</style><h1>$title</h1><p>$text</p><p style="margin-top:16px">${android.text.TextUtils.htmlEncode(Urls.host(uri))}</p>"""
+        return "data:text/html;charset=utf-8;base64," + Base64.encodeToString(html.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private companion object {
+        /** Tabs kept in memory; the rest sleep and restore where they were. */
+        const val MAX_LIVE = 5
+        val STARTERS = listOf(Favorite("https://m.youtube.com", "YouTube"), Favorite("https://mail.google.com", "Gmail"), Favorite("https://github.com", "GitHub"), Favorite("https://en.wikipedia.org", "Wikipedia"))
+        fun newId() = UUID.randomUUID().toString().take(8)
+    }
+}
+
+enum class SearchEngine(val label: String, val template: String) {
+    GOOGLE("Google", "https://www.google.com/search?q=%s"),
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q=%s"),
+    BRAVE("Brave Search", "https://search.brave.com/search?q=%s"),
+    BING("Bing", "https://www.bing.com/search?q=%s"),
+}

@@ -1,0 +1,116 @@
+package app.pineapple.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import app.pineapple.browser.Browser
+import app.pineapple.core.Urls
+
+/** One field for searching, addresses and jumping to open tabs. Results stack up from the keyboard. */
+@Composable
+fun CommandBar(browser: Browser, newTab: Boolean, onClose: () -> Unit) {
+    val here = if (newTab) "" else browser.current?.info?.url.orEmpty()
+    var text by remember { mutableStateOf(TextFieldValue(here, TextRange(0, here.length))) }
+    var private by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    fun go(input: String) { if (input.isBlank()) return; onClose(); if (newTab) browser.open(input, private) else browser.navigate(input) }
+
+    val query = if (text.text == here) "" else text.text.trim()
+    val open = remember(query) { if (query.isEmpty()) emptyList() else browser.tabs.filter { it != browser.current && (it.info.title.contains(query, true) || Urls.host(it.info.url).contains(query, true)) }.take(2) }
+    val visits = remember(query, browser.visits) { browser.suggestions(query).filter { v -> open.none { it.info.url == v.url } }.take(5) }
+
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().imePadding().padding(10.dp), Alignment.BottomCenter) {
+        Surface(Modifier.fillMaxWidth().clickable(null, null) {}, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.padding(vertical = 8.dp)) {
+                // Best match last, right above the field and the thumb.
+                visits.asReversed().forEach { v -> Line(v.title.ifEmpty { Urls.host(v.url) }, Urls.host(v.url), { go(v.url) }, { SiteIcon(v.url, browser.icons) }) }
+                open.asReversed().forEach { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }
+                if (newTab) Row(Modifier.padding(horizontal = 16.dp)) { FilterChip(private, { private = !private }, { Text("Private tab") }) }
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(Modifier.weight(1f)) {
+                        if (text.text.isEmpty()) Text("Search or enter address", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        BasicTextField(
+                            text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search or enter address" }, singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            // Private typing also asks the keyboard not to learn.
+                            keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Uri, ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { go(text.text) }),
+                        )
+                    }
+                    if (text.text.isNotEmpty()) IconButton({ text = TextFieldValue("") }) { Icon(Icons.Default.Close, "Clear") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FindBar(browser: Browser, onClose: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var at by remember { mutableStateOf(0 to 0) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    fun find(back: Boolean = false) = if (text.isEmpty()) { browser.endFind(); at = 0 to 0 } else browser.find(text, back) { a, b -> at = a to b }
+    Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(Modifier.weight(1f).height(44.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    if (text.isEmpty()) Text("Find in page", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    BasicTextField(text, { text = it; find() }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Find in page" }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { find() }))
+                }
+                if (text.isNotEmpty()) Text(if (at.second == 0) "None" else "${at.first} of ${at.second}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        IconButton({ find(true) }) { Icon(Icons.Default.KeyboardArrowUp, "Previous") }
+        IconButton({ find() }) { Icon(Icons.Default.KeyboardArrowDown, "Next") }
+        IconButton(onClose) { Icon(Icons.Default.Close, "Close") }
+    }
+}

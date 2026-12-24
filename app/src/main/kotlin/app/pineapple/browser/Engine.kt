@@ -1,0 +1,118 @@
+package app.pineapple.browser
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONObject
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebExtension
+
+/** The browser engine and its two bundled extensions: uBlock Origin and the page helper. */
+class Engine(context: Context) {
+    val runtime: GeckoRuntime = GeckoRuntime.create(
+        context,
+        GeckoRuntimeSettings.Builder()
+            .contentBlocking(
+                ContentBlocking.Settings.Builder()
+                    .antiTracking(ContentBlocking.AntiTracking.DEFAULT)
+                    .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.DEFAULT)
+                    .safeBrowsing(ContentBlocking.SafeBrowsing.DEFAULT)
+                    // Third-party cookies are kept but partitioned per site: tracking stops, sign-ins survive.
+                    .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)
+                    .queryParameterStrippingEnabled(true)
+                    .build(),
+            )
+            .globalPrivacyControlEnabled(true)
+            .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM)
+            .aboutConfigEnabled(false)
+            .consoleOutput(false)
+            .build(),
+    )
+
+    var ublock by mutableStateOf<WebExtension?>(null)
+        private set
+    /** uBlock's own panel for the current page, while open. */
+    var panel by mutableStateOf<GeckoSession?>(null)
+        private set
+    private var helper: WebExtension? = null
+    private var action: WebExtension.Action? = null
+    private val attached = HashMap<GeckoSession, Tab>()
+
+    /** Completes when blocking is active, so the first page never loads unprotected. */
+    val ready: GeckoResult<Void> = GeckoResult()
+
+    init {
+        val controller = runtime.webExtensionController
+        controller.ensureBuiltIn("resource://android/assets/helper/", "helper@pineapple.app").accept({ helper = it; attached.forEach { (s, t) -> listen(s, t) } }, {})
+        controller.ensureBuiltIn("resource://android/assets/ublock/", "uBlock0@raymondhill.net").accept(
+            { ext ->
+                ublock = ext
+                ext!!.setActionDelegate(actions)
+                attached.forEach { (s, t) -> listen(s, t) }
+                controller.setAllowedInPrivateBrowsing(ext, true)
+                ready.complete(null)
+            },
+            { ready.complete(null) },
+        )
+    }
+
+    /** Routes extension messages about [session] to its tab. Safe to call before the extensions load. */
+    fun attach(session: GeckoSession, tab: Tab, onIcon: (String) -> Unit) {
+        attached[session] = tab
+        icons[tab.id] = onIcon
+        listen(session, tab)
+    }
+
+    fun detach(session: GeckoSession) { attached.remove(session)?.let { icons.remove(it.id) } }
+
+    private val icons = HashMap<String, (String) -> Unit>()
+
+    private fun listen(session: GeckoSession, tab: Tab) {
+        helper?.let { ext ->
+            session.webExtensionController.setMessageDelegate(ext, object : WebExtension.MessageDelegate {
+                override fun onMessage(app: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
+                    val m = message as? JSONObject ?: return null
+                    val url = m.optString("url").takeIf { it.startsWith("http") } ?: return null
+                    when (m.optString("type")) {
+                        "video" -> tab.video = url
+                        "icon" -> if (sender.isTopLevel) icons[tab.id]?.invoke(url)
+                    }
+                    return null
+                }
+            }, "pineapple")
+        }
+        ublock?.let { ext ->
+            session.webExtensionController.setActionDelegate(ext, object : WebExtension.ActionDelegate {
+                override fun onBrowserAction(e: WebExtension, s: GeckoSession?, a: WebExtension.Action) {
+                    tab.blocked = a.badgeText.orEmpty()
+                }
+                override fun onTogglePopup(e: WebExtension, a: WebExtension.Action) = openPanel()
+                override fun onOpenPopup(e: WebExtension, a: WebExtension.Action) = openPanel()
+            })
+        }
+    }
+
+    private val actions = object : WebExtension.ActionDelegate {
+        override fun onBrowserAction(e: WebExtension, s: GeckoSession?, a: WebExtension.Action) { action = a }
+        override fun onTogglePopup(e: WebExtension, a: WebExtension.Action) = openPanel()
+        override fun onOpenPopup(e: WebExtension, a: WebExtension.Action) = openPanel()
+    }
+
+    fun showPanel() { action?.click() }
+
+    fun closePanel() { panel?.close(); panel = null }
+
+    private fun openPanel(): GeckoResult<GeckoSession> {
+        closePanel()
+        val s = GeckoSession()
+        s.contentDelegate = object : GeckoSession.ContentDelegate { override fun onCloseRequest(session: GeckoSession) = closePanel() }
+        s.open(runtime)
+        panel = s
+        return GeckoResult.fromValue(s)
+    }
+}

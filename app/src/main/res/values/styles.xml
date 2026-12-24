@@ -1,0 +1,10 @@
+<resources>
+    <color name="canvas">#FBE39D</color>
+    <color name="icon_back">#FFC93C</color>
+    <style name="Theme.Pineapple" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/canvas</item>
+    </style>
+    <style name="Theme.Pineapple.Viewer" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
