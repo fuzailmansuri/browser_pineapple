@@ -54,10 +54,10 @@ class CoreTest {
     }
 
     @Test fun hdrApps() {
-        assertEquals(HdrApp.YOUTUBE, HdrApp.forUrl("https://m.youtube.com/watch?v=1"))
-        assertEquals(HdrApp.YOUTUBE, HdrApp.forUrl("https://youtu.be/abc"))
-        assertEquals(HdrApp.NETFLIX, HdrApp.forUrl("https://www.netflix.com/in/title/80"))
-        assertNull(HdrApp.forUrl("https://www.youtube.com/")); assertNull(HdrApp.forUrl("https://youtube.com.evil.net/watch"))
+        assertEquals(HdrSite.YOUTUBE, HdrSite.forUrl("https://m.youtube.com/watch?v=1"))
+        assertEquals(HdrSite.YOUTUBE, HdrSite.forUrl("https://youtu.be/abc"))
+        assertEquals(HdrSite.NETFLIX, HdrSite.forUrl("https://www.netflix.com/in/title/80"))
+        assertNull(HdrSite.forUrl("https://www.youtube.com/")); assertNull(HdrSite.forUrl("https://youtube.com.evil.net/watch"))
     }
 
     @Test fun findsWhatChanged() {

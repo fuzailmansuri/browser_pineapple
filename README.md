@@ -30,7 +30,7 @@ uBlock Origin's version and checksum sit in the same file. Its filter lists upda
 
 ## Limits
 
-- Pages cannot show HDR: GeckoView keeps it off on Android. The dock offers the YouTube or Netflix app instead.
+- Normal tabs do not show HDR. The HDR button opens the page in the HDR view, which uses Android's WebView with its own sign-ins and only basic ad blocking. Whether HDR appears there depends on the phone; the bar at the bottom reports it.
 - No sync with Chrome or Firefox accounts.
 
 ## Third-party code

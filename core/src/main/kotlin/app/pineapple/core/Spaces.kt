@@ -56,14 +56,14 @@ object Suggest {
     private fun score(v: Visit, now: Long) = kotlin.math.ln(1.0 + v.count) / (1.0 + (now - v.last).coerceAtLeast(0) / (7.0 * Tabs.DAY))
 }
 
-/** Sites whose HDR streams only their own app can show. */
-enum class HdrApp(val label: String, val packageName: String) {
-    YOUTUBE("YouTube", "com.google.android.youtube"),
-    NETFLIX("Netflix", "com.netflix.mediaclient"),
+/** Sites known to have HDR video. */
+enum class HdrSite {
+    YOUTUBE,
+    NETFLIX,
     ;
 
     companion object {
-        fun forUrl(url: String): HdrApp? {
+        fun forUrl(url: String): HdrSite? {
             val host = Urls.host(url)
             val path = url.substringAfter("://").substringAfter('/', "")
             return when {

@@ -18,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.pineapple.PlaybackService
 import app.pineapple.core.Favorite
-import app.pineapple.core.HdrApp
 import app.pineapple.core.Space
 import app.pineapple.core.Suggest
 import app.pineapple.core.TabInfo
@@ -271,14 +270,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }
     }
 
-    fun openInApp(app: HdrApp, url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(app.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try { context.startActivity(intent); current?.session?.setActive(false) } catch (_: ActivityNotFoundException) { notice = "${app.label} is not installed" }
-    }
-
     /** Shows the page in Android's own web engine, which may output HDR. */
     fun openHdrView(url: String) {
         if (!url.startsWith("http")) { notice = "Open a web page first"; return }
+        if (current?.info?.private == true) { notice = "The HDR view is not private, so it is off in private tabs"; return }
+        PlaybackService.pause()
         context.startActivity(app.pineapple.hdr.HdrWebActivity.open(context, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -293,6 +289,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     }
 
     fun signOutEverywhere() {
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        android.webkit.WebStorage.getInstance().deleteAllData()
         engine.runtime.storageController.clearData(StorageController.ClearFlags.SITE_DATA)
         notice = "Signed out of all sites"
         current?.session?.reload()
@@ -438,7 +436,10 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }
     }
 
-    fun openVideo(url: String) = context.startActivity(HdrActivity.video(context, url, current?.info?.url.orEmpty()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun openVideo(url: String) {
+        PlaybackService.pause()
+        context.startActivity(HdrActivity.video(context, url, current?.info?.url.orEmpty()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     private fun connect(tab: Tab, s: GeckoSession) {
         engine.attach(s, tab, { url, title, text -> onText(tab, url, title, text) }) { icon -> loadIcon(tab.info.url, icon) }

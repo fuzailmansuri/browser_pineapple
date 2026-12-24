@@ -13,7 +13,7 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.webkit.WebStorage
+import android.webkit.PermissionRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -55,7 +55,7 @@ import java.io.ByteArrayInputStream
 
 /**
  * Shows a page in Android's own Chromium engine with the window in HDR mode, since the main engine does not output HDR.
- * It is a guest: it shares no sign-ins with the browser and forgets everything when closed.
+ * It keeps its own sign-ins, apart from the main engine's.
  */
 class HdrWebActivity : ComponentActivity() {
     private lateinit var web: WebView
@@ -83,6 +83,9 @@ class HdrWebActivity : ComponentActivity() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onShowCustomView(view: View, callback: CustomViewCallback) { leaveFull = callback; full = view; bars(false) }
+                /** Copy-protected video only; camera and microphone stay refused. */
+                override fun onPermissionRequest(request: PermissionRequest) =
+                    if (request.resources.all { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }) request.grant(request.resources) else request.deny()
                 override fun onHideCustomView() { full = null; leaveFull = null; bars(true) }
             }
             loadUrl(url)
@@ -131,8 +134,7 @@ class HdrWebActivity : ComponentActivity() {
             (web.parent as? ViewGroup)?.removeView(web)
             web.clearCache(true)
             web.destroy()
-            CookieManager.getInstance().removeAllCookies(null)
-            WebStorage.getInstance().deleteAllData()
+            CookieManager.getInstance().flush()
         }
         super.onDestroy()
     }

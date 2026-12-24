@@ -49,11 +49,14 @@ class PlaybackService : Service() {
         private fun update() { runCatching { context.startForegroundService(Intent(context, PlaybackService::class.java)) } }
     }
 
-    private companion object {
-        const val PAUSE = "pause"
-        const val PLAY = "play"
-        var media: MediaSession? = null
-        var playing = false
-        var title = "Playing"
+    companion object {
+        private const val PAUSE = "pause"
+        private const val PLAY = "play"
+        private var media: MediaSession? = null
+        private var playing = false
+        private var title = "Playing"
+
+        /** So a page does not keep sounding under another player. */
+        fun pause() { media?.pause() }
     }
 }

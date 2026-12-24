@@ -107,8 +107,7 @@ class ScreensTest {
     }
 
     @Test fun page() { show(browser("3")); shot("page"); 
-        rule.onNodeWithContentDescription("HDR options").performClick()
-        rule.onNodeWithText("Play here in HDR view").performClick()
+        rule.onNodeWithContentDescription("Play here in HDR").performClick()
         val opened = org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity
         assertEquals("app.pineapple.hdr.HdrWebActivity", opened.component?.className)
         assertEquals("https://m.youtube.com/watch?v=1", opened.getStringExtra("url"))

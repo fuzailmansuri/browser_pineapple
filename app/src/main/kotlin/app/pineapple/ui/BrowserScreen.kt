@@ -42,8 +42,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -86,7 +84,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.pineapple.browser.Browser
 import app.pineapple.browser.Tab
-import app.pineapple.core.HdrApp
+import app.pineapple.core.HdrSite
 import app.pineapple.core.Tabs
 import app.pineapple.core.Urls
 import kotlinx.coroutines.delay
@@ -350,21 +348,13 @@ private fun Dock(
     }
 }
 
-/** Appears only when this page has something that can play in HDR elsewhere. */
+/** Appears on pages known to have HDR video. It always plays inside the browser. */
 @Composable
 private fun HdrButton(browser: Browser, tab: Tab) {
-    val app = HdrApp.forUrl(tab.info.url)
+    val app = HdrSite.forUrl(tab.info.url)
     val video = tab.video
     if (app == null && video == null) return
-    if (app != HdrApp.YOUTUBE) return Chip("HDR", if (app != null) "Open in ${app.label} for HDR" else "Open video in HDR player") { if (app != null) browser.openInApp(app, tab.info.url) else browser.openVideo(video!!) }
-    var choosing by remember { mutableStateOf(false) }
-    Box {
-        Chip("HDR", "HDR options") { choosing = true }
-        DropdownMenu(choosing, { choosing = false }) {
-            DropdownMenuItem({ Text("Play here in HDR view") }, { choosing = false; browser.openHdrView(tab.info.url) })
-            DropdownMenuItem({ Text("Open YouTube app") }, { choosing = false; browser.openInApp(app, tab.info.url) })
-        }
-    }
+    Chip("HDR", "Play here in HDR") { if (video != null) browser.openVideo(video) else browser.openHdrView(tab.info.url) }
 }
 
 @Composable
