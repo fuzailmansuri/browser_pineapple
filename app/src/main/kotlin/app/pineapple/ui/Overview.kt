@@ -1,5 +1,11 @@
 package app.pineapple.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.toShape
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,13 +38,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,18 +91,27 @@ fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDr
                 browser.spaces.forEach { s ->
                     val on = s.id == browser.space
                     Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Tab) { browser.switchSpace(s.id) }.semantics { contentDescription = s.name; selected = on }, Alignment.Center) {
-                        Box(Modifier.size(if (on) 26.dp else 16.dp).then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.onBackground, CircleShape).padding(5.dp) else Modifier).clip(CircleShape).background(swatch(s.color)))
+                        Dot(swatch(s.color), on, MaterialTheme.colorScheme.onBackground)
                     }
                 }
                 IconButton({ adding = true }) { Icon(Icons.Default.Add, "New space", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            Surface(onNew, Modifier.size(52.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, "New tab") } }
+            FilledIconButton(onNew, Modifier.size(56.dp)) { Icon(Icons.Default.Add, "New tab") }
         }
     }
     if (adding) SpaceDialog(null, browser.spaces.size, { n, c, own -> browser.addSpace(n, c, own); adding = false }, null) { adding = false }
     editing?.let { s ->
         SpaceDialog(s, s.color, { n, c, _ -> browser.editSpace(s.id, n, c); editing = null }, if (browser.spaces.size > 1) ({ browser.removeSpace(s.id); editing = null }) else null) { editing = null }
     }
+}
+
+/** A space's colour: a small circle that springs into a larger cookie shape when chosen. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Dot(color: Color, on: Boolean, ring: Color) {
+    val size by animateDpAsState(if (on) 28.dp else 16.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "dot")
+    val shape = if (on) MaterialShapes.Cookie9Sided.toShape() else CircleShape
+    Box(Modifier.size(size).clip(shape).background(color).then(if (on) Modifier.border(2.dp, ring, shape) else Modifier))
 }
 
 @Composable
@@ -139,8 +152,9 @@ private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, onClos
 @Composable
 private fun TabCard(browser: Browser, tab: Tab, modifier: Modifier, onClose: () -> Unit) {
     val on = tab == browser.current
-    val shape = MaterialTheme.shapes.large
-    Surface({ browser.select(tab); onClose() }, modifier.semantics { selected = on }, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
+    val source = remember { MutableInteractionSource() }
+    val shape = morph(source, 24.dp, 14.dp)
+    Surface({ browser.select(tab); onClose() }, modifier.semantics { selected = on }, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null, interactionSource = source) {
         Column {
             Preview(tab.info.url, browser.previews[tab.id].takeIf { !tab.info.private }, browser.icons, Modifier.fillMaxWidth().height(124.dp), 40.dp)
             Row(Modifier.padding(start = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -172,7 +186,7 @@ private fun TabRow(browser: Browser, tab: Tab, modifier: Modifier, onClose: () -
 @Composable
 private fun SpaceDialog(space: Space?, color: Int, onSave: (String, Int, Boolean) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(space?.name.orEmpty()) }
-    var pick by remember { mutableIntStateOf(color.mod(SPACE_HUES.size)) }
+    var pick by remember { mutableIntStateOf(if (color == WALLPAPER && hasWallpaperColors) color else color.mod(SPACE_HUES.size)) }
     var own by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -181,8 +195,8 @@ private fun SpaceDialog(space: Space?, color: Int, onSave: (String, Int, Boolean
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    SPACE_HUES.indices.forEach { i ->
-                        Box(Modifier.size(30.dp).clip(CircleShape).clickable { pick = i }.semantics { contentDescription = SPACE_COLORS[i]; selected = i == pick }.then(if (i == pick) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier).padding(5.dp).clip(CircleShape).background(swatch(i)))
+                    (0..if (hasWallpaperColors) WALLPAPER else WALLPAPER - 1).forEach { i ->
+                        Box(Modifier.size(30.dp).clip(CircleShape).clickable { pick = i }.semantics { contentDescription = SPACE_COLORS.getOrElse(i) { "Wallpaper colors" }; selected = i == pick }, Alignment.Center) { Dot(swatch(i), i == pick, MaterialTheme.colorScheme.onSurface) }
                     }
                 }
                 if (space == null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

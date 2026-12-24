@@ -1,5 +1,11 @@
 package app.pineapple.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -37,11 +43,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +63,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.graphicsLayer
@@ -105,7 +108,7 @@ sealed interface Layer {
 private val Snap = spring<Float>(Spring.DampingRatioNoBouncy, 1400f)
 private val Card = RoundedCornerShape(20.dp)
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDefault: () -> Unit = {}, page: @Composable (Tab, Modifier) -> Unit = { t, m -> Page(browser, t, m) }) {
     PineappleTheme(browser.spaceOf().color) {
@@ -133,7 +136,8 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
                         Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), 0) }) {
                             page(tab, Modifier.fillMaxSize())
                             if (!tab.painted) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                                browser.previews[tab.id]?.let { Preview(tab.info.url, it, browser.icons, Modifier.fillMaxSize(), 64.dp) }
+                                val seen = browser.previews[tab.id]
+                                if (seen != null) Preview(tab.info.url, seen, browser.icons, Modifier.fillMaxSize(), 64.dp) else LoadingIndicator(Modifier.align(Alignment.Center))
                             }
                             if (!full) { Corners(); Loading(tab) }
                         }
@@ -226,12 +230,12 @@ private fun Corners() {
     }
 }
 
+/** Present only while loading, so an idle page animates nothing. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Loading(tab: Tab) {
-    val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.fillMaxWidth().height(3.dp).padding(horizontal = 20.dp)) {
-        if (tab.progress < 1f) drawRoundRect(color, size = Size(size.width * tab.progress, size.height), cornerRadius = CornerRadius(size.height))
-    }
+    val loading by remember(tab) { derivedStateOf { tab.progress < 1f } }
+    if (loading) LinearWavyProgressIndicator({ tab.progress }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 5.dp), trackColor = Color.Transparent)
 }
 
 /** A light stand-in for the tab being swiped to; the real page appears when the swipe lands. */
@@ -280,7 +284,8 @@ fun FavoriteGrid(browser: Browser, space: String = browser.space, onOpen: () -> 
         all.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { f ->
-                    Surface({ browser.openFavorite(f); onOpen() }, Modifier.weight(1f), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    val source = remember { MutableInteractionSource() }
+                    Surface({ browser.openFavorite(f); onOpen() }, Modifier.weight(1f), shape = morph(source, 24.dp, 12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, interactionSource = source) {
                         Column(Modifier.padding(vertical = 12.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             SiteIcon(f.url, browser.icons, 34.dp)
                             Text(f.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

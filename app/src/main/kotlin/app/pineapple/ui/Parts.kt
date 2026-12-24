@@ -1,5 +1,9 @@
 package app.pineapple.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -7,7 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,9 +53,9 @@ fun SiteIcon(url: String, icons: Map<String, Bitmap>, size: Dp = 28.dp) {
     val host = Urls.host(url)
     val icon = icons[host]
     if (icon != null) Image(remember(icon) { icon.asImageBitmap() }, null, Modifier.size(size).clip(RoundedCornerShape(size / 4)))
-    else Box(Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
+    else Badge(size) {
         val letter = host.removePrefix("m.").removePrefix("en.").firstOrNull()?.uppercase() ?: "•"
-        Text(letter, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.48f).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(letter, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.48f).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
     }
 }
 
@@ -88,22 +89,30 @@ fun Header(text: String, modifier: Modifier = Modifier) = Text(text, modifier.se
 @Composable
 fun Group(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth()) {
     if (title != null) Header(title, Modifier.padding(start = 16.dp, bottom = 8.dp))
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) { Column(content = content) }
+    CompositionLocalProvider(LocalInGroup provides true) { Column(Modifier.clip(MaterialTheme.shapes.large), Arrangement.spacedBy(2.dp), content = content) }
     if (footer != null) Text(footer, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** A row. Inside a [Group] it is its own segment; elsewhere it is plain. */
 @Composable
-fun Line(title: String, detail: String? = null, onClick: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {}) = Row(
-    Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+fun Line(title: String, detail: String? = null, onClick: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, on: Boolean = false, trailing: @Composable () -> Unit = {}) {
+    val source = remember { MutableInteractionSource() }
+    val action = if (onClick != null) Modifier.tap(source, onClick) else Modifier
+    if (LocalInGroup.current) Segment(source, action, on) { LineContent(title, detail, leading, trailing) } else Column(action) { LineContent(title, detail, leading, trailing) }
+}
+
+@Composable
+private fun LineContent(title: String, detail: String?, leading: (@Composable () -> Unit)?, trailing: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     leading?.invoke()
     Column(Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 5, overflow = TextOverflow.Ellipsis)
     }
     trailing()
 }
 
 @Composable
-fun Divide() = HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+fun Symbol(icon: ImageVector): @Composable () -> Unit = { Badge { Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer) } }

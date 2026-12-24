@@ -1,5 +1,18 @@
 package app.pineapple.ui
 
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ButtonGroupScope
+import androidx.compose.material3.ButtonGroup
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
@@ -27,14 +40,12 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -71,43 +82,43 @@ fun PageMenu(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () -> Unit
     PageMenuContent(browser, tab, onClose, onFind, onHistory, onSettings)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PageMenuContent(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) = Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
     val starred = browser.isFavorite(tab)
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Action("Forward", Icons.AutoMirrored.Default.ArrowForward, Modifier.weight(1f), tab.canGoForward) { tab.session?.goForward(); onClose() }
-        if (tab.progress < 1f) Action("Stop", Icons.Default.Close, Modifier.weight(1f)) { tab.session?.stop(); onClose() } else Action("Reload", Icons.Default.Refresh, Modifier.weight(1f)) { tab.session?.reload(); onClose() }
-        Action(if (starred) "Starred" else "Favorite", if (starred) Icons.Default.Check else Icons.Default.Star, Modifier.weight(1f)) { browser.toggleFavorite(tab) }
-        Action("Share", Icons.Default.Share, Modifier.weight(1f)) { onClose(); browser.host?.share(tab.info.url) }
+    ButtonGroup({}, Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Action("Forward", Icons.AutoMirrored.Default.ArrowForward, tab.canGoForward) { tab.session?.goForward(); onClose() }
+        if (tab.progress < 1f) Action("Stop", Icons.Default.Close) { tab.session?.stop(); onClose() } else Action("Reload", Icons.Default.Refresh) { tab.session?.reload(); onClose() }
+        Action(if (starred) "Starred" else "Favorite", Icons.Default.Star, on = starred) { browser.toggleFavorite(tab) }
+        Action("Share", Icons.Default.Share) { onClose(); browser.host?.share(tab.info.url) }
     }
     Group {
         Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { onClose(); browser.engine.showPanel() })
-        Divide()
         Line("Ask Coconut about this page", "Your own AI, offline on this phone", { onClose(); browser.askCoconut(tab) })
-        Divide()
         Line("Find in page", onClick = onFind)
-        Divide()
         Line("Desktop site", trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
-        Divide()
         Line("Pin tab", "Other tabs close after a day unused", trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
     }
     Group {
         Line("History", onClick = onHistory)
-        Divide()
         Line("Settings", onClick = onSettings)
-        Divide()
         Line("Close tab", onClick = { onClose(); browser.dismiss(listOf(tab)) })
     }
 }
 
-@Composable
-private fun Action(label: String, icon: ImageVector, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) = Surface(onClick, modifier, enabled, MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainerLow) {
-    Column(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-        val color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.35f)
-        Icon(icon, null, tint = color)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+/** The pressed button widens and squares off while its neighbours give way. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun ButtonGroupScope.Action(label: String, icon: ImageVector, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) = customItem({
+    val source = remember { MutableInteractionSource() }
+    val scheme = MaterialTheme.colorScheme
+    Surface(onClick, Modifier.weight(1f).animateWidth(source), enabled, morph(source, 32.dp, 16.dp, on), if (on) scheme.primary else scheme.surfaceContainerLow, interactionSource = source) {
+        Column(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+            val color = (if (on) scheme.onPrimary else scheme.onSurface).copy(alpha = if (enabled) 1f else 0.35f)
+            Icon(icon, null, tint = color)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+        }
     }
-}
+}) {}
 
 @Composable
 fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> Unit, onClose: () -> Unit) {
@@ -118,29 +129,28 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Text("Settings", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
                 IconButton(onClose) { Icon(Icons.Default.Close, "Close settings") }
             }
-            Group { Line("Make Pineapple the default browser", "Links from other apps will open here", becomeDefault) }
+            Group { Line("Make Pineapple the default browser", "Links from other apps will open here", becomeDefault, Symbol(Icons.Default.Home)) }
+            if (hasWallpaperColors) Group("Color", "Every space has its own color. Change it with the pencil in the tab overview.") {
+                val space = browser.spaceOf()
+                Line("Wallpaper colors", "Material You, for the ${space.name} space", leading = Symbol(Icons.Default.Favorite), trailing = { Switch(space.color == WALLPAPER, { browser.editSpace(space.id, space.name, if (it) WALLPAPER else 0) }) })
+            }
             Group("Search engine") {
-                SearchEngine.entries.forEachIndexed { i, e ->
-                    if (i > 0) Divide()
-                    Line(e.label, onClick = { browser.chooseSearch(e) }) { if (browser.searchEngine == e) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) }
+                SearchEngine.entries.forEach { e ->
+                    Line(e.label, onClick = { browser.chooseSearch(e) }, on = browser.searchEngine == e) { if (browser.searchEngine == e) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) }
                 }
             }
-            Group("Ad blocking", "uBlock Origin blocks ads and trackers on every site, including YouTube.") { Line("Filter lists and rules", onClick = { onClose(); browser.blockerSettings() }) }
+            Group("Ad blocking", "uBlock Origin blocks ads and trackers on every site, including YouTube.") { Line("Filter lists and rules", onClick = { onClose(); browser.blockerSettings() }, leading = Symbol(Icons.Default.Lock)) }
             Group("Privacy", "Clearing history keeps you signed in to your sites.") {
-                Line("History", onClick = onHistory)
-                Divide()
-                Line("Remember what pages say", "Search by content and see what changed. Stays on this phone; skips private tabs and pages with password or card fields.", trailing = { Switch(browser.remembers, browser::rememberPages) })
-                Divide()
-                Line("Clear history and cache", onClick = browser::clearBrowsingData)
-                Divide()
-                Line("Sign out of all sites", onClick = { sure = true })
+                Line("History", onClick = onHistory, leading = Symbol(Icons.Default.DateRange))
+                Line("Remember what pages say", "Search by content and see what changed. Stays on this phone; skips private tabs and pages with password or card fields.", leading = Symbol(Icons.Default.Search), trailing = { Switch(browser.remembers, browser::rememberPages) })
+                Line("Clear history and cache", onClick = browser::clearBrowsingData, leading = Symbol(Icons.Default.Delete))
+                Line("Sign out of all sites", onClick = { sure = true }, leading = Symbol(Icons.AutoMirrored.Default.ExitToApp))
             }
             Group("HDR", "Web pages can't show HDR in this engine. Hold a photo to open it in HDR, or tap the HDR button when it appears beside the address.") {
-                Line("Photos", "Real HDR photos, or HDR Boost for normal ones")
-                Divide()
-                Line("Videos", "Opens a page's video in the HDR player, or in the YouTube or Netflix app")
+                Line("Photos", "Real HDR photos, or HDR Boost for normal ones", leading = Symbol(Icons.Default.Star))
+                Line("Videos", "Opens a page's video in the HDR player, or in the YouTube or Netflix app", leading = Symbol(Icons.Default.PlayArrow))
             }
-            Group("About") { Line("Pineapple 0.1.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)") }
+            Group("About") { Line("Pineapple 0.2.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
         }
     }
     if (sure) AlertDialog({ sure = false }, { TextButton({ sure = false; browser.signOutEverywhere() }) { Text("Sign out") } }, dismissButton = { TextButton({ sure = false }) { Text("Cancel") } }, title = { Text("Sign out of all sites?") }, text = { Text("This deletes cookies and site data in every space.") })
@@ -196,20 +206,20 @@ fun Dialogs(browser: Browser) {
                 (m.link ?: m.image ?: m.video)?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) }
                 m.link?.let { link ->
                     Group {
-                        Line("Open in background", onClick = { close(); browser.open(link, browser.current?.info?.private == true, background = true) }); Divide()
-                        Line("Open in private tab", onClick = { close(); browser.open(link, true) }); Divide()
+                        Line("Open in background", onClick = { close(); browser.open(link, browser.current?.info?.private == true, background = true) })
+                        Line("Open in private tab", onClick = { close(); browser.open(link, true) })
                         Line("Share link", onClick = { close(); browser.host?.share(link) })
                     }
                 }
                 m.image?.let { image ->
                     Group {
-                        Line("View in HDR", onClick = { close(); browser.openPhoto(image) }); Divide()
+                        Line("View in HDR", onClick = { close(); browser.openPhoto(image) })
                         Line("Save image", onClick = { close(); browser.download(image) })
                     }
                 }
                 m.video?.let { video ->
                     Group {
-                        Line("Play in HDR player", onClick = { close(); browser.openVideo(video) }); Divide()
+                        Line("Play in HDR player", onClick = { close(); browser.openVideo(video) })
                         Line("Save video", onClick = { close(); browser.download(video) })
                     }
                 }

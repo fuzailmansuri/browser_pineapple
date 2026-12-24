@@ -186,4 +186,17 @@ class ScreensTest {
     }
 
     @Test fun changesChip() { val b = browser("2"); b.tabs.first { it.id == "2" }.changes = 3; show(b); shot("changes"); rule.onNodeWithText("3 new").assertExists() }
+
+    @Test fun wallpaperColors() {
+        val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}) } }
+        rule.onNode(androidx.compose.ui.test.isToggleable() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isRoot()) and androidx.compose.ui.test.isOff()).performClick()
+        rule.waitForIdle()
+        assertEquals(8, b.spaceOf().color)
+        shot("wallpaper-settings")
+    }
+
+    @Test fun wallpaperOverview() { val b = browser("3"); b.editSpace("a", "Personal", 8); show(b); rule.onNodeWithContentDescription("Tabs").performClick(); shot("wallpaper-overview") }
+
+    @Test fun loading() { val b = browser("3"); show(b); rule.waitForIdle(); rule.mainClock.autoAdvance = false; rule.runOnUiThread { b.current!!.progress = 0.5f; b.current!!.painted = false; b.previews.clear() }; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeBy(1000)
+        File("build/screens/loading.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
 }
