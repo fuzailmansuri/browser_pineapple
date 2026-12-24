@@ -5,15 +5,19 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.util.AtomicFile
+import app.pineapple.core.Changes
 import app.pineapple.core.Favorite
 import app.pineapple.core.Space
 import app.pineapple.core.TabInfo
+import app.pineapple.core.TextSearch
 import app.pineapple.core.Visit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 class Saved(val spaces: List<Space>, val tabs: List<TabInfo>, val favorites: Map<String, List<Favorite>>, val space: String, val current: String?, val states: Map<String, String>)
+
+class Found(val url: String, val title: String, val snippet: String)
 
 /** Open tabs live in one small file, history in SQLite. Private tabs reach neither. */
 class Store(private val context: Context) {
@@ -49,9 +53,15 @@ class Store(private val context: Context) {
     private fun JSONArray.objects() = (0 until length()).map(::getJSONObject)
 
     private val db by lazy {
-        object : SQLiteOpenHelper(context, "history.db", null, 1) {
-            override fun onCreate(db: SQLiteDatabase) = db.execSQL("CREATE TABLE visits(url TEXT PRIMARY KEY, title TEXT NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL)")
-            override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) = Unit
+        object : SQLiteOpenHelper(context, "history.db", null, 2) {
+            override fun onCreate(db: SQLiteDatabase) {
+                db.execSQL("CREATE TABLE visits(url TEXT PRIMARY KEY, title TEXT NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL)")
+                onUpgrade(db, 1, 2)
+            }
+            override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
+                db.execSQL("CREATE TABLE pages(id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, keys TEXT NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL)")
+                db.execSQL("CREATE VIRTUAL TABLE texts USING fts4(title, body, tokenize=unicode61)")
+            }
         }.writableDatabase
     }
 
@@ -66,7 +76,47 @@ class Store(private val context: Context) {
         buildList { while (c.moveToNext()) add(Visit(c.getString(0), c.getString(1), c.getInt(2), c.getLong(3))) }
     }
 
-    fun forget(url: String) { db.delete("visits", "url = ?", arrayOf(url)) }
+    fun forget(url: String) { db.delete("visits", "url = ?", arrayOf(url)); dropPages("url = ?", url.substringBefore('#')) }
 
-    fun clearHistory() { db.delete("visits", null, null) }
+    fun clearHistory() { db.delete("visits", null, null); db.delete("pages", null, null); db.delete("texts", null, null) }
+
+    private fun dropPages(where: String, vararg args: String) {
+        db.execSQL("DELETE FROM texts WHERE docid IN (SELECT id FROM pages WHERE $where)", args)
+        db.delete("pages", where, args)
+    }
+
+    /**
+     * Saves a page's text and returns the passages that are new since the last visit.
+     * Visits within half an hour count as one, so reloading does not hide what was just marked.
+     */
+    @Synchronized
+    fun remember(address: String, title: String, passages: List<String>, now: Long): List<Int> {
+        val url = address.substringBefore('#')
+        val keys = passages.map(Changes::key)
+        val old = db.rawQuery("SELECT id, keys, since, seen FROM pages WHERE url = ?", arrayOf(url)).use { c -> if (c.moveToFirst()) Old(c.getLong(0), c.getString(1), c.getString(2)) else null }
+        val halves = old?.keys?.split('|') ?: listOf("", "")
+        val sameVisit = old != null && now - old.since.toLong() < 30 * 60 * 1000L
+        // First half: the page as it was before this visit. Second half: as it is now.
+        val before = if (sameVisit) halves[0] else halves[1]
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply { put("url", url); put("keys", before + "|" + keys.joinToString(",")); put("since", if (sameVisit) old!!.since.toLong() else now); put("seen", now) }
+            val id = old?.id?.also { db.update("pages", values, "id = ?", arrayOf(it.toString())) } ?: db.insertOrThrow("pages", null, values)
+            db.delete("texts", "docid = ?", arrayOf(id.toString()))
+            db.insertOrThrow("texts", null, ContentValues().apply { put("docid", id); put("title", title); put("body", passages.joinToString("\n")) })
+            dropPages("id NOT IN (SELECT id FROM pages ORDER BY seen DESC LIMIT 1500)")
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        return Changes.fresh(before.split(',').mapNotNullTo(HashSet()) { it.toIntOrNull() }, passages)
+    }
+
+    private class Old(val id: Long, val keys: String, val since: String)
+
+    /** Pages whose text contains the words, most recent first. */
+    fun search(input: String, limit: Int): List<Found> {
+        val q = TextSearch.query(input) ?: return emptyList()
+        return db.rawQuery("SELECT p.url, texts.title, snippet(texts, '', '', '…', 1, 14) FROM texts JOIN pages p ON p.id = texts.docid WHERE texts MATCH ? ORDER BY p.seen DESC LIMIT $limit", arrayOf(q)).use { c ->
+            buildList { while (c.moveToNext()) add(Found(c.getString(0), c.getString(1), c.getString(2).replace('\n', ' '))) }
+        }
+    }
 }

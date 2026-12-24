@@ -333,6 +333,7 @@ private fun Dock(
                 Row(Modifier.padding(start = 10.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (tab.secure || tab.progress < 1f) SiteIcon(tab.info.url, browser.icons, 24.dp) else Icon(Icons.Default.Warning, "Not secure", tint = MaterialTheme.colorScheme.error)
                     Text(Urls.host(tab.info.url).ifEmpty { tab.info.title }, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (tab.changes > 0) Chip("${tab.changes} new", "${tab.changes} new since your last visit. Show next") { browser.nextChange(tab) }
                     HdrButton(browser, tab)
                 }
             }
@@ -348,11 +349,13 @@ private fun HdrButton(browser: Browser, tab: Tab) {
     val app = HdrApp.forUrl(tab.info.url)
     val video = tab.video
     if (app == null && video == null) return
-    Box(
-        Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable { if (app != null) browser.openInApp(app, tab.info.url) else browser.openVideo(video!!) }
-            .semantics { contentDescription = if (app != null) "Open in ${app.label} for HDR" else "Open video in HDR player" }.padding(horizontal = 12.dp, vertical = 7.dp),
-    ) { Text("HDR", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+    Chip("HDR", if (app != null) "Open in ${app.label} for HDR" else "Open video in HDR player") { if (app != null) browser.openInApp(app, tab.info.url) else browser.openVideo(video!!) }
 }
+
+@Composable
+private fun Chip(label: String, description: String, onClick: () -> Unit) = Box(
+    Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = onClick).semantics { contentDescription = description }.padding(horizontal = 12.dp, vertical = 7.dp),
+) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer) }
 
 @Composable
 private fun Notice(browser: Browser, modifier: Modifier) {

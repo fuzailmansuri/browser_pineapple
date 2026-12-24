@@ -59,4 +59,17 @@ class CoreTest {
         assertEquals(HdrApp.NETFLIX, HdrApp.forUrl("https://www.netflix.com/in/title/80"))
         assertNull(HdrApp.forUrl("https://www.youtube.com/")); assertNull(HdrApp.forUrl("https://youtube.com.evil.net/watch"))
     }
+
+    @Test fun findsWhatChanged() {
+        val before = listOf("Price: 499 rupees today", "Posted 3 hours ago by Asha", "Same text here", "Another line").map(Changes::key).toSet()
+        val now = listOf("Price: 449 rupees today", "Posted 2 days ago by Asha", "same  text here", "Another line")
+        assertEquals(listOf(0), Changes.fresh(before, now))
+        assertEquals(emptyList(), Changes.fresh(emptySet(), now))
+        assertEquals(emptyList(), Changes.fresh(before, listOf("a", "b", "c")))
+    }
+
+    @Test fun textQueries() {
+        assertEquals("\"heat\" pum*", TextSearch.query("heat: pum\""))
+        assertNull(TextSearch.query("a")); assertNull(TextSearch.query("* OR"  .take(1)))
+    }
 }

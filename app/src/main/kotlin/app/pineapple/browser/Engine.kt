@@ -74,19 +74,34 @@ class Engine(context: Context) {
     }
 
     /** Routes extension messages about [session] to its tab. Safe to call before the extensions load. */
-    fun attach(session: GeckoSession, tab: Tab, onIcon: (String) -> Unit) {
+    fun attach(session: GeckoSession, tab: Tab, onText: (String, String, List<String>) -> Unit, onIcon: (String) -> Unit) {
         attached[session] = tab
         icons[tab.id] = onIcon
+        texts[tab.id] = onText
         listen(session, tab)
     }
 
-    fun detach(session: GeckoSession) { attached.remove(session)?.let { icons.remove(it.id) } }
+    fun detach(session: GeckoSession) { attached.remove(session)?.let { icons.remove(it.id); texts.remove(it.id); it.port = null } }
 
     private val icons = HashMap<String, (String) -> Unit>()
+    private val texts = HashMap<String, (String, String, List<String>) -> Unit>()
 
     private fun listen(session: GeckoSession, tab: Tab) {
         helper?.let { ext ->
             session.webExtensionController.setMessageDelegate(ext, object : WebExtension.MessageDelegate {
+                override fun onConnect(port: WebExtension.Port) {
+                    if (!port.sender.isTopLevel) return
+                    tab.port = port
+                    port.setDelegate(object : WebExtension.PortDelegate {
+                        override fun onPortMessage(message: Any, from: WebExtension.Port) {
+                            val m = message as? JSONObject ?: return
+                            val lines = m.optJSONArray("text") ?: return
+                            // The address comes from the engine, not from the page.
+                            if (tab.port == from) texts[tab.id]?.invoke(from.sender.url, m.optString("title"), List(lines.length()) { lines.optString(it) })
+                        }
+                        override fun onDisconnect(from: WebExtension.Port) { if (tab.port == from) tab.port = null }
+                    })
+                }
                 override fun onMessage(app: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
                     val m = message as? JSONObject ?: return null
                     val url = m.optString("url").takeIf { it.startsWith("http") } ?: return null

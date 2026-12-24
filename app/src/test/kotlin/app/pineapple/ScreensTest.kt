@@ -67,6 +67,7 @@ class ScreensTest {
         val now = System.currentTimeMillis()
         store.visit("https://github.com/termux", now); store.title("https://github.com/termux", "Termux on GitHub")
         store.visit("https://gitlab.com", now); store.title("https://gitlab.com", "GitLab")
+        store.remember("https://example.org/heat", "Heating a small flat", listOf("A heat pump moves warmth instead of making it, so it uses far less power."), now)
         store.save(Saved(
             listOf(Space("a", "Personal", 0), Space("b", "Work", 4, true)),
             listOf(
@@ -152,7 +153,12 @@ class ScreensTest {
 
     @Test fun settings() { val b = browser("3"); rule.setContent { PineappleTheme(0) { SettingsPage(b, {}, {}, {}) } }; shot("settings") }
 
-    @Test fun history() { val b = browser("3"); b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.isNotEmpty() }; rule.setContent { PineappleTheme(0) { HistoryPage(b) {} } }; shot("history"); rule.onNodeWithText("GitLab").assertExists() }
+    @Test fun history() { val b = browser("3"); b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.isNotEmpty() }; rule.setContent { PineappleTheme(0) { HistoryPage(b) {} } }
+        rule.onNodeWithText("GitLab").assertExists()
+        rule.onNodeWithText("Search titles and what pages said").performTextReplacement("warmth")
+        rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); rule.onAllNodes(androidx.compose.ui.test.hasText("Heating a small flat")).fetchSemanticsNodes().isNotEmpty() }
+        shot("history")
+    }
 
     @Test fun closingCanBeUndone() {
         val b = browser("3"); show(b)
@@ -162,4 +168,22 @@ class ScreensTest {
         rule.waitForIdle()
         assertEquals(listOf("1", "2", "3", "4"), b.tabs.map { it.id })
     }
+
+    @Test fun remembersTextAndChanges() {
+        val store = Store(rule.activity)
+        val day = 24 * 60 * 60 * 1000L
+        val first = listOf("Compact heat pump, price 499 rupees", "Ships within two working days", "Rated by 312 customers so far")
+        assertEquals(emptyList<Int>(), store.remember("https://shop.example/pump#top", "Pump", first, day))
+        val second = listOf(first[0].replace("499", "449"), first[1], first[2])
+        assertEquals(listOf(0), store.remember("https://shop.example/pump", "Pump", second, 3 * day))
+        // A reload in the same visit still shows it; the visit after that does not.
+        assertEquals(listOf(0), store.remember("https://shop.example/pump", "Pump", second, 3 * day + 60_000))
+        assertEquals(emptyList<Int>(), store.remember("https://shop.example/pump", "Pump", second, 5 * day))
+        assertEquals("https://shop.example/pump", store.search("heat pum", 5).single().url)
+        assertEquals(0, store.search("499", 5).size)
+        store.forget("https://shop.example/pump")
+        assertEquals(0, store.search("heat pump", 5).size)
+    }
+
+    @Test fun changesChip() { val b = browser("2"); b.tabs.first { it.id == "2" }.changes = 3; show(b); shot("changes"); rule.onNodeWithText("3 new").assertExists() }
 }

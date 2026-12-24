@@ -25,6 +25,11 @@ class Tab(info: TabInfo) {
     var desktop by mutableStateOf(false)
     /** Address of a playing video that the native player can open. */
     var video by mutableStateOf<String?>(null)
+    /** How many passages are new since the last visit. */
+    var changes by mutableStateOf(0)
+    /** The page's text, for handing to the assistant. In memory only. */
+    var text: String? by mutableStateOf(null)
+    var port: org.mozilla.geckoview.WebExtension.Port? = null
     var blocked by mutableStateOf("")
     /** The tab that opened this one, to return to when it closes. */
     var opener: String? = null

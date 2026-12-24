@@ -73,9 +73,14 @@ fun CommandBar(browser: Browser, newTab: Boolean, onClose: () -> Unit) {
     val open = remember(query) { if (query.isEmpty()) emptyList() else browser.tabs.filter { it != browser.current && (it.info.title.contains(query, true) || Urls.host(it.info.url).contains(query, true)) }.take(2) }
     val visits = remember(query, browser.visits) { browser.suggestions(query).filter { v -> open.none { it.info.url == v.url } }.take(5) }
 
+    var found by remember { mutableStateOf(emptyList<app.pineapple.browser.Found>()) }
+    LaunchedEffect(query) { found = if (query.length < 4) emptyList() else { kotlinx.coroutines.delay(120); browser.searchText(query, 6) } }
+    val said = found.filter { f -> visits.none { it.url == f.url } && open.none { it.info.url == f.url } }.take(2)
+
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().imePadding().padding(10.dp), Alignment.BottomCenter) {
         Surface(Modifier.appear().fillMaxWidth().clickable(null, null) {}, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(vertical = 8.dp)) {
+                said.forEach { f -> Line(f.title.ifEmpty { Urls.host(f.url) }, f.snippet, { go(f.url) }, { SiteIcon(f.url, browser.icons) }) }
                 // Best match last, right above the field and the thumb.
                 visits.asReversed().forEach { v -> Line(v.title.ifEmpty { Urls.host(v.url) }, Urls.host(v.url), { go(v.url) }, { SiteIcon(v.url, browser.icons) }) }
                 open.asReversed().forEach { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }

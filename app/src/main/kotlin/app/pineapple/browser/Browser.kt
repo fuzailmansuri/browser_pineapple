@@ -32,6 +32,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -277,7 +279,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     fun suggestions(query: String) = Suggest.rank(query, visits, System.currentTimeMillis())
 
     fun clearBrowsingData() {
-        store.clearHistory()
+        scope.launch(Dispatchers.IO) { store.clearHistory() }
         visits = emptyList()
         // Not SITE_DATA: that would sign the user out everywhere.
         engine.runtime.storageController.clearData(StorageController.ClearFlags.ALL_CACHES)
@@ -383,6 +385,34 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }, {})
     }
 
+    var remembers by mutableStateOf(prefs.getBoolean("remember", true))
+        private set
+    fun rememberPages(on: Boolean) { remembers = on; prefs.edit().putBoolean("remember", on).apply() }
+
+    private fun onText(tab: Tab, url: String, title: String, passages: List<String>) {
+        tab.text = passages.joinToString("\n")
+        if (tab.info.private || !remembers || !url.startsWith("http")) return
+        val port = tab.port
+        scope.launch {
+            val fresh = withContext(Dispatchers.IO) { runCatching { store.remember(url, title, passages, System.currentTimeMillis()) }.getOrDefault(emptyList()) }
+            if (fresh.isEmpty() || port == null || tab.port != port) return@launch
+            port.postMessage(JSONObject().put("type", "fresh").put("at", JSONArray(fresh)))
+            tab.changes = fresh.size
+        }
+    }
+
+    /** Marks what is new and moves to the next piece of it. */
+    fun nextChange(tab: Tab) { tab.port?.postMessage(JSONObject().put("type", "next")) }
+
+    suspend fun searchText(query: String, limit: Int = 20): List<Found> = withContext(Dispatchers.IO) { runCatching { store.search(query, limit) }.getOrDefault(emptyList()) }
+
+    /** Hands the page's text to Coconut, whose assistant runs on this phone. */
+    fun askCoconut(tab: Tab) {
+        val text = tab.text ?: run { notice = "This page has no text to read yet"; return }
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage("app.coconut").putExtra(Intent.EXTRA_SUBJECT, tab.info.title).putExtra(Intent.EXTRA_TEXT, text.take(20_000)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { notice = "Install Coconut to ask your own offline AI" }
+    }
+
     fun forget(v: Visit) { visits = visits - v; scope.launch(Dispatchers.IO) { store.forget(v.url) } }
 
     /** Recent pages that favourites do not already cover, one per site. */
@@ -405,12 +435,12 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     fun openVideo(url: String) = context.startActivity(HdrActivity.video(context, url, current?.info?.url.orEmpty()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     private fun connect(tab: Tab, s: GeckoSession) {
-        engine.attach(s, tab) { icon -> loadIcon(tab.info.url, icon) }
+        engine.attach(s, tab, { url, title, text -> onText(tab, url, title, text) }) { icon -> loadIcon(tab.info.url, icon) }
         s.promptDelegate = PagePrompts({ enqueue(it) }, { host })
         s.permissionDelegate = Permissions()
         s.mediaSessionDelegate = PlaybackService.Watcher(context, tab.info.private, ::askNotifications)
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { tab.progress = 0.05f; tab.video = null }
+            override fun onPageStart(session: GeckoSession, url: String) { tab.progress = 0.05f; tab.video = null; tab.changes = 0; tab.text = null }
             override fun onProgressChange(session: GeckoSession, progress: Int) { tab.progress = progress / 100f }
             override fun onPageStop(session: GeckoSession, success: Boolean) { tab.progress = 1f; scope.launch { delay(500); if (tab == current) capture() } }
             override fun onSecurityChange(session: GeckoSession, info: GeckoSession.ProgressDelegate.SecurityInformation) { tab.secure = info.isSecure }

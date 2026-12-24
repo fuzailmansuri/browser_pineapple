@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,8 @@ fun PageMenuContent(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () 
     }
     Group {
         Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { onClose(); browser.engine.showPanel() })
+        Divide()
+        Line("Ask Coconut about this page", "Your own AI, offline on this phone", { onClose(); browser.askCoconut(tab) })
         Divide()
         Line("Find in page", onClick = onFind)
         Divide()
@@ -126,6 +129,8 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
             Group("Privacy", "Clearing history keeps you signed in to your sites.") {
                 Line("History", onClick = onHistory)
                 Divide()
+                Line("Remember what pages say", "Search by content and see what changed. Stays on this phone; skips private tabs and pages with password or card fields.", trailing = { Switch(browser.remembers, browser::rememberPages) })
+                Divide()
                 Line("Clear history and cache", onClick = browser::clearBrowsingData)
                 Divide()
                 Line("Sign out of all sites", onClick = { sure = true })
@@ -145,6 +150,8 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
 fun HistoryPage(browser: Browser, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val today = LocalDate.now()
+    var found by remember { mutableStateOf(emptyList<app.pineapple.browser.Found>()) }
+    LaunchedEffect(query) { kotlinx.coroutines.delay(120); found = browser.searchText(query) }
     val days = remember(browser.visits, query) {
         browser.visits.filter { query.isBlank() || it.title.contains(query, true) || it.url.contains(query, true) }
             .groupBy { java.time.Instant.ofEpochMilli(it.last).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.toList()
@@ -156,7 +163,9 @@ fun HistoryPage(browser: Browser, onClose: () -> Unit) {
                 IconButton(onClose) { Icon(Icons.Default.Close, "Close history") }
             }
             LazyColumn(Modifier.weight(1f)) {
-                if (days.isEmpty()) item { Text(if (query.isBlank()) "Pages you visit will appear here." else "Nothing matches.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (days.isEmpty() && found.isEmpty()) item { Text(if (query.isBlank()) "Pages you visit will appear here." else "Nothing matches.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (found.isNotEmpty()) item("found") { Header("Pages that say this", Modifier.padding(top = 16.dp, bottom = 4.dp)) }
+                items(found, { "text " + it.url }) { f -> Line(f.title.ifEmpty { app.pineapple.core.Urls.host(f.url) }, f.snippet, { onClose(); browser.open(f.url) }, { SiteIcon(f.url, browser.icons) }) }
                 days.forEach { (day, visits) ->
                     item(day.toString()) { Header(when (day) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> day.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)) }, Modifier.padding(top = 16.dp, bottom = 4.dp)) }
                     items(visits, { it.url }) { v ->
@@ -171,7 +180,7 @@ fun HistoryPage(browser: Browser, onClose: () -> Unit) {
                     }
                 }
             }
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 12.dp), placeholder = { Text("Search history") }, singleLine = true, shape = androidx.compose.foundation.shape.CircleShape)
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 12.dp), placeholder = { Text("Search titles and what pages said") }, singleLine = true, shape = androidx.compose.foundation.shape.CircleShape)
         }
     }
 }

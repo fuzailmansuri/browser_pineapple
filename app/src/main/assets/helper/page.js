@@ -12,3 +12,34 @@ document.addEventListener("playing", e => {
   const src = e.target.currentSrc;
   if (e.target instanceof HTMLVideoElement && src?.startsWith("http")) send({ type: "video", url: src });
 }, true);
+
+// The page's passages of text: for searching pages by content, and for marking what is new since last time.
+const passages = [];
+let marked = [], at = -1;
+const port = browser.runtime.connectNative("pineapple");
+port.onMessage.addListener(m => {
+  if (m.type === "fresh") marked = m.at.map(i => passages[i]).filter(Boolean);
+  if (m.type === "next" && marked.length) {
+    for (const e of marked) { e.style.setProperty("background-color", "#ffd84d", "important"); e.style.setProperty("color", "#1b1600", "important"); }
+    at = (at + 1) % marked.length;
+    marked[at].scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+});
+
+const read = () => {
+  // Never record pages where secrets are typed.
+  if (document.querySelector('input[type="password"], input[autocomplete^="cc-"], input[autocomplete="one-time-code"]')) return;
+  const text = [];
+  let size = 0;
+  for (const e of (document.querySelector("main, [role=main]") ?? document.body).querySelectorAll("h1,h2,h3,h4,p,li,td,dd,blockquote,pre,figcaption")) {
+    if (passages.length >= 500 || size > 30000) break;
+    if (e.querySelector("p,li,td,blockquote") || !e.checkVisibility()) continue;
+    const t = e.innerText.trim().slice(0, 1500);
+    if (t.length < 20) continue;
+    passages.push(e); text.push(t); size += t.length;
+  }
+  if (text.length) port.postMessage({ type: "text", url: location.href, title: document.title, text });
+};
+// After the page settles, and never in the way of loading it.
+const settle = () => setTimeout(() => (window.requestIdleCallback ?? setTimeout)(read), 1200);
+if (document.readyState === "complete") settle(); else addEventListener("load", settle, { once: true });
