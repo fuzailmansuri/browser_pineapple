@@ -51,14 +51,19 @@ class Engine(context: Context) {
         controller.ensureBuiltIn("resource://android/assets/helper/", "helper@pineapple.app").accept({ helper = it; attached.forEach { (s, t) -> listen(s, t) } }, {})
         controller.ensureBuiltIn("resource://android/assets/ublock/", "uBlock0@raymondhill.net").accept(
             { ext ->
-                ublock = ext
-                ext!!.setActionDelegate(actions)
-                attached.forEach { (s, t) -> listen(s, t) }
-                controller.setAllowedInPrivateBrowsing(ext, true)
-                ready.complete(null)
+                // Changing this restarts the extension, so it happens once, before any page opens.
+                if (ext!!.metaData.allowedInPrivateBrowsing) blockerReady(ext)
+                else controller.setAllowedInPrivateBrowsing(ext, true).accept({ blockerReady(it ?: ext) }, { blockerReady(ext) })
             },
             { ready.complete(null) },
         )
+    }
+
+    private fun blockerReady(ext: WebExtension) {
+        ublock = ext
+        ext.setActionDelegate(actions)
+        attached.forEach { (s, t) -> listen(s, t) }
+        ready.complete(null)
     }
 
     /** Routes extension messages about [session] to its tab. Safe to call before the extensions load. */

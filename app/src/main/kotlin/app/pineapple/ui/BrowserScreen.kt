@@ -29,9 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -100,6 +98,7 @@ sealed interface Layer {
     data object Menu : Layer
     data object Find : Layer
     data object Settings : Layer
+    data object History : Layer
 }
 
 /** Stiff and critically damped: settles in about 150 ms and never wobbles under a page. */
@@ -108,10 +107,11 @@ private val Card = RoundedCornerShape(20.dp)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDefault: () -> Unit = {}, page: @Composable (Tab, Modifier) -> Unit = { t, m -> Page(t, m) }) {
+fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDefault: () -> Unit = {}, page: @Composable (Tab, Modifier) -> Unit = { t, m -> Page(browser, t, m) }) {
     PineappleTheme(browser.spaceOf().color) {
         val frame = LocalFrame.current
         val scope = rememberCoroutineScope()
+        val haptics = LocalHapticFeedback.current
         var layer by remember { mutableStateOf<Layer>(Layer.None) }
         var width by remember { mutableIntStateOf(1) }
         var height by remember { mutableIntStateOf(1) }
@@ -120,7 +120,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
         val overview = remember { Animatable(0f) }
         var overviewShown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { snapshotFlow { overview.value > 0f }.collect { overviewShown = it } }
-        fun showOverview(open: Boolean) { scope.launch { overview.animateTo(if (open) 1f else 0f, Snap) } }
+        fun showOverview(open: Boolean) { if (open) browser.capture(); scope.launch { overview.animateTo(if (open) 1f else 0f, Snap) } }
 
         val tab = browser.current
         val full = browser.fullScreen
@@ -132,6 +132,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
                     if (tab != null) {
                         Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), 0) }) {
                             page(tab, Modifier.fillMaxSize())
+                            if (!tab.painted) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
                             if (!full) { Corners(); Loading(tab) }
                         }
                         if (!full) for (step in intArrayOf(-1, 1)) Neighbour(browser, step, Modifier.offset { IntOffset((slide.value + step * width).roundToInt(), 0) })
@@ -153,6 +154,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
                             val go = abs(x) > width * 0.3f || (abs(v) > 900f && (v < 0) == (x < 0))
                             scope.launch {
                                 if (go && Tabs.neighbour(browser.tabs.map { it.info }, browser.space, browser.current?.id, step) != null) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                     slide.animateTo(-step * width.toFloat(), Snap, v)
                                     browser.swipe(step)
                                     slide.snapTo(0f)
@@ -175,8 +177,9 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
             )
             when (val l = layer) {
                 is Layer.Command -> CommandBar(browser, l.newTab || tab == null) { layer = Layer.None }
-                Layer.Menu -> if (tab != null) PageMenu(browser, tab, onClose = { layer = Layer.None }, onFind = { layer = Layer.Find }, onSettings = { layer = Layer.Settings }) else layer = Layer.Settings
-                Layer.Settings -> SettingsPage(browser, becomeDefault) { layer = Layer.None }
+                Layer.Menu -> if (tab != null) PageMenu(browser, tab, onClose = { layer = Layer.None }, onFind = { layer = Layer.Find }, onHistory = { layer = Layer.History }, onSettings = { layer = Layer.Settings }) else layer = Layer.Settings
+                Layer.Settings -> SettingsPage(browser, becomeDefault, { layer = Layer.History }) { layer = Layer.None }
+                Layer.History -> HistoryPage(browser) { layer = Layer.None }
                 Layer.Find, Layer.None -> {}
             }
             Dialogs(browser)
@@ -196,9 +199,9 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
 
 /** The engine's own surface: pages are drawn straight to the screen, never through the interface. */
 @Composable
-private fun Page(tab: Tab, modifier: Modifier) {
+private fun Page(browser: Browser, tab: Tab, modifier: Modifier) {
     val cover = MaterialTheme.colorScheme.surface.toArgb()
-    AndroidView({ GeckoView(it) }, modifier, onRelease = { it.releaseSession() }) { view ->
+    AndroidView({ GeckoView(it).also { v -> browser.view = v } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
         val session = tab.session
         if (view.session !== session) {
             view.releaseSession()
@@ -235,7 +238,8 @@ private fun Neighbour(browser: Browser, step: Int, modifier: Modifier) {
     val id = Tabs.neighbour(browser.tabs.map { it.info }, browser.space, browser.current?.id, step)?.id ?: return
     val info = browser.tabs.firstOrNull { it.id == id }?.info ?: return
     Surface(modifier.fillMaxSize(), shape = Card, color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxSize().padding(40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        val preview = browser.previews[id]
+        if (preview != null) Preview(info.url, preview, browser.icons, Modifier.fillMaxSize(), 64.dp) else Column(Modifier.fillMaxSize().padding(40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             SiteIcon(info.url, browser.icons, 64.dp)
             Text(info.title.ifEmpty { Urls.host(info.url) }, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -245,6 +249,18 @@ private fun Neighbour(browser: Browser, step: Int, modifier: Modifier) {
 @Composable
 private fun Start(browser: Browser, onType: () -> Unit) = Column(Modifier.fillMaxSize().padding(horizontal = 14.dp), Arrangement.Bottom) {
     Text(browser.spaceOf().name, Modifier.padding(start = 6.dp, bottom = 20.dp), fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, color = MaterialTheme.colorScheme.onBackground)
+    val recent = remember(browser.visits, browser.space) { browser.recent() }
+    if (recent.isNotEmpty()) {
+        Header("Jump back in", Modifier.padding(start = 6.dp, bottom = 4.dp))
+        recent.forEach { v ->
+            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { browser.open(v.url) }.padding(horizontal = 8.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                SiteIcon(v.url, browser.icons)
+                Text(v.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(Urls.host(v.url), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
     FavoriteGrid(browser) {}
     Surface(onType, Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 14.dp).height(60.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -339,8 +355,12 @@ private fun HdrButton(browser: Browser, tab: Tab) {
 @Composable
 private fun Notice(browser: Browser, modifier: Modifier) {
     val text = browser.notice ?: return
-    LaunchedEffect(text) { delay(2600); browser.notice = null }
+    val undo = browser.undo
+    LaunchedEffect(text, undo) { delay(if (undo == null) 2600 else 5000); browser.notice = null }
     Surface(modifier.navigationBarsPadding().padding(bottom = 72.dp, start = 24.dp, end = 24.dp), shape = CircleShape, color = MaterialTheme.colorScheme.onSurface) {
-        Text(text, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.surface, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f, false).padding(start = 20.dp, end = if (undo == null) 20.dp else 4.dp).padding(vertical = 14.dp), color = MaterialTheme.colorScheme.surface, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+            if (undo != null) TextButton({ browser.notice = null; undo() }) { Text("Undo", color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold) }
+        }
     }
 }

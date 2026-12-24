@@ -42,20 +42,22 @@ class MainActivity : ComponentActivity(), Host {
         browser.host = this
         setContent { BrowserScreen(browser, ::hideBars, ::becomeDefault) }
         // After the first frame, so the interface is on screen while the engine starts.
-        window.decorView.post { browser.start(); if (state == null) handle(intent) }
+        window.decorView.post { 
+            val link = if (state == null) textOf(intent) else null
+            browser.start(link != null)
+            link?.let(browser::open)
+        }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); textOf(intent)?.let(browser::open) }
 
-    private fun handle(intent: Intent) {
-        val text = when (intent.action) {
+    /** The address or search another app sent, if any. */
+    private fun textOf(intent: Intent): String? = when (intent.action) {
             Intent.ACTION_VIEW -> intent.dataString?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
             Intent.ACTION_WEB_SEARCH -> intent.getStringExtra(SearchManager.QUERY)
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { t -> Regex("https?://\\S+").find(t)?.value ?: t }
             else -> null
-        }
-        if (!text.isNullOrBlank()) browser.open(text)
-    }
+        }?.takeIf { it.isNotBlank() }
 
     override fun onStart() { super.onStart(); browser.visible(true) }
     override fun onStop() { browser.visible(false); browser.flush(); super.onStop() }

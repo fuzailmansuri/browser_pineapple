@@ -66,5 +66,7 @@ class Store(private val context: Context) {
         buildList { while (c.moveToNext()) add(Visit(c.getString(0), c.getString(1), c.getInt(2), c.getLong(3))) }
     }
 
+    fun forget(url: String) { db.delete("visits", "url = ?", arrayOf(url)) }
+
     fun clearHistory() { db.delete("visits", null, null) }
 }

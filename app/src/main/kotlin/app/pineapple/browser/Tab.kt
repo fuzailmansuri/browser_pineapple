@@ -16,6 +16,8 @@ class Tab(info: TabInfo) {
     /** Scroll, form and history state, so waking a tab looks like it never slept. */
     var state: GeckoSession.SessionState? = null
 
+    /** False until the engine has drawn this session once; the surface is black before that. */
+    var painted by mutableStateOf(false)
     var progress by mutableFloatStateOf(1f)
     var canGoBack by mutableStateOf(false)
     var canGoForward by mutableStateOf(false)

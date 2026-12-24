@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Pineapple page helper",
-  "version": "1.0",
+  "version": "1.1",
   "browser_specific_settings": { "gecko": { "id": "helper@pineapple.app" } },
-  "permissions": ["nativeMessaging", "geckoViewAddons", "<all_urls>"],
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "<all_urls>"],
   "content_scripts": [{ "matches": ["<all_urls>"], "js": ["page.js"], "run_at": "document_end" }]
 }

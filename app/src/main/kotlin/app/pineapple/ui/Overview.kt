@@ -1,5 +1,6 @@
 package app.pineapple.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -126,7 +127,28 @@ private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, onClos
                 TextButton(browser::clearToday) { Text("Clear") }
             }
         }
-        items(today, { it.id }) { TabRow(browser, it, Modifier.animateItem(), onClose) }
+        items(today.chunked(2), { it.first().id }) { pair ->
+            Row(Modifier.animateItem().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
+                pair.forEach { TabCard(browser, it, Modifier.weight(1f), onClose) }
+                if (pair.size == 1) Box(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabCard(browser: Browser, tab: Tab, modifier: Modifier, onClose: () -> Unit) {
+    val on = tab == browser.current
+    val shape = MaterialTheme.shapes.large
+    Surface({ browser.select(tab); onClose() }, modifier.semantics { selected = on }, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
+        Column {
+            Preview(tab.info.url, browser.previews[tab.id].takeIf { !tab.info.private }, browser.icons, Modifier.fillMaxWidth().height(124.dp), 40.dp)
+            Row(Modifier.padding(start = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                SiteIcon(tab.info.url, browser.icons, 20.dp)
+                Text(if (tab.info.private) "Private tab" else tab.info.title.ifEmpty { Urls.host(tab.info.url) }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton({ browser.dismiss(listOf(tab)) }) { Icon(Icons.Default.Close, "Close tab", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
     }
 }
 
@@ -143,7 +165,7 @@ private fun TabRow(browser: Browser, tab: Tab, modifier: Modifier, onClose: () -
             Text(tab.info.title.ifEmpty { Urls.host(tab.info.url) }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (tab.info.private) Text("Private", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        IconButton({ browser.close(tab) }) { Icon(Icons.Default.Close, "Close tab", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton({ browser.dismiss(listOf(tab)) }) { Icon(Icons.Default.Close, "Close tab", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

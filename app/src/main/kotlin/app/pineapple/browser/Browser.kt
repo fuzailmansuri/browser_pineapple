@@ -36,6 +36,7 @@ import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebRequest
@@ -63,7 +64,16 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     var ask by mutableStateOf<Ask?>(null)
         private set
     var menu by mutableStateOf<LinkMenu?>(null)
-    var notice by mutableStateOf<String?>(null)
+    private var message by mutableStateOf<Pair<String, (() -> Unit)?>?>(null)
+    /** A short message, optionally with a way to take the last action back. */
+    var notice: String?
+        get() = message?.first
+        set(v) { message = v?.let { it to null } }
+    val undo get() = message?.second
+
+    /** Small pictures of pages, for swiping and the overview. In memory only. */
+    val previews = mutableStateMapOf<String, Bitmap>()
+    var view: GeckoView? = null
     val icons = mutableStateMapOf<String, Bitmap>()
     var visits by mutableStateOf<List<Visit>>(emptyList())
         private set
@@ -98,12 +108,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     // Opening and moving between tabs
 
-    /** Call once the UI is up: wakes the tab that was open last time. */
-    fun start() {
+    /** Call once the UI is up. Wakes the last tab, unless a link is about to open in its place. */
+    fun start(link: Boolean, engine: Boolean = true) {
         if (started) return
-        engine
-        started = true
-        current?.let(::select)
+        if (engine) { this.engine; started = true }
+        if (!link) current?.let(::select)
         refreshVisits()
     }
 
@@ -140,10 +149,24 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         return true
     }
 
+    /** Closes on the user's request, with a way back. */
+    fun dismiss(gone: List<Tab>) {
+        if (gone.isEmpty()) return
+        val was = current
+        val kept = gone.map { Triple(tabs.indexOf(it), it.info, it.state) }
+        gone.forEach(::close)
+        message = (if (gone.size == 1) "Tab closed" else "${gone.size} tabs closed") to {
+            kept.sortedBy { it.first }.forEach { (at, info, state) -> tabs.add(at.coerceIn(0, tabs.size), Tab(info).also { it.state = state }) }
+            if (current?.id != was?.id) tabs.find { it.id == was?.id }?.let(::select)
+            save()
+        }
+    }
+
     fun close(tab: Tab) {
         val order = list(tab.info.space)
         val at = order.indexOf(tab)
         tabs.remove(tab)
+        previews.remove(tab.id)
         sleep(tab, keepState = false)
         if (current == tab) {
             current = null
@@ -153,7 +176,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         save()
     }
 
-    fun clearToday() { list().filter { !it.info.pinned }.forEach { t -> tabs.remove(t); sleep(t, false); if (current == t) current = null }; save() }
+    fun clearToday() = dismiss(list().filter { !it.info.pinned })
 
     fun home() { current?.session?.setActive(false); current = null; save() }
 
@@ -261,6 +284,13 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             .accept({ r -> scope.launch { if (r != null) save(r) } }, { scope.launch { notice = "Download failed" } })
     }
 
+    /** Asked once, at the first playback, when the reason for it is audible. */
+    private fun askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || prefs.getBoolean("asked", false)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        host?.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) {}
+    }
+
     fun answered() { ask = asks.removeFirstOrNull() }
 
     // Sessions
@@ -295,6 +325,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     private fun sleep(tab: Tab, keepState: Boolean) {
         val s = tab.session ?: return
         tab.session = null
+        tab.painted = false
         tab.video = null
         if (!keepState) tab.state = null
         engine.detach(s)
@@ -314,6 +345,30 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         finder.find(text, if (back) GeckoSession.FINDER_FIND_BACKWARDS else GeckoSession.FINDER_FIND_FORWARD).accept({ r -> if (r != null) done(if (r.found) r.current else 0, r.total) }, {})
     }
 
+    /** Refreshes the current tab's preview. The engine copies the pixels in the background. */
+    fun capture() {
+        val tab = current ?: return
+        val from = view?.takeIf { it.session != null && it.session === tab.session && tab.painted } ?: return
+        runCatching { from.capturePixels() }.getOrNull()?.accept({ full ->
+            if (full != null) scope.launch {
+                previews[tab.id] = withContext(Dispatchers.Default) {
+                    val w = 420
+                    val small = Bitmap.createScaledBitmap(full, w, maxOf(1, full.height * w / full.width), true)
+                    small.copy(Bitmap.Config.RGB_565, false)
+                }
+                if (tab !in tabs) previews.remove(tab.id)
+            }
+        }, {})
+    }
+
+    fun forget(v: Visit) { visits = visits - v; scope.launch(Dispatchers.IO) { store.forget(v.url) } }
+
+    /** Recent pages that favourites do not already cover, one per site. */
+    fun recent(): List<Visit> {
+        val known = favorites[space].orEmpty().mapTo(HashSet()) { Urls.host(it.url) }
+        return visits.asSequence().filter { it.title.isNotEmpty() && known.add(Urls.host(it.url)) }.take(3).toList()
+    }
+
     fun endFind() { current?.session?.finder?.clear() }
 
     fun blockerSettings() { engine.ublock?.metaData?.optionsPageUrl?.let { select(newTab(it, false)) } }
@@ -331,11 +386,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         engine.attach(s, tab) { icon -> loadIcon(tab.info.url, icon) }
         s.promptDelegate = PagePrompts({ enqueue(it) }, { host })
         s.permissionDelegate = Permissions()
-        s.mediaSessionDelegate = PlaybackService.Watcher(context, tab.info.private)
+        s.mediaSessionDelegate = PlaybackService.Watcher(context, tab.info.private, ::askNotifications)
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) { tab.progress = 0.05f; tab.video = null }
             override fun onProgressChange(session: GeckoSession, progress: Int) { tab.progress = progress / 100f }
-            override fun onPageStop(session: GeckoSession, success: Boolean) { tab.progress = 1f }
+            override fun onPageStop(session: GeckoSession, success: Boolean) { tab.progress = 1f; scope.launch { delay(500); if (tab == current) capture() } }
             override fun onSecurityChange(session: GeckoSession, info: GeckoSession.ProgressDelegate.SecurityInformation) { tab.secure = info.isSecure }
             override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) { tab.state = state; save() }
         }
@@ -357,7 +412,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {
                 val s2 = GeckoSession(settings(tab))
                 val child = newTab(uri, tab.info.private, s2, tab.id)
-                scope.launch { select(child) }
+                // The engine must open the session before anything else touches it.
+                scope.launch { while (!s2.isOpen && child.session == s2) delay(16); if (child in tabs) select(child) }
                 return GeckoResult.fromValue(s2)
             }
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> = GeckoResult.fromValue(errorPage(uri.orEmpty(), error))
@@ -368,6 +424,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
                 val url = tab.info.url
                 if (!tab.info.private && !title.isNullOrEmpty()) scope.launch(Dispatchers.IO) { store.title(url, title); refreshVisits() }
             }
+            override fun onFirstComposite(session: GeckoSession) { tab.painted = true }
             override fun onFullScreen(session: GeckoSession, on: Boolean) { if (tab == current) fullScreen = on }
             override fun onCloseRequest(session: GeckoSession) = close(tab)
             override fun onContextMenu(session: GeckoSession, x: Int, y: Int, e: GeckoSession.ContentDelegate.ContextElement) {

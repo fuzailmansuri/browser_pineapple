@@ -41,6 +41,7 @@ import app.pineapple.core.Favorite
 import app.pineapple.core.Space
 import app.pineapple.core.TabInfo
 import app.pineapple.ui.BrowserScreen
+import app.pineapple.ui.HistoryPage
 import app.pineapple.ui.PageMenuContent
 import app.pineapple.ui.PineappleTheme
 import app.pineapple.ui.SettingsPage
@@ -82,7 +83,14 @@ class ScreensTest {
         return Browser(rule.activity, CoroutineScope(Dispatchers.Main.immediate), store) { error("engine") }
     }
 
-    private fun show(b: Browser) = rule.setContent { BrowserScreen(b) { tab, m -> FakePage(tab.info.title, m) } }
+    private fun show(b: Browser) = b.tabs.forEach { it.painted = true; if (it.id != "4") b.previews[it.id] = picture(it.id.toInt()) }.let { rule.setContent { BrowserScreen(b) { tab, m -> FakePage(tab.info.title, m) } } }
+
+    private fun picture(seed: Int) = Bitmap.createBitmap(420, 860, Bitmap.Config.RGB_565).also { b ->
+        val c = android.graphics.Canvas(b); val p = android.graphics.Paint()
+        c.drawColor(0xFFFFFFFF.toInt())
+        p.color = longArrayOf(0xFF2F6F5E, 0xFFB5523B, 0xFF35507A, 0xFF6B4A8A)[seed % 4].toInt(); c.drawRect(24f, 60f, 396f, 230f, p)
+        p.color = 0xFFDDDDDD.toInt(); for (y in 260..800 step 28) c.drawRect(24f, y.toFloat(), 380f - y % 90, y + 10f, p)
+    }
 
     @Composable
     private fun FakePage(title: String, m: Modifier) = Column(m.background(Color.White).padding(24.dp), Arrangement.spacedBy(16.dp)) {
@@ -101,7 +109,7 @@ class ScreensTest {
 
     @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun pageDark() { show(browser("3")); shot("page-dark") }
 
-    @Test fun start() { show(browser(null)); shot("start") }
+    @Test fun start() { val b = browser(null); b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.isNotEmpty() }; show(b); shot("start") }
 
     @Test fun overviewDropsDayOldTabs() {
         show(browser("3"))
@@ -140,7 +148,18 @@ class ScreensTest {
         rule.onNodeWithText("Switch to tab").assertExists()
     }
 
-    @Test fun menu() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { PageMenuContent(b, b.current!!, {}, {}, {}) } } }; shot("menu") }
+    @Test fun menu() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { PageMenuContent(b, b.current!!, {}, {}, {}, {}) } } }; shot("menu") }
 
-    @Test fun settings() { val b = browser("3"); rule.setContent { PineappleTheme(0) { SettingsPage(b, {}, {}) } }; shot("settings") }
+    @Test fun settings() { val b = browser("3"); rule.setContent { PineappleTheme(0) { SettingsPage(b, {}, {}, {}) } }; shot("settings") }
+
+    @Test fun history() { val b = browser("3"); b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.isNotEmpty() }; rule.setContent { PineappleTheme(0) { HistoryPage(b) {} } }; shot("history"); rule.onNodeWithText("GitLab").assertExists() }
+
+    @Test fun closingCanBeUndone() {
+        val b = browser("3"); show(b)
+        b.dismiss(listOf(b.tabs.first { it.id == "1" }))
+        shot("undo")
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("1", "2", "3", "4"), b.tabs.map { it.id })
+    }
 }

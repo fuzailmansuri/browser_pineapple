@@ -38,9 +38,9 @@ class PlaybackService : Service() {
     }
 
     /** One per session. Private tabs show no title. */
-    class Watcher(private val context: Context, private val private: Boolean) : MediaSession.Delegate {
+    class Watcher(private val context: Context, private val private: Boolean, private val onPlay: () -> Unit) : MediaSession.Delegate {
         override fun onMetadata(s: GeckoSession, m: MediaSession, meta: MediaSession.Metadata) { if (media == m || media == null) { title = if (private) "Private tab" else meta.title ?: "Playing"; if (media == m) update() } }
-        override fun onPlay(s: GeckoSession, m: MediaSession) { media = m; playing = true; update() }
+        override fun onPlay(s: GeckoSession, m: MediaSession) { media = m; playing = true; update(); onPlay() }
         override fun onPause(s: GeckoSession, m: MediaSession) { if (media == m) { playing = false; update() } }
         override fun onStop(s: GeckoSession, m: MediaSession) = onDeactivated(s, m)
         override fun onDeactivated(s: GeckoSession, m: MediaSession) { if (media == m) { media = null; playing = false; context.stopService(Intent(context, PlaybackService::class.java)) } }

@@ -66,12 +66,12 @@ import java.time.temporal.IsoFields
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PageMenu(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () -> Unit, onSettings: () -> Unit) = ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true)) {
-    PageMenuContent(browser, tab, onClose, onFind, onSettings)
+fun PageMenu(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) = ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true)) {
+    PageMenuContent(browser, tab, onClose, onFind, onHistory, onSettings)
 }
 
 @Composable
-fun PageMenuContent(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () -> Unit, onSettings: () -> Unit) = Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+fun PageMenuContent(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) = Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
     val starred = browser.isFavorite(tab)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Action("Forward", Icons.AutoMirrored.Default.ArrowForward, Modifier.weight(1f), tab.canGoForward) { tab.session?.goForward(); onClose() }
@@ -89,9 +89,11 @@ fun PageMenuContent(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () 
         Line("Pin tab", "Other tabs close after a day unused", trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
     }
     Group {
+        Line("History", onClick = onHistory)
+        Divide()
         Line("Settings", onClick = onSettings)
         Divide()
-        Line("Close tab", onClick = { onClose(); browser.close(tab) })
+        Line("Close tab", onClick = { onClose(); browser.dismiss(listOf(tab)) })
     }
 }
 
@@ -105,9 +107,9 @@ private fun Action(label: String, icon: ImageVector, modifier: Modifier, enabled
 }
 
 @Composable
-fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onClose: () -> Unit) {
+fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> Unit, onClose: () -> Unit) {
     var sure by remember { mutableStateOf(false) }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.appear().fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Settings", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
@@ -122,6 +124,8 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onClose: () -> Uni
             }
             Group("Ad blocking", "uBlock Origin blocks ads and trackers on every site, including YouTube.") { Line("Filter lists and rules", onClick = { onClose(); browser.blockerSettings() }) }
             Group("Privacy", "Clearing history keeps you signed in to your sites.") {
+                Line("History", onClick = onHistory)
+                Divide()
                 Line("Clear history and cache", onClick = browser::clearBrowsingData)
                 Divide()
                 Line("Sign out of all sites", onClick = { sure = true })
@@ -135,6 +139,41 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onClose: () -> Uni
         }
     }
     if (sure) AlertDialog({ sure = false }, { TextButton({ sure = false; browser.signOutEverywhere() }) { Text("Sign out") } }, dismissButton = { TextButton({ sure = false }) { Text("Cancel") } }, title = { Text("Sign out of all sites?") }, text = { Text("This deletes cookies and site data in every space.") })
+}
+
+@Composable
+fun HistoryPage(browser: Browser, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val today = LocalDate.now()
+    val days = remember(browser.visits, query) {
+        browser.visits.filter { query.isBlank() || it.title.contains(query, true) || it.url.contains(query, true) }
+            .groupBy { java.time.Instant.ofEpochMilli(it.last).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.toList()
+    }
+    Surface(Modifier.appear().fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
+            Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("History", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+                IconButton(onClose) { Icon(Icons.Default.Close, "Close history") }
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                if (days.isEmpty()) item { Text(if (query.isBlank()) "Pages you visit will appear here." else "Nothing matches.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                days.forEach { (day, visits) ->
+                    item(day.toString()) { Header(when (day) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> day.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)) }, Modifier.padding(top = 16.dp, bottom = 4.dp)) }
+                    items(visits, { it.url }) { v ->
+                        Row(Modifier.animateItem().fillMaxWidth().clickable { onClose(); browser.open(v.url) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            SiteIcon(v.url, browser.icons)
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                Text(v.title.ifEmpty { v.url }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(app.pineapple.core.Urls.host(v.url), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                            IconButton({ browser.forget(v) }) { Icon(Icons.Default.Close, "Remove from history", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    }
+                }
+            }
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 12.dp), placeholder = { Text("Search history") }, singleLine = true, shape = androidx.compose.foundation.shape.CircleShape)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

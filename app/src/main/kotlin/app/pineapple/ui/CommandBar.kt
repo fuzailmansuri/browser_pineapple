@@ -1,7 +1,12 @@
 package app.pineapple.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +27,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -57,6 +64,8 @@ fun CommandBar(browser: Browser, newTab: Boolean, onClose: () -> Unit) {
     var text by remember { mutableStateOf(TextFieldValue(here, TextRange(0, here.length))) }
     var private by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
+    val context = LocalContext.current
+    val clipboard = remember { context.getSystemService(ClipboardManager::class.java) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     fun go(input: String) { if (input.isBlank()) return; onClose(); if (newTab) browser.open(input, private) else browser.navigate(input) }
 
@@ -65,12 +74,19 @@ fun CommandBar(browser: Browser, newTab: Boolean, onClose: () -> Unit) {
     val visits = remember(query, browser.visits) { browser.suggestions(query).filter { v -> open.none { it.info.url == v.url } }.take(5) }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().imePadding().padding(10.dp), Alignment.BottomCenter) {
-        Surface(Modifier.fillMaxWidth().clickable(null, null) {}, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.appear().fillMaxWidth().clickable(null, null) {}, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 // Best match last, right above the field and the thumb.
                 visits.asReversed().forEach { v -> Line(v.title.ifEmpty { Urls.host(v.url) }, Urls.host(v.url), { go(v.url) }, { SiteIcon(v.url, browser.icons) }) }
                 open.asReversed().forEach { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }
-                if (newTab) Row(Modifier.padding(horizontal = 16.dp)) { FilterChip(private, { private = !private }, { Text("Private tab") }) }
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                    if (clipboard.hasPrimaryClip()) AssistChip({ clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.let { go(it.toString()) } }, { Text("Paste and go") })
+                    if (newTab) FilterChip(private, { private = !private }, { Text("Private tab") }) else {
+                        AssistChip({ clipboard.setPrimaryClip(ClipData.newPlainText("Address", here)); onClose(); if (Build.VERSION.SDK_INT < 33) browser.notice = "Address copied" }, { Text("Copy address") })
+                        AssistChip({ onClose(); browser.host?.share(here) }, { Text("Share") })
+                        AssistChip({ onClose(); browser.current?.session?.reload() }, { Text("Reload") })
+                    }
+                }
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Box(Modifier.weight(1f)) {
@@ -78,7 +94,6 @@ fun CommandBar(browser: Browser, newTab: Boolean, onClose: () -> Unit) {
                         BasicTextField(
                             text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search or enter address" }, singleLine = true,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            // Private typing also asks the keyboard not to learn.
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Uri, ImeAction.Go),
                             keyboardActions = KeyboardActions(onGo = { go(text.text) }),
                         )

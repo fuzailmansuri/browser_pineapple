@@ -1,6 +1,9 @@
 package app.pineapple.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +34,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +56,21 @@ fun SiteIcon(url: String, icons: Map<String, Bitmap>, size: Dp = 28.dp) {
         val letter = host.removePrefix("m.").removePrefix("en.").firstOrNull()?.uppercase() ?: "•"
         Text(letter, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.48f).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
+}
+
+/** Slides up a little while fading in, on the drawing layer only. */
+@Composable
+fun Modifier.appear(): Modifier {
+    val t = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { t.animateTo(1f, spring(Spring.DampingRatioNoBouncy, 1400f)) }
+    return graphicsLayer { alpha = t.value; translationY = (1 - t.value) * 36.dp.toPx() }
+}
+
+/** The top of a page, or its icon when there is no picture yet. */
+@Composable
+fun Preview(url: String, preview: Bitmap?, icons: Map<String, Bitmap>, modifier: Modifier, iconSize: Dp) {
+    if (preview != null) Image(remember(preview) { preview.asImageBitmap() }, null, modifier, Alignment.TopCenter, ContentScale.FillWidth)
+    else Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), Alignment.Center) { SiteIcon(url, icons, iconSize) }
 }
 
 /** Two stacked cards: the open-tabs symbol. */
