@@ -103,6 +103,9 @@ class Engine(context: Context) {
         override fun onOpenPopup(e: WebExtension, a: WebExtension.Action) = openPanel()
     }
 
+    /** Tells extensions which tab is in front, so uBlock's panel describes the right page. */
+    fun setCurrent(session: GeckoSession, on: Boolean) = runtime.webExtensionController.setTabActive(session, on)
+
     fun showPanel() { action?.click() }
 
     fun closePanel() { panel?.close(); panel = null }

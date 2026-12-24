@@ -122,14 +122,14 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     }
 
     fun select(tab: Tab) {
-        current?.takeIf { it != tab }?.session?.setActive(false)
         exitFullScreen()
+        current?.takeIf { it != tab }?.session?.let { it.setActive(false); engine.setCurrent(it, false) }
         tab.info = tab.info.copy(lastUsed = System.currentTimeMillis())
         current = tab
         space = tab.info.space
         lastTab[space] = tab.id
         wake(tab)
-        tab.session?.setActive(true)
+        tab.session?.let { it.setActive(true); engine.setCurrent(it, true) }
         sleepExcess(MAX_LIVE)
         save()
     }
