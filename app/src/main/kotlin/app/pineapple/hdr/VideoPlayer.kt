@@ -165,9 +165,10 @@ private fun Playback(playable: Playable, startMs: Long, onError: (String) -> Uni
                 override fun onPlayerError(e: PlaybackException) = onError(if (e.errorCode in 2000..2999) "The site refused or dropped the stream (${e.errorCodeName})" else "The phone couldn't play this format (${e.errorCodeName})")
             })
             addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
-                // The decoder's own input is the truth about the stream; labels in playlists are often wrong or missing.
+                // The decoder's own input is the truth about the stream; the playlist's label only stands in when it says nothing.
                 override fun onVideoInputFormatChanged(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, f: Format, d: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
-                    val now = f.isHdr()
+                    val known = f.colorInfo?.colorTransfer.let { it != null && it != Format.NO_VALUE }
+                    val now = f.isHdr() || playable.hdr && !known
                     // Boosting swaps the decoder to another surface, which a mislabelled HDR stream must never reach.
                     if (hdr != now) hdr = now
                 }
