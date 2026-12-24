@@ -95,6 +95,7 @@ fun PageMenuContent(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () 
     Group {
         Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { onClose(); browser.engine.showPanel() })
         Line("Ask Coconut about this page", "Your own AI, offline on this phone", { onClose(); browser.askCoconut(tab) })
+        Line("Open in HDR view", "Experimental. Signed out, with basic ad blocking", { onClose(); browser.openHdrView(tab.info.url) })
         Line("Find in page", onClick = onFind)
         Line("Desktop site", trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
         Line("Pin tab", "Other tabs close after a day unused", trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
@@ -146,11 +147,11 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Clear history and cache", onClick = browser::clearBrowsingData, leading = Symbol(Icons.Default.Delete))
                 Line("Sign out of all sites", onClick = { sure = true }, leading = Symbol(Icons.AutoMirrored.Default.ExitToApp))
             }
-            Group("HDR", "Web pages can't show HDR in this engine. Hold a photo to open it in HDR, or tap the HDR button when it appears beside the address.") {
+            Group("HDR", "Normal tabs don't show HDR. The HDR view opens a page in Android's own web engine and tells you whether HDR is available. It is signed out and has only basic ad blocking.") {
                 Line("Photos", "Real HDR photos, or HDR Boost for normal ones", leading = Symbol(Icons.Default.Star))
-                Line("Videos", "Opens a page's video in the HDR player, or in the YouTube or Netflix app", leading = Symbol(Icons.Default.PlayArrow))
+                Line("Videos", "Tap the HDR button beside the address, or Open in HDR view in the page menu", leading = Symbol(Icons.Default.PlayArrow))
             }
-            Group("About") { Line("Pineapple 0.2.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
+            Group("About") { Line("Pineapple 0.3.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
         }
     }
     if (sure) AlertDialog({ sure = false }, { TextButton({ sure = false; browser.signOutEverywhere() }) { Text("Sign out") } }, dismissButton = { TextButton({ sure = false }) { Text("Cancel") } }, title = { Text("Sign out of all sites?") }, text = { Text("This deletes cookies and site data in every space.") })

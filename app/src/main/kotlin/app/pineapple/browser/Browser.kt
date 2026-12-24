@@ -276,6 +276,12 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         try { context.startActivity(intent); current?.session?.setActive(false) } catch (_: ActivityNotFoundException) { notice = "${app.label} is not installed" }
     }
 
+    /** Shows the page in Android's own web engine, which may output HDR. */
+    fun openHdrView(url: String) {
+        if (!url.startsWith("http")) { notice = "Open a web page first"; return }
+        context.startActivity(app.pineapple.hdr.HdrWebActivity.open(context, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     fun suggestions(query: String) = Suggest.rank(query, visits, System.currentTimeMillis())
 
     fun clearBrowsingData() {

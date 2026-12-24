@@ -106,7 +106,13 @@ class ScreensTest {
         File("build/screens/$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun page() { show(browser("3")); shot("page"); rule.onNodeWithContentDescription("Open in YouTube for HDR").assertExists() }
+    @Test fun page() { show(browser("3")); shot("page"); 
+        rule.onNodeWithContentDescription("HDR options").performClick()
+        rule.onNodeWithText("Play here in HDR view").performClick()
+        val opened = org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity
+        assertEquals("app.pineapple.hdr.HdrWebActivity", opened.component?.className)
+        assertEquals("https://m.youtube.com/watch?v=1", opened.getStringExtra("url"))
+    }
 
     @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun pageDark() { show(browser("3")); shot("page-dark") }
 

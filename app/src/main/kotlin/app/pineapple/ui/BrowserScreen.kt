@@ -42,6 +42,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -354,7 +356,15 @@ private fun HdrButton(browser: Browser, tab: Tab) {
     val app = HdrApp.forUrl(tab.info.url)
     val video = tab.video
     if (app == null && video == null) return
-    Chip("HDR", if (app != null) "Open in ${app.label} for HDR" else "Open video in HDR player") { if (app != null) browser.openInApp(app, tab.info.url) else browser.openVideo(video!!) }
+    if (app != HdrApp.YOUTUBE) return Chip("HDR", if (app != null) "Open in ${app.label} for HDR" else "Open video in HDR player") { if (app != null) browser.openInApp(app, tab.info.url) else browser.openVideo(video!!) }
+    var choosing by remember { mutableStateOf(false) }
+    Box {
+        Chip("HDR", "HDR options") { choosing = true }
+        DropdownMenu(choosing, { choosing = false }) {
+            DropdownMenuItem({ Text("Play here in HDR view") }, { choosing = false; browser.openHdrView(tab.info.url) })
+            DropdownMenuItem({ Text("Open YouTube app") }, { choosing = false; browser.openInApp(app, tab.info.url) })
+        }
+    }
 }
 
 @Composable

@@ -72,4 +72,15 @@ class CoreTest {
         assertEquals("\"heat\" pum*", TextSearch.query("heat: pum\""))
         assertNull(TextSearch.query("a")); assertNull(TextSearch.query("* OR"  .take(1)))
     }
+
+    @Test fun hdrStatusNamesTheMissingLink() {
+        assertTrue("screen" in HdrStatus(false, true, true, null).headline)
+        assertTrue("isn't offering" in HdrStatus(true, false, true, 1f).headline)
+        assertTrue("decode" in HdrStatus(true, true, false, 1f).headline)
+        assertTrue("available" in HdrStatus(true, true, true, 3.25f).headline)
+    }
+
+    @Test fun adHosts() {
+        assertTrue(AdHosts.blocks("securepubads.g.doubleclick.net")); assertTrue(!AdHosts.blocks("www.youtube.com")); assertTrue(!AdHosts.blocks("notcriteo.com")); assertTrue(!AdHosts.blocks(""))
+    }
 }
