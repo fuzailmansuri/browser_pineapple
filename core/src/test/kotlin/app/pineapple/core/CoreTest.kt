@@ -73,11 +73,16 @@ class CoreTest {
         assertNull(TextSearch.query("a")); assertNull(TextSearch.query("* OR"  .take(1)))
     }
 
-    @Test fun hdrStatusNamesTheMissingLink() {
-        assertTrue("screen" in HdrStatus(false, true, true, null).headline)
-        assertTrue("isn't offering" in HdrStatus(true, false, true, 1f).headline)
-        assertTrue("decode" in HdrStatus(true, true, false, 1f).headline)
-        assertTrue("available" in HdrStatus(true, true, true, 3.25f).headline)
+    @Test fun hdrStatusNeverOverclaims() {
+        val base = HdrStatus(true, decodes = true, offered = true)
+        assertTrue("screen" in HdrStatus(false).headline)
+        assertTrue("Choose" in base.headline)
+        assertTrue("no HDR" in base.copy(offered = false).headline)
+        assertTrue("isn't confirmed" in base.copy(stream = "pq", peak = 1f).headline)
+        assertTrue("isn't confirmed" in base.copy(stream = "pq").headline)
+        assertEquals("Playing in HDR", base.copy(stream = "pq", peak = 2f).headline)
+        assertTrue("Playing in HDR" != base.copy(stream = "bt709", peak = 2f).headline)
+        assertTrue("off" in base.copy(on = false, stream = "pq", peak = 2f).headline)
     }
 
     @Test fun adHosts() {

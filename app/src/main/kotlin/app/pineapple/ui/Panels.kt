@@ -151,7 +151,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Photos", "Real HDR photos, or HDR Boost for normal ones", leading = Symbol(Icons.Default.Star))
                 Line("Videos", "Tap the HDR button beside the address, or Open in HDR view in the page menu", leading = Symbol(Icons.Default.PlayArrow))
             }
-            Group("About") { Line("Pineapple 0.3.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
+            Group("About") { Line("Pineapple 0.4.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
         }
     }
     if (sure) AlertDialog({ sure = false }, { TextButton({ sure = false; browser.signOutEverywhere() }) { Text("Sign out") } }, dismissButton = { TextButton({ sure = false }) { Text("Cancel") } }, title = { Text("Sign out of all sites?") }, text = { Text("This deletes cookies and site data in every space.") })
