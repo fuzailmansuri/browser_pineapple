@@ -1,5 +1,6 @@
 package app.pineapple.ui
 
+import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -108,7 +109,7 @@ fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDr
 /** A space's colour: a small circle that springs into a larger cookie shape when chosen. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Dot(color: Color, on: Boolean, ring: Color) {
+internal fun Dot(color: Color, on: Boolean, ring: Color) {
     val size by animateDpAsState(if (on) 28.dp else 16.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "dot")
     val shape = if (on) MaterialShapes.Cookie9Sided.toShape() else CircleShape
     Box(Modifier.size(size).clip(shape).background(color).then(if (on) Modifier.border(2.dp, ring, shape) else Modifier))
@@ -133,20 +134,28 @@ private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, onClos
         item("favorites") { FavoriteGrid(browser, space.id, onClose) }
         if (tabs.isEmpty()) item("empty") { Text("No open tabs. Tap + to start one.", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (pinned.isNotEmpty()) item("pinned") { Header("Pinned", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 6.dp)) }
-        items(pinned, { it.id }) { TabRow(browser, it, Modifier.animateItem(), onClose) }
+        items(pinned, { it.id }) { TabRow(browser, it, Modifier.animateItem().swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(it)) }, onClose) }
         if (today.isNotEmpty()) item("today") {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Header("Today", Modifier.weight(1f))
-                TextButton(browser::clearToday) { Text("Clear") }
+                if (space.id == browser.space) TidyButton(browser)
+                TextButton(browser::clearToday) { Text("Clear all") }
             }
         }
         items(today.chunked(2), { it.first().id }) { pair ->
             Row(Modifier.animateItem().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
-                pair.forEach { TabCard(browser, it, Modifier.weight(1f), onClose) }
+                pair.forEach { t -> key(t.id) { TabCard(browser, t, Modifier.weight(1f).swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(t)) }, onClose) } }
                 if (pair.size == 1) Box(Modifier.weight(1f))
             }
         }
     }
+}
+
+/** Offered only when there is something to tidy. Undo brings everything back. */
+@Composable
+fun TidyButton(browser: Browser) {
+    val finished = browser.clutter()
+    if (finished.isNotEmpty()) TextButton({ browser.dismiss(finished) }) { Text("Tidy up ${finished.size}") }
 }
 
 @Composable

@@ -1,5 +1,8 @@
 package app.pineapple.ui
 
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Delete
@@ -76,34 +79,43 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.IsoFields
 
+/** What the menu can lead to. */
+class MenuActions(val close: () -> Unit, val find: () -> Unit, val history: () -> Unit, val downloads: () -> Unit, val settings: () -> Unit)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PageMenu(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) = ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surface) {
-    PageMenuContent(browser, tab, onClose, onFind, onHistory, onSettings)
-}
+fun PageMenu(browser: Browser, tab: Tab?, go: MenuActions) = ModalBottomSheet(go.close, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surface) { PageMenuContent(browser, tab, go) }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PageMenuContent(browser: Browser, tab: Tab, onClose: () -> Unit, onFind: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) = Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-    val starred = browser.isFavorite(tab)
+fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions) = Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+    if (tab != null) {
+        val starred = browser.isFavorite(tab)
+        ButtonGroup({}, Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action("Forward", Icons.AutoMirrored.Default.ArrowForward, tab.canGoForward) { tab.session?.goForward(); go.close() }
+            if (tab.progress < 1f) Action("Stop", Icons.Default.Close) { tab.session?.stop(); go.close() } else Action("Reload", Icons.Default.Refresh) { tab.session?.reload(); go.close() }
+            Action(if (starred) "Starred" else "Favorite", Icons.Default.Star, on = starred) { browser.toggleFavorite(tab) }
+            Action("Share", Icons.Default.Share) { go.close(); browser.host?.share(tab.info.url) }
+        }
+    }
+    val busy = app.pineapple.Transfers.running.firstOrNull()
     ButtonGroup({}, Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Action("Forward", Icons.AutoMirrored.Default.ArrowForward, tab.canGoForward) { tab.session?.goForward(); onClose() }
-        if (tab.progress < 1f) Action("Stop", Icons.Default.Close) { tab.session?.stop(); onClose() } else Action("Reload", Icons.Default.Refresh) { tab.session?.reload(); onClose() }
-        Action(if (starred) "Starred" else "Favorite", Icons.Default.Star, on = starred) { browser.toggleFavorite(tab) }
-        Action("Share", Icons.Default.Share) { onClose(); browser.host?.share(tab.info.url) }
+        Action(busy?.share?.takeIf { it >= 0 }?.let { "${(it * 100).toInt()}%" } ?: "Downloads", Glyphs.Download, on = busy != null, onClick = go.downloads)
+        Action("History", Icons.Default.DateRange, onClick = go.history)
+        if (tab != null) Action("Find", Icons.Default.Search, onClick = go.find)
+        Action("Settings", Icons.Default.Settings, onClick = go.settings)
     }
-    Group {
-        Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { onClose(); browser.engine.showPanel() })
-        Line("Ask Coconut about this page", "Your own AI, offline on this phone", { onClose(); browser.askCoconut(tab) })
-        Line("Play video in HDR", if (tab.video == null && app.pineapple.core.HdrSite.forUrl(tab.info.url) == null) "Start a video on this page first" else "Real HDR when the site has it, HDR Boost when it doesn't", { onClose(); browser.playHdr(tab) })
-        Line("Find in page", onClick = onFind)
-        Line("Desktop site", trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
-        Line("Pin tab", "Other tabs close after a day unused", trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
-    }
-    Group {
-        Line("History", onClick = onHistory)
-        Line("Settings", onClick = onSettings)
-        Line("Close tab", onClick = { onClose(); browser.dismiss(listOf(tab)) })
+    if (tab != null) {
+        Spacer(Modifier.height(4.dp))
+        Group {
+            if (tab.video != null || app.pineapple.core.HdrSite.forUrl(tab.info.url) != null) Line("Play or download video", "HDR when the site has it, HDR Boost when it doesn't", { go.close(); browser.playHdr(tab) }, Symbol(Icons.Default.PlayArrow))
+            Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { go.close(); browser.engine.showPanel() }, Symbol(Icons.Default.Lock))
+            Line("Ask Coconut about this page", "Your own AI, offline on this phone", { go.close(); browser.askCoconut(tab) }, Symbol(Icons.Default.Face))
+            Line("Desktop site", leading = Symbol(Glyphs.Desktop), trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
+            Line("Pin tab", "Other tabs close after a day unused", leading = Symbol(Glyphs.Pin), trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
+            Line("Page speed", (tab.speed ?: "Not measured yet") + ". Tap for a full test", { go.close(); browser.open("https://browserbench.org/Speedometer3.1/") }, Symbol(Icons.Default.Info))
+            Line("Close tab", onClick = { go.close(); browser.dismiss(listOf(tab)) }, leading = Symbol(Icons.Default.Close))
+        }
     }
 }
 
@@ -147,11 +159,17 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Clear history and cache", onClick = browser::clearBrowsingData, leading = Symbol(Icons.Default.Delete))
                 Line("Sign out of all sites", onClick = { sure = true }, leading = Symbol(Icons.AutoMirrored.Default.ExitToApp))
             }
+            Group("Your data", "Android doesn't let one browser read another's data, so Chrome's history comes through a file. Get it from Google Takeout, then open the zip here. Chrome's passwords and sign-ins are never in that file.") {
+                Line("Get your Chrome data", "Opens Google Takeout with Chrome selected", { onClose(); browser.open("https://takeout.google.com/settings/takeout/custom/chrome") }, Symbol(Icons.Default.Home))
+                Line("Import from Chrome", "Takeout zip, bookmarks page, or a computer's History file", { onClose(); browser.importChrome() }, Symbol(Icons.Default.DateRange))
+                Line("Back up everything", "One locked file, saved where you choose", { browser.move(false) }, Symbol(app.pineapple.ui.Glyphs.Download))
+                Line("Restore a backup", "Move to a new phone with your sign-ins", { browser.move(true) }, Symbol(Icons.Default.Refresh))
+            }
             Group("HDR", "The HDR player opens a page's video outside the page. The label in its corner says HDR for real HDR video, or HDR Boost for ordinary video with raised highlights. Copy-protected video, as on Netflix, only plays in its own page or app.") {
                 Line("Photos", "Real HDR photos, or HDR Boost for normal ones", leading = Symbol(Icons.Default.Star))
                 Line("Videos", "Tap the HDR button beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
             }
-            Group("About") { Line("Pineapple 0.5.1", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
+            Group("About") { Line("Pineapple 0.6.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
         }
     }
     if (sure) AlertDialog({ sure = false }, { TextButton({ sure = false; browser.signOutEverywhere() }) { Text("Sign out") } }, dismissButton = { TextButton({ sure = false }) { Text("Cancel") } }, title = { Text("Sign out of all sites?") }, text = { Text("This deletes cookies and site data in every space.") })
@@ -163,9 +181,10 @@ fun HistoryPage(browser: Browser, onClose: () -> Unit) {
     val today = LocalDate.now()
     var found by remember { mutableStateOf(emptyList<app.pineapple.browser.Found>()) }
     LaunchedEffect(query) { kotlinx.coroutines.delay(120); found = browser.searchText(query) }
-    val days = remember(browser.visits, query) {
-        browser.visits.filter { query.isBlank() || it.title.contains(query, true) || it.url.contains(query, true) }
-            .groupBy { java.time.Instant.ofEpochMilli(it.last).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.toList()
+    var listed by remember { mutableStateOf(browser.visits) }
+    LaunchedEffect(browser.visits, query) { kotlinx.coroutines.delay(80); listed = browser.findVisits(query) }
+    val days = remember(listed) {
+        listed.groupBy { java.time.Instant.ofEpochMilli(it.last).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.toList()
     }
     Surface(Modifier.appear().fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
@@ -186,7 +205,7 @@ fun HistoryPage(browser: Browser, onClose: () -> Unit) {
                                 Text(v.title.ifEmpty { v.url }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 Text(app.pineapple.core.Urls.host(v.url), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
-                            IconButton({ browser.forget(v) }) { Icon(Icons.Default.Close, "Remove from history", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            IconButton({ listed = listed - v; browser.forget(v) }) { Icon(Icons.Default.Close, "Remove from history", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 }

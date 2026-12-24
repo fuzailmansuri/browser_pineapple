@@ -1,5 +1,6 @@
 package app.pineapple
 
+import androidx.compose.ui.test.swipeUp
 import android.app.Application
 import android.graphics.Bitmap
 import android.view.View
@@ -153,7 +154,7 @@ class ScreensTest {
         rule.onNodeWithText("Switch to tab").assertExists()
     }
 
-    @Test fun menu() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { PageMenuContent(b, b.current!!, {}, {}, {}, {}) } } }; shot("menu") }
+    @Test fun menu() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { PageMenuContent(b, b.current!!, app.pineapple.ui.MenuActions({}, {}, {}, {}, {})) } } }; shot("menu") }
 
     @Test fun settings() { val b = browser("3"); rule.setContent { PineappleTheme(0) { SettingsPage(b, {}, {}, {}) } }; shot("settings") }
 
@@ -214,5 +215,96 @@ class ScreensTest {
         println(formats.joinToString("\n") { "${it.id} ${it.sampleMimeType} ${it.codecs} ${it.width}x${it.height} ${it.frameRate}" })
         org.junit.Assert.assertTrue(formats.any { it.height == 2160 } && formats.none { it.id == "315" } && formats.any { it.sampleMimeType == "audio/opus" })
         org.junit.Assert.assertTrue(m.getPeriod(0).adaptationSets.flatMap { it.representations }.all { it.index != null || it.indexUri != null })
+    }
+
+    private fun temp() = java.nio.file.Files.createTempDirectory("t").toFile()
+
+    @Test fun chromeTakeoutImport() {
+        val dir = temp()
+        val zip = File(dir, "takeout.zip")
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { z ->
+            fun put(n: String, t: String) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() }
+            put("Takeout/Chrome/History.json", """{"Session":[{"a":1}],"Browser History":[{"title":"One","url":"https://a.example/","time_usec":1700000000000000,"favicon_url":null},{"title":"One new","url":"https://a.example/","time_usec":1700000001000000},{"title":"x","url":"chrome://settings","time_usec":1}]}""")
+            put("Takeout/Chrome/Settings.json", """{"history":"no"}""")
+            put("Takeout/Chrome/Bookmarks.html", "<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><A HREF=\"https://b.example/?x=1&amp;y=2\" ICON=\"data:\">Tom &amp; Co</A><DT><A HREF=\"javascript:1\">no</A></DL>")
+        }
+        val d = app.pineapple.browser.ChromeData(dir).apply { read(zip) }
+        assertEquals(listOf(app.pineapple.core.Visit("https://a.example/", "One new", 2, 1700000001000)), d.visits.values.toList())
+        assertEquals(listOf(Favorite("https://b.example/?x=1&y=2", "Tom & Co")), d.bookmarks.values.toList())
+        val store = Store(rule.activity)
+        repeat(2) { store.addVisits(d.visits.values) }
+        assertEquals(2, store.findVisits("a.example", 9).single().count)
+        assertEquals(0, store.findVisits("100%_", 9).size)
+        val db = File(dir, "History")
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(db, null).use { it.execSQL("CREATE TABLE urls(id INTEGER, url TEXT, title TEXT, visit_count INTEGER, last_visit_time INTEGER, hidden INTEGER)"); it.execSQL("INSERT INTO urls VALUES(1,'https://c.example/','C',5,13344473600000000,0)") }
+        assertEquals(1700000000000, app.pineapple.browser.ChromeData(dir).apply { read(db) }.visits.values.single().last)
+    }
+
+    @Test fun backupBringsEverythingBackAndRefusesBadFiles() {
+        val a = temp(); val b = temp()
+        File(a, "files/mozilla/x.default/cache2").mkdirs(); File(a, "files/mozilla/x.default/cookies.sqlite").writeText("signed in"); File(a, "files/mozilla/x.default/cache2/junk").writeText("j"); File(a, "shared_prefs").mkdirs(); File(a, "shared_prefs/p.xml").writeText("p")
+        val out = java.io.ByteArrayOutputStream(); Backup.write(a, out, "password".toCharArray())
+        File(b, "files").mkdirs(); File(b, "files/old").writeText("old")
+        for (bad in listOf(out.toByteArray() to "nope", out.toByteArray().dropLast(1).toByteArray() to "password", "junk".toByteArray() to "password")) {
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) { Backup.restore(b, bad.first.inputStream(), bad.second.toCharArray()) }
+            assertEquals("old", File(b, "files/old").readText())
+        }
+        Backup.restore(b, out.toByteArray().inputStream(), "password".toCharArray())
+        assertEquals("signed in", File(b, "files/mozilla/x.default/cookies.sqlite").readText())
+        assertEquals("p", File(b, "shared_prefs/p.xml").readText())
+        org.junit.Assert.assertFalse(File(b, "files/old").exists() || File(b, "files/mozilla/x.default/cache2").exists() || File(b, "restoring").exists())
+    }
+
+    @Test fun sponsorMarks() {
+        val json = """[{"videoID":"other","segments":[{"segment":[0,9]}]},{"videoID":"LXb3EKWsInQ","segments":[{"segment":[1.5,20.25],"actionType":"skip"},{"segment":[30,30.2]},{"segment":[40,60],"actionType":"mute"}]}]"""
+        assertEquals(listOf(1500L..20250L), app.pineapple.hdr.Skips.parse(json, "LXb3EKWsInQ"))
+    }
+
+    @Test fun startWithTabs() { val b = browser(null); show(b); shot("start-tabs"); rule.onNodeWithContentDescription("Menu").performClick(); rule.onNodeWithText("Downloads").performClick(); rule.onNodeWithContentDescription("Close downloads").assertExists() }
+
+    @Test fun openingFrames() {
+        val b = browser(null).also { it.revealed = false }
+        rule.mainClock.autoAdvance = false
+        b.tabs.forEach { it.painted = true; if (it.id != "4") b.previews[it.id] = picture(it.id.toInt()) }
+        rule.setContent { BrowserScreen(b) { tab, m -> FakePage(tab.info.title, m) } }
+        rule.mainClock.advanceTimeBy(64); b.revealed = true
+        for (i in 1..4) { rule.mainClock.advanceTimeBy(if (i == 4) 1200 else 144); File("build/screens/opening-$i.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    }
+
+    @Test fun swipeClosesAndUndoReturns() {
+        val b = browser(null); show(b)
+        rule.onNodeWithText("The Verge").performTouchInput { swipeUp(startY = bottom, endY = top - 400f, durationMillis = 150) }
+        rule.waitUntil(5000) { b.tabs.none { it.id == "2" } }
+        rule.onNodeWithText("Undo").performClick()
+        assertEquals(setOf("1", "2", "3", "4"), b.tabs.mapTo(HashSet()) { it.id })
+    }
+
+    @Test fun downloads() {
+        val t = Transfer("ubuntu.iso") { android.net.Uri.EMPTY }.apply { share = 0.43f }
+        val now = System.currentTimeMillis()
+        rule.setContent { PineappleTheme(0) { app.pineapple.ui.DownloadsContent(listOf(t), listOf(app.pineapple.Saved(android.net.Uri.parse("a:1"), "Costa Rica in 4K 60fps HDR.webm", "video/webm", 266_000_000, now), app.pineapple.Saved(android.net.Uri.parse("a:2"), "invoice.pdf", "application/pdf", 88_000, now - 90_000_000)), {}, {}, {}, {}) } }
+        shot("downloads")
+        rule.onNodeWithContentDescription("Cancel ubuntu.iso").performClick()
+        org.junit.Assert.assertTrue(t.cancelled)
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { t.step(0.5f) }
+    }
+
+    @Test fun youTubeDownloads() {
+        val file = File(System.getenv("YT_FIXTURE") ?: return)
+        val c = app.pineapple.hdr.Saving.choices(app.pineapple.hdr.YouTubeClient.parse(org.json.JSONObject(file.readText())))
+        println(c.joinToString("\n") { "SAVE ${it.label} ${it.type}" })
+        org.junit.Assert.assertTrue(c.first().label.startsWith("2160p60 HDR") && c.any { it.type == "video/mp4" } && c.last().type == "audio/mp4")
+        assertEquals("1080p60 HDR", app.pineapple.hdr.Saving.best(c, 1080, true).label.substringBefore(","))
+        assertEquals("720p60", app.pineapple.hdr.Saving.best(c, 720, false).label.substringBefore(","))
+    }
+
+    @Test @Config(qualifiers = "w890dp-h411dp-land-night-xhdpi") fun player() {
+        rule.setContent { app.pineapple.ui.PineappleTheme(0, dark = true) { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(false) } } }
+        shot("player")
+    }
+
+    @Test @Config(qualifiers = "w890dp-h411dp-land-night-xhdpi") fun playerSettings() {
+        rule.setContent { app.pineapple.ui.PineappleTheme(0, dark = true) { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(true) } } }
+        shot("player-settings")
     }
 }

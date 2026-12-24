@@ -16,7 +16,7 @@ data class Stream(val url: String, val kind: Kind, val hdr: Boolean = false, val
 /** One of YouTube's separate picture or sound tracks, with the byte ranges a player needs to seek in it. */
 data class YtFormat(
     val itag: Int, val url: String, val mime: String, val codecs: String, val bitrate: Int, val init: String, val index: String,
-    val width: Int = 0, val height: Int = 0, val fps: Int = 0, val transfer: Int = 1, val sampleRate: Int = 0,
+    val width: Int = 0, val height: Int = 0, val fps: Int = 0, val transfer: Int = 1, val sampleRate: Int = 0, val size: Long = 0,
 ) {
     val video get() = mime.startsWith("video/")
     val hdr get() = transfer == 16 || transfer == 18
@@ -24,6 +24,9 @@ data class YtFormat(
     /** The full VP9 form, so a phone's decoder is asked about 10-bit colour rather than plain VP9. */
     val fullCodecs get() = if (codecs != "vp9.2") codecs else "vp09.02.${if (height > 1440) "51" else if (height > 1080) "50" else "41"}.10.01.09.${transfer}.09.00"
 }
+
+/** Subtitles in one language. */
+class Caption(val language: String, val label: String, val url: String)
 
 object YouTube {
     private val ID = Regex("[A-Za-z0-9_-]{11}")
@@ -42,8 +45,10 @@ object YouTube {
         return id?.let { ID.matchAt(it, 0)?.value }
     }
 
+    private fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
+
     /** A DASH manifest over YouTube's tracks: only the HDR pictures when there are any, else the ordinary ones. */
-    fun manifest(formats: List<YtFormat>, durationMs: Long): String {
+    fun manifest(formats: List<YtFormat>, durationMs: Long, captions: List<Caption> = emptyList()): String {
         val pictures = formats.filter { it.video }.let { all -> all.filter { it.hdr }.ifEmpty { all } }
         val sets = (pictures + formats.filter { !it.video }).distinctBy { it.itag }.groupBy { it.mime to it.codecs.substringBefore('.').take(4) }.values
         return buildString {
@@ -56,6 +61,9 @@ object YouTube {
                     append("""><BaseURL>${f.url.replace("&", "&amp;")}</BaseURL><SegmentBase indexRange="${f.index}"><Initialization range="${f.init}"/></SegmentBase></Representation>""")
                 }
                 append("</AdaptationSet>")
+            }
+            captions.forEachIndexed { i, c ->
+                append("""<AdaptationSet contentType="text" mimeType="text/vtt" lang="${xml(c.language)}"><Label>${xml(c.label)}</Label><Representation id="cc$i" bandwidth="256"><BaseURL>${xml(c.url)}</BaseURL></Representation></AdaptationSet>""")
             }
             append("</Period></MPD>")
         }

@@ -1,0 +1,44 @@
+# Working on Pineapple
+
+Android browser in Kotlin and Compose on GeckoView. Read this before changing code; the README covers features.
+
+## Commands
+
+    ./gradlew :core:test :app:testDebugUnitTest     # run before every commit
+    ./gradlew :app:assembleRelease                  # arm64 phones
+    ./gradlew -Pabi=x86_64 :app:assembleDebug       # emulators
+    python3 docs/icon.py /tmp                       # redraw the icon
+
+`ANDROID_HOME` must hold platform 37.2. Screens are rendered to `app/build/screens`: look at them after changing the interface.
+`YT_FIXTURE=<file>` points two tests at a saved YouTube player answer; without it they pass without checking anything.
+
+## Layout
+
+| Path | What is there |
+| --- | --- |
+| `core/` | Plain Kotlin with no Android: addresses, ranking, stream manifests, backup encryption. Put logic here when it can be tested without a phone. |
+| `app/.../browser/` | `Browser` (all state), `Engine` (GeckoView and extensions), `Store` (tabs file, history database), `ChromeData` (import) |
+| `app/.../hdr/` | Player, its controls and gestures, downloads, YouTube client, HDR Boost surface |
+| `app/.../ui/` | Browser screens. `Parts.kt` and `Expressive.kt` hold the shared pieces. |
+| `app/.../Transfers.kt` | All downloads and the service that keeps them running. `DownloadsPage` shows them. |
+| `app/.../Backup.kt`, `MoveActivity.kt` | Backup and restore |
+| `app/src/main/assets/helper/` | Our own web extension: finds videos and reports page timing |
+
+## Rules
+
+- **Never resize the page during an animation.** Every size change makes the engine lay the page out again. The search bar covers the page instead of pushing it.
+- **Launch in one movement.** The opening screen stays until the engine has started, then fades into the saved picture of the last page. Never show an empty page or a loader first. `SPACE_HUES` has a copy in `res/values*/splash_colors.xml`.
+- **Keep the main thread free.** Files, database and ranking go to a background dispatcher.
+- **Cookies go only to the host they came from.** Always build headers with `Stream.headersFor(host)`.
+- **Backups contain sign-ins.** Never write one unencrypted, and never touch the profile while the browser process runs. `MoveActivity` has its own process for that reason; `PineappleApp` must not start the browser in it.
+- **Don't bypass copy protection**, and don't try to dodge a site's bot check. Say what happened and offer a retry.
+- **Any new network contact** goes in the README's privacy section and needs a switch if it isn't essential.
+- Text is short, plain and in sentence case. Errors say what the user can do.
+- Never commit keystores, passwords or `local.properties`.
+
+## Releasing
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, and the version in `ui/Panels.kt`.
+2. Raise `gecko` there to the newest release. Do this at least every four weeks for security fixes.
+3. Run the tests, then build with `PINEAPPLE_KEYSTORE` and `PINEAPPLE_KEYSTORE_PASSWORD` set.
+4. Try the release build on a real phone. HDR and brightness can't be judged on an emulator.

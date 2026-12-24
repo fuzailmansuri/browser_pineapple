@@ -1,5 +1,8 @@
 package app.pineapple
 
+import android.view.ViewTreeObserver
+import android.os.SystemClock
+import android.os.Build
 import android.app.SearchManager
 import android.app.role.RoleManager
 import android.content.Intent
@@ -25,6 +28,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
+private val SPLASH = intArrayOf(R.style.Theme_Pineapple_S0, R.style.Theme_Pineapple_S1, R.style.Theme_Pineapple_S2, R.style.Theme_Pineapple_S3, R.style.Theme_Pineapple_S4, R.style.Theme_Pineapple_S5, R.style.Theme_Pineapple_S6, R.style.Theme_Pineapple_S7, R.style.Theme_Pineapple_S8)
+
 class MainActivity : ComponentActivity(), Host {
     private val browser get() = (application as PineappleApp).browser
 
@@ -40,16 +45,53 @@ class MainActivity : ComponentActivity(), Host {
         super.onCreate(state)
         window.isNavigationBarContrastEnforced = false
         browser.host = this
+        // Some phones hold new apps at 60 Hz unless they ask.
+        @Suppress("DEPRECATION") windowManager.defaultDisplay.let { d ->
+            val best = d.supportedModes.filter { it.physicalWidth == d.mode.physicalWidth && it.physicalHeight == d.mode.physicalHeight }.maxOf { it.refreshRate }
+            window.attributes = window.attributes.apply { preferredRefreshRate = best }
+        }
+        if (!browser.started) holdSplash()
+        if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { v ->
+            // The fruit opens up as its diamonds spread across the page behind it.
+            browser.revealed = true
+            v.iconView?.animate()?.scaleX(1.6f)?.scaleY(1.6f)?.alpha(0f)?.setDuration(240)
+            v.animate().alpha(0f).setDuration(200).withEndAction(v::remove)
+        }
         setContent { BrowserScreen(browser, ::hideBars, ::becomeDefault) }
         // After the first frame, so the interface is on screen while the engine starts.
         window.decorView.post { 
             val link = if (state == null) textOf(intent) else null
             browser.start(link != null)
             link?.let(browser::open)
+            if (state == null && intent.action == TransferService.SHOW) browser.showDownloads = true
         }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); textOf(intent)?.let(browser::open) }
+    /** Starting the engine holds up the main thread, so the opening screen stays until that is over instead of stuttering through it. */
+    private fun holdSplash() {
+        browser.revealed = false
+        val until = SystemClock.uptimeMillis() + 2000
+        val view = window.decorView
+        view.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val ready = browser.started || SystemClock.uptimeMillis() > until
+                if (ready) {
+                    view.viewTreeObserver.removeOnPreDrawListener(this)
+                    // Older phones, and some ways of launching, have no opening screen to wait for.
+                    view.postDelayed({ browser.revealed = true }, if (Build.VERSION.SDK_INT >= 31) 300L else 0L)
+                }
+                return ready
+            }
+        })
+    }
+
+    /** The next opening uses the color of the space it will open in. */
+    private fun colorSplash() {
+        if (Build.VERSION.SDK_INT >= 31) splashScreen.setSplashScreenTheme(SPLASH[browser.spaceOf().color.coerceIn(SPLASH.indices)])
+    }
+
+    override fun onPause() { browser.capture(); super.onPause() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == TransferService.SHOW) browser.showDownloads = true; textOf(intent)?.let(browser::open) }
 
     /** The address or search another app sent, if any. */
     private fun textOf(intent: Intent): String? = when (intent.action) {
@@ -60,7 +102,7 @@ class MainActivity : ComponentActivity(), Host {
         }?.takeIf { it.isNotBlank() }
 
     override fun onStart() { super.onStart(); browser.visible(true) }
-    override fun onStop() { browser.visible(false); browser.flush(); super.onStop() }
+    override fun onStop() { browser.visible(false); browser.flush(); colorSplash(); super.onStop() }
     override fun onDestroy() { if (browser.host == this) browser.host = null; super.onDestroy() }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_BACKGROUND) browser.trimMemory() }
 

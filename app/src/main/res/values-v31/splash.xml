@@ -1,0 +1,38 @@
+<resources>
+    <style name="Theme.Pineapple.S0" parent="Theme.Pineapple">
+        <item name="android:windowSplashScreenBackground">@color/space_0</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
+    </style>
+    <style name="Theme.Pineapple.S1" parent="Theme.Pineapple">
+        <item name="android:windowSplashScreenBackground">@color/space_1</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
+    </style>
+    <style name="Theme.Pineapple.S2" parent="Theme.Pineapple">
+        <item name="android:windowSplashScreenBackground">@color/space_2</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
+    </style>
+    <style name="Theme.Pineapple.S3" parent="Theme.Pineapple">
+        <item name="android:windowSplashScreenBackground">@color/space_3</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
+    </style>
+    <style name="Theme.Pineapple.S4" parent="Theme.Pineapple">
+        <item name="android:windowSplashScreenBackground">@color/space_4</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
+    </style>
+    <style name="Theme.Pineapple.S5" parent="Theme.Pineapple">
+        <item name="android:windowSplashScreenBackground">@color/space_5</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
+    </style>
+    <style name="Theme.Pineapple.S6" parent="Theme.Pineapple">
+        <item name="android:windowSplashScreenBackground">@color/space_6</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
+    </style>
+    <style name="Theme.Pineapple.S7" parent="Theme.Pineapple">
+        <item name="android:windowSplashScreenBackground">@color/space_7</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
+    </style>
+    <style name="Theme.Pineapple.S8" parent="Theme.Pineapple">
+        <item name="android:windowSplashScreenBackground">@color/space_8</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
+    </style>
+</resources>

@@ -49,3 +49,10 @@ const read = () => {
 // After the page settles, and never in the way of loading it.
 const settle = () => setTimeout(() => (window.requestIdleCallback ?? setTimeout)(read), 1200);
 if (document.readyState === "complete") settle(); else addEventListener("load", settle, { once: true });
+
+// How long the page took, for the page menu.
+const timed = () => setTimeout(() => {
+  const paint = performance.getEntriesByName("first-contentful-paint")[0]?.startTime, done = performance.getEntriesByType("navigation")[0]?.loadEventEnd;
+  if (paint && done) send({ type: "speed", paint, done });
+}, 200);
+if (document.readyState === "complete") timed(); else addEventListener("load", timed, { once: true });

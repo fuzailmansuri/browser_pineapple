@@ -27,6 +27,8 @@ class Tab(info: TabInfo) {
     var video by mutableStateOf<app.pineapple.core.Stream?>(null)
     /** Waiting for the page to say where its video is up to. */
     var onTime: ((Double) -> Unit)? = null
+    /** How long the page took, once it has finished. */
+    var speed by mutableStateOf<String?>(null)
     /** How many passages are new since the last visit. */
     var changes by mutableStateOf(0)
     /** The page's text, for handing to the assistant. In memory only. */

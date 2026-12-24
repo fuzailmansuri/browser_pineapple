@@ -1,0 +1,12 @@
+<resources>
+    <!-- One opening screen per space color. The numbers follow SPACE_HUES. -->
+    <style name="Theme.Pineapple.S0" parent="Theme.Pineapple" />
+    <style name="Theme.Pineapple.S1" parent="Theme.Pineapple" />
+    <style name="Theme.Pineapple.S2" parent="Theme.Pineapple" />
+    <style name="Theme.Pineapple.S3" parent="Theme.Pineapple" />
+    <style name="Theme.Pineapple.S4" parent="Theme.Pineapple" />
+    <style name="Theme.Pineapple.S5" parent="Theme.Pineapple" />
+    <style name="Theme.Pineapple.S6" parent="Theme.Pineapple" />
+    <style name="Theme.Pineapple.S7" parent="Theme.Pineapple" />
+    <style name="Theme.Pineapple.S8" parent="Theme.Pineapple" />
+</resources>

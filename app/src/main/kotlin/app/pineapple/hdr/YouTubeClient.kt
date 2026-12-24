@@ -1,5 +1,6 @@
 package app.pineapple.hdr
 
+import app.pineapple.core.Caption
 import app.pineapple.core.Stream
 import app.pineapple.core.YouTube
 import app.pineapple.core.YtFormat
@@ -10,7 +11,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** A video ready for the player: either a ready-made [stream] or a [manifest] built from separate tracks. */
-class Playable(val title: String, val stream: Stream? = null, val manifest: String? = null, val hdr: Boolean = false)
+class Playable(val title: String, val stream: Stream? = null, val manifest: String? = null, val hdr: Boolean = false, val formats: List<YtFormat> = emptyList())
 
 /**
  * Asks YouTube for a video's streams the way its headset app does, since the website withholds HDR on phones.
@@ -38,7 +39,7 @@ object YouTubeClient {
         val live = details?.optBoolean("isLive") == true
         if (!live && formats.any { it.video } && formats.any { !it.video }) {
             val length = data.optJSONArray("adaptiveFormats").objects().maxOf { it.optString("approxDurationMs").toLongOrNull() ?: 0 }
-            return Playable(title, manifest = YouTube.manifest(formats, length), hdr = formats.any { it.hdr })
+            return Playable(title, manifest = YouTube.manifest(formats, length, captions(r)), hdr = formats.any { it.hdr }, formats = formats)
         }
         val hls = data.optString("hlsManifestUrl").ifEmpty { throw IOException("YouTube sent no video this player can open") }
         return Playable(title, Stream(hls, Stream.Kind.HLS, headers = mapOf("User-Agent" to AGENT)))
@@ -54,7 +55,14 @@ object YouTubeClient {
         return YtFormat(
             f.optInt("itag"), f.optString("url").ifEmpty { return null }, type.substringBefore(';'), type.substringAfter("codecs=\"", "").substringBefore('"'), f.optInt("bitrate"),
             range("initRange") ?: return null, range("indexRange") ?: return null, f.optInt("width"), f.optInt("height"), f.optInt("fps", 30), transfer, f.optString("audioSampleRate").toIntOrNull() ?: 0,
+            f.optString("contentLength").toLongOrNull() ?: 0,
         )
+    }
+
+    private fun captions(r: JSONObject) = r.optJSONObject("captions")?.optJSONObject("playerCaptionsTracklistRenderer")?.optJSONArray("captionTracks").objects().mapNotNull { t ->
+        val name = t.optJSONObject("name")?.let { n -> n.optString("simpleText").ifEmpty { n.optJSONArray("runs").objects().joinToString("") { it.optString("text") } } }.orEmpty()
+        val url = t.optString("baseUrl").takeIf { it.startsWith("https://") } ?: return@mapNotNull null
+        Caption(t.optString("languageCode"), name.ifEmpty { t.optString("languageCode") }, url.replace(Regex("&fmt=[^&]*"), "") + "&fmt=vtt")
     }
 
     private fun JSONArray?.objects() = if (this == null) emptyList() else List(length()) { getJSONObject(it) }

@@ -101,4 +101,25 @@ class CoreTest {
         assertTrue(isTenBit("hvc1.2.4.L153.B0,mp4a.40.2") && isTenBit("av01.0.13M.10.0.110.09.16.09.0") && isTenBit("vp09.02.51.10") && isTenBit("dvh1.05.06"))
         assertTrue(!isTenBit("hvc1.1.6.L93.B0") && !isTenBit("avc1.64002A") && !isTenBit("av01.0.13M.08") && !isTenBit(null) && !isTenBit("vp9"))
     }
+
+    @Test fun vaultRoundTripAndTampering() {
+        fun lock(d: ByteArray, p: String) = java.io.ByteArrayOutputStream().also { o -> Vault.lock(o, p.toCharArray()).use { it.write(d) } }.toByteArray()
+        fun unlock(b: ByteArray, p: String) = Vault.unlock(b.inputStream(), p.toCharArray()).readBytes()
+        val data = kotlin.random.Random(1).nextBytes(2_500_000)
+        val locked = lock(data, "correct horse")
+        assertTrue(data.contentEquals(unlock(locked, "correct horse")))
+        assertEquals(0, unlock(lock(ByteArray(0), "x"), "x").size)
+        kotlin.test.assertFailsWith<Vault.WrongPassword> { unlock(locked, "wrong") }
+        kotlin.test.assertFailsWith<java.io.IOException> { unlock(locked.copyOf().also { it[2_000_000] = (it[2_000_000] + 1).toByte() }, "correct horse") }
+        // Cut off exactly after the first block.
+        kotlin.test.assertFailsWith<java.io.IOException> { unlock(locked.copyOf(24 + 5 + (1 shl 20) + 16), "correct horse") }
+        kotlin.test.assertFailsWith<java.io.IOException> { unlock("hello".toByteArray(), "x") }
+    }
+
+    @Test fun clutterIsCopiesAndForgottenTabs() {
+        val h = 60 * 60 * 1000L; val now = 100 * h
+        fun t(id: String, url: String, ago: Long, pinned: Boolean = false, space: String = "a") = TabInfo(id, space, url, "", pinned = pinned, lastUsed = now - ago * h)
+        val tabs = listOf(t("old", "https://a.x/", 1), t("new", "https://a.x/#top", 0), t("idle", "https://b.x", 4), t("pin", "https://c.x", 50, true), t("copyOfPin", "https://c.x", 0), t("now", "https://d.x", 9), t("other", "https://e.x", 9, space = "b"), t("fresh", "https://f.x", 1))
+        assertEquals(setOf("old", "idle", "copyOfPin"), Tabs.clutter(tabs, "a", "now", now))
+    }
 }

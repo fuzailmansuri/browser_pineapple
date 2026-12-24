@@ -23,6 +23,15 @@ object Tabs {
     fun stale(tabs: List<TabInfo>, current: String?, now: Long, after: Long = DAY): Set<String> =
         tabs.filter { !it.pinned && it.id != current && now - it.lastUsed > after }.mapTo(HashSet()) { it.id }
 
+    /** Tabs that look finished: copies of a page that is open in a newer tab, and tabs left alone for [idle] ms. Never pinned ones or [current]. */
+    fun clutter(tabs: List<TabInfo>, space: String, current: String?, now: Long, idle: Long = DAY / 8): Set<String> {
+        val here = tabs.filter { it.space == space }
+        val keep = here.groupBy { it.url.substringBefore('#').removeSuffix("/") }.values.mapTo(HashSet()) { same ->
+            (same.find { it.id == current } ?: same.find { it.pinned } ?: same.maxBy { it.lastUsed }).id
+        }
+        return here.filter { !it.pinned && it.id != current && (it.id !in keep || now - it.lastUsed > idle) }.mapTo(HashSet()) { it.id }
+    }
+
     /** Sidebar order: pinned first, then today's tabs, newest at the top. */
     fun ordered(tabs: List<TabInfo>, space: String): List<TabInfo> =
         tabs.filter { it.space == space }.let { all -> all.filter { it.pinned } + all.filter { !it.pinned }.asReversed() }

@@ -58,19 +58,24 @@ import app.pineapple.core.Urls
 
 /** One field for searching, addresses and jumping to open tabs. Results stack up from the keyboard. */
 @Composable
-fun CommandBar(browser: Browser, newTab: Boolean, onClose: () -> Unit) {
+fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose: () -> Unit) {
     val here = if (newTab) "" else browser.current?.info?.url.orEmpty()
     var text by remember { mutableStateOf(TextFieldValue(here, TextRange(0, here.length))) }
     var private by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val context = LocalContext.current
     val clipboard = remember { context.getSystemService(ClipboardManager::class.java) }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // Each question to the clipboard is a round trip to another process, so ask once.
+    val hasClip = remember { clipboard.hasPrimaryClip() }
+    LaunchedEffect(Unit) { if (!warm) { focus.requestFocus(); browser.preconnect(null) } }
     fun go(input: String) { if (input.isBlank()) return; onClose(); if (newTab) browser.open(input, private) else browser.navigate(input) }
 
     val query = if (text.text == here) "" else text.text.trim()
     val open = remember(query) { if (query.isEmpty()) emptyList() else browser.tabs.filter { it != browser.current && (it.info.title.contains(query, true) || Urls.host(it.info.url).contains(query, true)) }.take(2) }
-    val visits = remember(query, browser.visits) { browser.suggestions(query).filter { v -> open.none { it.info.url == v.url } }.take(5) }
+    // Ranked off the main thread; typing never waits for it.
+    var ranked by remember { mutableStateOf(browser.top) }
+    LaunchedEffect(query) { ranked = if (query.isEmpty()) browser.top else browser.suggestions(query).also { if (!private) browser.preconnect(it.firstOrNull()?.url) } }
+    val visits = remember(ranked, open) { ranked.filter { v -> open.none { it.info.url == v.url } }.take(5) }
 
     var found by remember { mutableStateOf(emptyList<app.pineapple.browser.Found>()) }
     LaunchedEffect(query) { found = if (query.length < 4) emptyList() else { kotlinx.coroutines.delay(120); browser.searchText(query, 6) } }
@@ -84,7 +89,7 @@ fun CommandBar(browser: Browser, newTab: Boolean, onClose: () -> Unit) {
                 visits.asReversed().forEach { v -> Line(v.title.ifEmpty { Urls.host(v.url) }, Urls.host(v.url), { go(v.url) }, { SiteIcon(v.url, browser.icons) }) }
                 open.asReversed().forEach { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    if (clipboard.hasPrimaryClip()) AssistChip({ clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.let { go(it.toString()) } }, { Text("Paste and go") })
+                    if (hasClip) AssistChip({ clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.let { go(it.toString()) } }, { Text("Paste and go") })
                     if (newTab) FilterChip(private, { private = !private }, { Text("Private tab") }) else {
                         AssistChip({ clipboard.setPrimaryClip(ClipData.newPlainText("Address", here)); onClose(); if (Build.VERSION.SDK_INT < 33) browser.notice = "Address copied" }, { Text("Copy address") })
                         AssistChip({ onClose(); browser.host?.share(here) }, { Text("Share") })

@@ -1,5 +1,7 @@
 package app.pineapple.browser
 
+import app.pineapple.Transfers
+import app.pineapple.Transfer
 import kotlin.coroutines.resume
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -84,7 +86,14 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     val icons = mutableStateMapOf<String, Bitmap>()
     var visits by mutableStateOf<List<Visit>>(emptyList())
         private set
+    /** What the search bar offers before anything is typed. */
+    var top by mutableStateOf<List<Visit>>(emptyList())
+        private set
     var host: Host? = null
+    /** Set when a notification asks for the downloads list. */
+    /** False only while the opening screen is up, so the opening starts when it can be seen. */
+    var revealed by mutableStateOf(true)
+    var showDownloads by mutableStateOf(false)
 
     var searchEngine by mutableStateOf(SearchEngine.entries.find { it.name == prefs.getString("search", null) } ?: SearchEngine.GOOGLE)
         private set
@@ -107,6 +116,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             val stale = Tabs.stale(saved.tabs, saved.current, System.currentTimeMillis())
             saved.tabs.filter { it.id !in stale }.forEach { t -> tabs.add(Tab(t).apply { state = saved.states[t.id]?.let { runCatching { GeckoSession.SessionState.fromString(it) }.getOrNull() } }) }
             current = tabs.find { it.id == saved.current }
+            current?.let { t -> BitmapFactory.decodeFile(File(context.cacheDir, "pages/${t.id}.jpg").path)?.let { previews[t.id] = it } }
         }
     }
 
@@ -125,6 +135,12 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             // Icons seen before, so favourites and tabs never start as bare letters.
             val known = withContext(Dispatchers.IO) { iconDir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.take(80).mapNotNull { f -> BitmapFactory.decodeFile(f.path)?.let { f.name to it } } }
             known.forEach { (host, icon) -> icons.putIfAbsent(host, icon) }
+            val ids = tabs.map { it.id }
+            val shots = withContext(Dispatchers.IO) {
+                shotDir.listFiles().orEmpty().filter { it.nameWithoutExtension !in ids }.forEach { it.delete() }
+                ids.take(30).mapNotNull { id -> BitmapFactory.decodeFile(shot(id).path)?.let { id to it } }
+            }
+            shots.forEach { (id, p) -> if (tabs.any { it.id == id }) previews.putIfAbsent(id, p) }
         }
     }
 
@@ -143,6 +159,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         scope.launch { while (!session.isOpen && tab.session == session) delay(16); if (tab in tabs) select(tab) }
     }
 
+    private val shotDir by lazy { File(context.cacheDir, "pages").apply { mkdirs() } }
+    private fun shot(id: String) = File(shotDir, "$id.jpg")
     private val iconDir by lazy { File(context.cacheDir, "icons").apply { mkdirs() } }
 
     /** False until the engine exists, so drawing the first frame never waits for it. */
@@ -196,6 +214,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         val at = order.indexOf(tab)
         tabs.remove(tab)
         previews.remove(tab.id)
+        scope.launch(Dispatchers.IO) { shot(tab.id).delete() }
         sleep(tab, keepState = false)
         if (current == tab) {
             current = null
@@ -204,6 +223,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }
         save()
     }
+
+    /** Tabs in this space that look finished. */
+    fun clutter(): List<Tab> = Tabs.clutter(tabs.map { it.info }, space, current?.id, System.currentTimeMillis()).let { ids -> tabs.filter { it.id in ids } }
 
     fun clearToday() = dismiss(list().filter { !it.info.pinned })
 
@@ -224,12 +246,13 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     // Spaces
 
-    fun switchSpace(id: String) {
+    /** With [home], stays on the space's home instead of going back to its last tab. */
+    fun switchSpace(id: String, home: Boolean = false) {
         if (id == space) return
         current?.session?.setActive(false)
         space = id
         current = null
-        tabs.find { it.id == lastTab[id] }?.let(::select)
+        if (!home) tabs.find { it.id == lastTab[id] }?.let(::select)
         save()
     }
 
@@ -276,10 +299,13 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }
     }
 
-    fun suggestions(query: String) = Suggest.rank(query, visits, System.currentTimeMillis())
+    suspend fun suggestions(query: String) = withContext(Dispatchers.Default) { Suggest.rank(query, visits, System.currentTimeMillis()) }
+
+    /** Opens a connection to where the user is probably going, or to the search engine, so the page starts sooner. */
+    fun preconnect(url: String?) { if (started) runCatching { GeckoWebExecutor(engine.runtime).speculativeConnect(url ?: searchEngine.template.replace("%s", "")) } }
 
     fun clearBrowsingData() {
-        scope.launch(Dispatchers.IO) { store.clearHistory() }
+        scope.launch(Dispatchers.IO) { store.clearHistory(); shotDir.listFiles()?.forEach { it.delete() } }
         visits = emptyList()
         // Not SITE_DATA: that would sign the user out everywhere.
         engine.runtime.storageController.clearData(StorageController.ClearFlags.ALL_CACHES)
@@ -376,11 +402,13 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         runCatching { from.capturePixels() }.getOrNull()?.accept({ full ->
             if (full != null) scope.launch {
                 previews[tab.id] = withContext(Dispatchers.Default) {
-                    val w = 420
+                    val w = 540
                     val small = Bitmap.createScaledBitmap(full, w, maxOf(1, full.height * w / full.width), true)
                     small.copy(Bitmap.Config.RGB_565, false)
                 }
                 if (tab !in tabs) previews.remove(tab.id)
+                // Kept on disk so the app opens on a picture of the page. Private tabs leave nothing behind.
+                else if (!tab.info.private) previews[tab.id]?.let { p -> withContext(Dispatchers.IO) { runCatching { shot(tab.id).outputStream().use { p.compress(Bitmap.CompressFormat.JPEG, 82, it) } } } }
             }
         }, {})
     }
@@ -411,6 +439,34 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         val text = tab.text ?: run { notice = "This page has no text to read yet"; return }
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage("app.coconut").putExtra(Intent.EXTRA_SUBJECT, tab.info.title).putExtra(Intent.EXTRA_TEXT, text.take(20_000)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { notice = "Install Coconut to ask your own offline AI" }
+    }
+
+    suspend fun findVisits(query: String): List<Visit> = withContext(Dispatchers.IO) { store.findVisits(query, 20_000) }
+
+    /** Brings in Chrome's history, and its bookmarks as the favorites of a space of their own. */
+    fun importChrome() {
+        val host = host ?: return
+        host.pickFiles(arrayOf("*/*"), false) { files ->
+            val file = files.firstOrNull()?.path?.let(::File) ?: return@pickFiles
+            notice = "Importing. A big history can take a minute"
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { ChromeData(context.cacheDir).apply { read(file); store.addVisits(visits.values) } }.also { file.parentFile?.deleteRecursively() } }
+                result.onSuccess { d ->
+                    if (d.bookmarks.isNotEmpty()) {
+                        val into = spaces.find { it.name == "Chrome" } ?: Space(newId(), "Chrome", 4).also { spaces.add(it) }
+                        favorites[into.id] = (favorites[into.id].orEmpty() + d.bookmarks.values).distinctBy { it.url }
+                        save()
+                    }
+                    refreshVisits()
+                    notice = listOfNotNull(d.visits.size.takeIf { it > 0 }?.let { "$it pages of history" }, d.bookmarks.size.takeIf { it > 0 }?.let { "$it bookmarks in the Chrome space" }).joinToString(" and ", "Imported ")
+                }.onFailure { notice = (it as? java.io.IOException)?.message ?: "That file couldn't be read" }
+            }
+        }
+    }
+
+    fun move(restore: Boolean) {
+        flush()
+        context.startActivity(Intent(context, app.pineapple.MoveActivity::class.java).putExtra("restore", restore).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     fun forget(v: Visit) { visits = visits - v; scope.launch(Dispatchers.IO) { store.forget(v.url) } }
@@ -461,7 +517,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         s.permissionDelegate = Permissions()
         s.mediaSessionDelegate = PlaybackService.Watcher(context, tab.info.private, ::askNotifications)
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { tab.progress = 0.05f; tab.video = null; tab.changes = 0; tab.text = null }
+            override fun onPageStart(session: GeckoSession, url: String) { tab.progress = 0.05f; tab.video = null; tab.speed = null; tab.changes = 0; tab.text = null }
             override fun onProgressChange(session: GeckoSession, progress: Int) { tab.progress = progress / 100f }
             override fun onPageStop(session: GeckoSession, success: Boolean) { tab.progress = 1f; scope.launch { delay(500); if (tab == current) capture() } }
             override fun onSecurityChange(session: GeckoSession, info: GeckoSession.ProgressDelegate.SecurityInformation) { tab.secure = info.isSecure }
@@ -564,23 +620,25 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }, {}, {}))
     }
 
-    private suspend fun save(r: WebResponse) {
-        val type = r.headers["Content-Type"]?.substringBefore(';') ?: "application/octet-stream"
-        val name = URLUtil.guessFileName(r.uri, r.headers["Content-Disposition"], type)
+    private fun save(r: WebResponse) {
+        val type = r.headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value?.substringBefore(';')?.trim() ?: "application/octet-stream"
+        fun header(n: String) = r.headers.entries.firstOrNull { it.key.equals(n, true) }?.value
+        val name = URLUtil.guessFileName(r.uri, header("Content-Disposition"), type)
+        val size = header("Content-Length")?.toLongOrNull()?.takeIf { header("Content-Encoding") == null } ?: -1
+        val body = r.body ?: run { notice = "$name could not be downloaded"; return }
         notice = "Downloading $name"
-        val ok = withContext(Dispatchers.IO) {
-            runCatching {
-                val resolver = context.contentResolver
-                val values = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, name); put(MediaStore.Downloads.MIME_TYPE, type); put(MediaStore.Downloads.IS_PENDING, 1) }
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
-                try {
-                    r.setReadTimeoutMillis(60_000)
-                    r.body!!.use { i -> resolver.openOutputStream(uri)!!.use { i.copyTo(it, 1 shl 16) } }
-                    resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-                } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
-            }.isSuccess
-        }
-        notice = if (ok) "$name saved to Downloads" else "$name could not be downloaded"
+        askNotifications()
+        Transfers.start(context, Transfer(name) { t ->
+            t.onCancel = { body.close() }
+            r.setReadTimeoutMillis(60_000)
+            Transfers.save(context, name, type) { uri ->
+                body.use { i -> context.contentResolver.openOutputStream(uri)!!.use { o ->
+                    val buffer = ByteArray(1 shl 16); var done = 0L
+                    while (true) { val n = i.read(buffer); if (n < 0) break; o.write(buffer, 0, n); done += n; t.step(if (size > 0) (done.toFloat() / size).coerceAtMost(1f) else -1f) }
+                    if (size > 0 && done < size) throw java.io.IOException("The connection dropped before the end")
+                } }
+            }
+        })
     }
 
     private fun loadIcon(page: String, icon: String) {
@@ -595,7 +653,12 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }
     }
 
-    private fun refreshVisits() { scope.launch { visits = withContext(Dispatchers.IO) { store.visits() } } }
+    private fun refreshVisits() {
+        scope.launch {
+            val (all, best) = withContext(Dispatchers.IO) { store.visits().let { it to Suggest.rank("", it, System.currentTimeMillis()) } }
+            visits = all; top = best
+        }
+    }
 
     /** Batches bursts of changes into one write. */
     private fun save() {

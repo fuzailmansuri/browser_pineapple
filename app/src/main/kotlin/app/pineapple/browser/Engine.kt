@@ -106,6 +106,7 @@ class Engine(context: Context) {
                 }
                 override fun onMessage(app: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
                     val m = message as? JSONObject ?: return null
+                    if (m.optString("type") == "speed") { if (sender.isTopLevel) tab.speed = "First paint %.1f s, finished %.1f s".format(m.optDouble("paint") / 1000, m.optDouble("done") / 1000); return null }
                     val url = m.optString("url").takeIf { it.startsWith("http") } ?: return null
                     when (m.optString("type")) {
                         "video" -> if (sender.isTopLevel) tab.video = stream(url, m)

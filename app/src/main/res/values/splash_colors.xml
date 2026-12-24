@@ -1,0 +1,11 @@
+<resources>
+    <color name="space_0">#FBE29D</color>
+    <color name="space_1">#FBB09D</color>
+    <color name="space_2">#FB9DB9</color>
+    <color name="space_3">#E39DFB</color>
+    <color name="space_4">#9DB9FB</color>
+    <color name="space_5">#9DE8FB</color>
+    <color name="space_6">#9DFBCC</color>
+    <color name="space_7">#D4FB9D</color>
+    <color name="space_8">@color/space_0</color>
+</resources>

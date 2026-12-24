@@ -67,13 +67,31 @@ class Store(private val context: Context) {
 
     fun visit(url: String, now: Long) {
         db.execSQL("INSERT INTO visits VALUES(?, '', 1, ?) ON CONFLICT(url) DO UPDATE SET count = count + 1, last = excluded.last", arrayOf<Any>(url, now))
-        db.execSQL("DELETE FROM visits WHERE last < ?", arrayOf<Any>(now - 180L * 24 * 60 * 60 * 1000))
     }
 
     fun title(url: String, title: String) { db.update("visits", ContentValues().apply { put("title", title) }, "url = ?", arrayOf(url)) }
 
     fun visits(limit: Int = 3000): List<Visit> = db.rawQuery("SELECT url, title, count, last FROM visits ORDER BY last DESC LIMIT $limit", null).use { c ->
         buildList { while (c.moveToNext()) add(Visit(c.getString(0), c.getString(1), c.getInt(2), c.getLong(3))) }
+    }
+
+    /** Adds history from another browser. Importing the same file twice changes nothing. */
+    fun addVisits(all: Collection<Visit>) {
+        db.beginTransaction()
+        try {
+            db.compileStatement("INSERT INTO visits VALUES(?, ?, ?, ?) ON CONFLICT(url) DO UPDATE SET count = max(count, excluded.count), last = max(last, excluded.last), title = CASE WHEN title = '' THEN excluded.title ELSE title END").use { s ->
+                all.forEach { v -> s.bindString(1, v.url); s.bindString(2, v.title); s.bindLong(3, v.count.toLong()); s.bindLong(4, v.last); s.executeInsert() }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    /** All history whose title or address contains [query], however old. */
+    fun findVisits(query: String, limit: Int): List<Visit> {
+        val like = "%" + query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        return db.rawQuery("SELECT url, title, count, last FROM visits WHERE title LIKE ?1 ESCAPE '\\' OR url LIKE ?1 ESCAPE '\\' ORDER BY last DESC LIMIT $limit", arrayOf(like)).use { c ->
+            buildList { while (c.moveToNext()) add(Visit(c.getString(0), c.getString(1), c.getInt(2), c.getLong(3))) }
+        }
     }
 
     fun forget(url: String) { db.delete("visits", "url = ?", arrayOf(url)); dropPages("url = ?", url.substringBefore('#')) }
