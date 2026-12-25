@@ -91,3 +91,18 @@ The interface itself stays black in the emulator, so `E` covers what the engine 
 | Bar that hides while scrolling | Needs a phone: every size change makes the engine lay the page out again. |
 | Website notifications | Alerts for closed tabs need a delivery service of our own. Is that worth a server? |
 | Passkeys | Google and 1Password accept only listed browsers. Apply first. |
+
+## Asked for, not started
+
+In suggested order. Each still has to be questioned before it is built.
+
+| Feature | Open question |
+| --- | --- |
+| New app icon | Three drafts in `docs/icons`: slice, crown, glass. Which one is the default? The others could be a choice in Settings. |
+| Colors and skins, as free as Arc's | Own color, gradient and grain for each space, corner size and text size. Material stays the default skin. |
+| Liquid Glass skin | Read Apple's guidelines first. Blur over a live page costs frames and needs a phone to judge; older Android has no blur. |
+| Better pinning | Folders, reordering by dragging, and a pin that returns to its first address? |
+| Plugins anyone can add | Firefox add-ons already install. What should a plugin change that an add-on can't: skins, start page, menu entries? |
+| Assistant that uses the browser by voice, like OpenAI's Skydive | Browser only, never the whole phone. Which pages may it see, and what must it ask before doing? Never private tabs. Does OpenAI allow ChatGPT sign-in in other apps? Local models as the other choice. |
+| Tor | Heard on a call only; to be confirmed. The engine must not leak look-ups or video outside Tor. |
+| Feature video | The interface is black in our emulator, so it needs a phone recording or the rendered screens. |
