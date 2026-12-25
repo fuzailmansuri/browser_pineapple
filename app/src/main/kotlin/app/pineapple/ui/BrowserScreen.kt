@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.runtime.key
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
 import app.pineapple.core.Favorite
 import androidx.compose.foundation.lazy.grid.items
@@ -89,11 +88,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -139,7 +138,9 @@ sealed interface Layer {
 }
 
 /** Stiff and critically damped: settles in about 150 ms and never wobbles under a page. */
-private val Snap = spring<Float>(Spring.DampingRatioNoBouncy, 1400f)
+private fun land(threshold: Float) = spring(Spring.DampingRatioNoBouncy, 1400f, threshold)
+/** Lands within half a pixel, instead of creeping on for frames nobody can see. */
+private val Snap = land(0.5f)
 private val Card = RoundedCornerShape(20.dp)
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -161,7 +162,8 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
         val overview = remember { Animatable(0f) }
         var overviewShown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { snapshotFlow { overview.value > 0f }.collect { overviewShown = it } }
-        fun showOverview(open: Boolean) { if (open) browser.capture(); scope.launch { overview.animateTo(if (open) 1f else 0f, Snap) } }
+        // Carries on at the finger's speed, in screen heights per second.
+        fun showOverview(open: Boolean, speed: Float = 0f) { if (open) browser.capture() else browser.settle(); scope.launch { overview.animateTo(if (open) 1f else 0f, land(0.5f / height), speed) } }
 
         val tab = browser.current
         val glow = MaterialTheme.colorScheme.primaryContainer
@@ -183,7 +185,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                 Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (full) 0.dp else 6.dp)) {
                     if (tab != null) {
                         // A touch lets go of a held page, so what is under the finger is always live.
-                        Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), 0) }.pointerInput(tab) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.positionChange().getDistance() > 2f }) tab.release() } } }) {
+                        Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), 0) }.pointerInput(tab) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.positionChange().getDistance() > 2f }) { tab.release(); tab.shown = true } } } }) {
                             page(tab, Modifier.fillMaxSize())
                             key(tab.id) { Held(tab); Cover(browser, tab) }
                             if (!full) { Corners(); Loading(tab); Pull(browser, Modifier.align(Alignment.TopCenter)) }
@@ -213,19 +215,19 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                                     slide.snapTo(0f)
                                 } else {
                                     if (go && step == 1) layer = Layer.Command(true)
-                                    slide.animateTo(0f, Snap)
+                                    slide.animateTo(0f, Snap, if (go) 0f else v)
                                 }
                             }
                         },
                         onLift = { dy -> scope.launch { overview.snapTo((overview.value - dy / (height * 0.7f)).coerceIn(0f, 1f)) } },
-                        onLiftEnd = { v -> showOverview(v < -500f || (v < 500f && overview.value > 0.3f)) },
+                        onLiftEnd = { v -> showOverview(v < -500f || (v < 500f && overview.value > 0.3f), -v / (height * 0.7f)) },
                     )
                 }
             }
             if (overviewShown) Overview(
                 browser, Modifier.offset { IntOffset(0, ((1 - overview.value) * height).roundToInt()) },
                 onDrag = { dy -> scope.launch { overview.snapTo((overview.value - dy / height).coerceIn(0f, 1f)) } },
-                onDragEnd = { v -> showOverview(v < 500f && overview.value > 0.75f) },
+                onDragEnd = { v -> showOverview(v < 500f && overview.value > 0.75f, -v / height) },
                 onClose = { showOverview(false) }, onPrivate = { browser.startPrivate(); showOverview(false) }, onNew = { layer = Layer.Command(true); showOverview(false) }, onSettings = { layer = Layer.Settings },
             )
             when (val l = layer) {
@@ -283,9 +285,8 @@ private fun Held(tab: Tab) {
 @Composable
 private fun Cover(browser: Browser, tab: Tab) {
     val intro = LocalIntro.current
-    val opened by remember { derivedStateOf { intro.value >= 1f } }
-    val show = tab.painted && opened
-    val alpha by animateFloatAsState(if (show) 0f else 1f, if (show) tween(140) else snap(), label = "cover")
+    val show = tab.painted && tab.shown
+    val alpha by animateFloatAsState(if (show) 0f else 1f, if (show) tween(140) else androidx.compose.animation.core.snap(), label = "cover")
     val gone by remember { derivedStateOf { alpha == 0f } }
     if (gone) return
     val frame = LocalFrame.current
@@ -293,7 +294,7 @@ private fun Cover(browser: Browser, tab: Tab) {
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }.drawBehind { if (intro.value < 1f) drawRect(frame.value) }) {
         // While the app opens, the page rises like a card being dealt.
         Box(Modifier.enter(0).fillMaxSize().clip(Card).background(MaterialTheme.colorScheme.surface)) {
-            if (seen != null) Preview(tab.info.url, seen, browser.icons, Modifier.fillMaxSize(), 64.dp) else LoadingIndicator(Modifier.align(Alignment.Center))
+            if (seen != null) Preview(tab.info.url, seen, browser.icons, Modifier.fillMaxSize(), 64.dp) else if (!tab.painted) LoadingIndicator(Modifier.align(Alignment.Center))
         }
     }
 }
@@ -304,11 +305,11 @@ private fun Page(browser: Browser, tab: Tab, modifier: Modifier) {
     val cover = MaterialTheme.colorScheme.surface.toArgb()
     val haptics = LocalHapticFeedback.current
     val enough = with(LocalDensity.current) { PULL.toPx() }
-    AndroidView({ PageView(it, onPull = { d -> if (d > enough && browser.pull <= enough) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); browser.pull = d }, onLetGo = { done -> if (done && browser.pull > enough) browser.reload(); browser.pull = 0f }).also { v -> browser.view = v } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
+    AndroidView({ PageView(it, onPull = { d -> if (d > enough && browser.pull <= enough) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); browser.pull = d }, onLetGo = { done -> if (done && browser.pull > enough) browser.reload(); browser.pull = 0f }, onSearch = { words -> browser.current?.let { browser.searchFor(words, it) } }).also { v -> browser.view = v } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
         val session = tab.session
         if (view.session !== session) {
             view.releaseSession()
-            if (session != null) { view.coverUntilFirstPaint(cover); view.setSession(session) }
+            if (session != null) { view.coverUntilFirstPaint(cover); view.words?.let { session.selectionActionDelegate = it }; view.setSession(session) }
         }
     }
 }
@@ -317,14 +318,14 @@ private fun Page(browser: Browser, tab: Tab, modifier: Modifier) {
 @Composable
 private fun Corners() {
     val frame = LocalFrame.current
-    val path = remember { Path() }
-    Canvas(Modifier.fillMaxSize()) {
-        path.reset()
-        path.fillType = PathFillType.EvenOdd
-        path.addRect(androidx.compose.ui.geometry.Rect(Offset.Zero, size))
-        path.addRoundRect(RoundRect(androidx.compose.ui.geometry.Rect(Offset.Zero, size), CornerRadius(20.dp.toPx())))
-        drawPath(path, frame.value)
-    }
+    Spacer(Modifier.fillMaxSize().drawWithCache {
+        val d = 40.dp.toPx()
+        // Four small shapes. One shape around the whole page would be redrawn at the size of the screen.
+        val corners = listOf(0f to 0f, size.width to 0f, size.width to size.height, 0f to size.height).mapIndexed { i, (x, y) ->
+            Path().apply { moveTo(x, y); arcTo(Rect(Offset(if (x == 0f) 0f else x - d, if (y == 0f) 0f else y - d), Size(d, d)), 180f + 90f * i, 90f, false); close() }
+        }
+        onDrawBehind { corners.forEach { drawPath(it, frame.value) } }
+    })
 }
 
 private val PULL = 110.dp

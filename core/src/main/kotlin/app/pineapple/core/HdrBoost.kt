@@ -1,6 +1,5 @@
 package app.pineapple.core
 
-import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -17,9 +16,12 @@ class HdrBoost(val peak: Float = 3f, private val knee: Float = 0.55f) {
     }
 
     /** Linear gain, 1..peak, for relative luminance [y] in 0..1. */
-    fun gain(y: Float): Float {
+    fun gain(y: Float): Float = peak.pow(rise(y))
+
+    /** How much of the gain applies: 0 up to [knee], easing to 1 at full white. */
+    private fun rise(y: Float): Float {
         val t = ((y - knee) / (1f - knee)).coerceIn(0f, 1f)
-        return peak.pow(t * t * (3 - 2 * t))
+        return t * t * (3 - 2 * t)
     }
 
     fun luminance(argb: Int): Float =
@@ -28,22 +30,29 @@ class HdrBoost(val peak: Float = 3f, private val knee: Float = 0.55f) {
     /** One byte per pixel: log-encoded gain where 0 is 1x and 255 is [peak], matching gamma-1 gain maps. */
     fun map(pixels: IntArray, width: Int, height: Int, radius: Int = 2): ByteArray {
         require(pixels.size == width * height)
-        val logPeak = ln(peak)
-        val gains = FloatArray(pixels.size) { ln(gain(luminance(pixels[it]))) / logPeak }
-        val blurred = blur(blur(gains, width, height, radius, 1, width), height, width, radius, width, 1)
+        // The logarithm of the gain, as a share of the peak's, is the rise itself.
+        val gains = FloatArray(pixels.size) { rise(luminance(pixels[it])) }
+        val blurred = down(across(gains, width, height, radius), width, height, radius)
         return ByteArray(blurred.size) { (blurred[it].coerceIn(0f, 1f) * 255).roundToInt().toByte() }
     }
 
-    /** Box blur along one axis; [step] walks along a line of [len] samples, [stride] between lines. */
-    private fun blur(src: FloatArray, len: Int, lines: Int, radius: Int, step: Int, stride: Int): FloatArray {
+    /** Box blur along each row. */
+    private fun across(src: FloatArray, width: Int, height: Int, radius: Int): FloatArray {
         val out = FloatArray(src.size)
-        for (line in 0 until lines) {
-            val base = line * stride
-            for (i in 0 until len) {
-                var sum = 0f
-                for (k in -radius..radius) sum += src[base + (i + k).coerceIn(0, len - 1) * step]
-                out[base + i * step] = sum / (2 * radius + 1)
-            }
+        for (y in 0 until height) for (x in 0 until width) {
+            var sum = 0f
+            for (k in -radius..radius) sum += src[y * width + (x + k).coerceIn(0, width - 1)]
+            out[y * width + x] = sum / (2 * radius + 1)
+        }
+        return out
+    }
+
+    /** Box blur along each column, a whole row at a time because that is how the picture lies in memory. */
+    private fun down(src: FloatArray, width: Int, height: Int, radius: Int): FloatArray {
+        val out = FloatArray(src.size)
+        for (y in 0 until height) {
+            for (k in -radius..radius) { val from = (y + k).coerceIn(0, height - 1) * width; for (x in 0 until width) out[y * width + x] += src[from + x] }
+            for (x in 0 until width) out[y * width + x] /= 2 * radius + 1
         }
         return out
     }

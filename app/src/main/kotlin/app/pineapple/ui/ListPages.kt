@@ -38,6 +38,7 @@ import app.pineapple.browser.Addons
 import app.pineapple.browser.Browser
 import app.pineapple.browser.Later
 import app.pineapple.core.Favorite
+import app.pineapple.core.Shortcut
 import app.pineapple.core.Urls
 
 @Composable
@@ -83,6 +84,24 @@ fun LaterPage(browser: Browser, onClose: () -> Unit) {
         androidx.activity.compose.BackHandler { reading = null }
         ReaderPage(browser, l.url, l.title, l.text, onOpen = { onClose(); browser.open(l.url) }) { reading = null }
     }
+}
+
+/** Adds a search shortcut, or changes [old]. */
+@Composable
+fun ShortcutDialog(browser: Browser, old: Shortcut?, onDone: () -> Unit) {
+    var name by remember { mutableStateOf(old?.name.orEmpty()) }
+    var word by remember { mutableStateOf(old?.word.orEmpty()) }
+    var to by remember { mutableStateOf(old?.template ?: "https://") }
+    var tried by remember { mutableStateOf(false) }
+    val problem = Shortcut.problem(word, to)
+    AlertDialog(onDone, { TextButton({ if (problem == null) { browser.changeShortcut(old, Shortcut(word.trim(), name.trim().ifEmpty { Urls.host(to) }, to.trim())); onDone() } else tried = true }) { Text("Save") } },
+        title = { Text(if (old == null) "Add a shortcut" else "Edit shortcut") },
+        dismissButton = { if (old != null) TextButton({ browser.changeShortcut(old, null); onDone() }) { Text("Remove", color = MaterialTheme.colorScheme.error) } else TextButton(onDone) { Text("Cancel") } },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(word, { word = it }, label = { Text("Shortcut") }, placeholder = { Text("!w") }, singleLine = true)
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+            OutlinedTextField(to, { to = it }, label = { Text("Address with %s for the words") }, singleLine = true, isError = tried && problem != null, supportingText = if (tried && problem != null) ({ Text(problem) }) else null)
+        } })
 }
 
 @Composable

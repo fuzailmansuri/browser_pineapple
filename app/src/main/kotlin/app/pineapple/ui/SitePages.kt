@@ -112,6 +112,8 @@ fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier
         Group("Allowed or blocked", if (all.isEmpty()) "This site hasn't asked for anything yet. It always asks before using your camera or microphone." else "It always asks before using your camera or microphone.") {
             all.forEachIndexed { i, p -> Line(name(p.permission)!!, trailing = { Switch(on[i], { on[i] = it; browser.permit(tab, p, it) }) }) }
         }
+        val host = Urls.host(tab.info.url)
+        if (!tab.info.private) Group { Line("Forget this site when I close it", "Signs you out and deletes its data half a minute after its last tab closes", leading = Symbol(Icons.Default.Close), trailing = { Switch(host in browser.fleeting, { browser.chooseFleeting(host, it) }) }) }
         Group { Line("Delete this site's data", "Signs you out of it", { browser.forgetSite(tab); onClose() }, Symbol(Icons.Default.Delete)) }
     }
 }

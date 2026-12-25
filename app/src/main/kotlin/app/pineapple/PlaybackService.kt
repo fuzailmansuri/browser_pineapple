@@ -40,10 +40,10 @@ class PlaybackService : Service() {
     /** One per session. Private tabs show no title. */
     class Watcher(private val context: Context, private val private: Boolean, private val onPlay: () -> Unit) : MediaSession.Delegate {
         override fun onMetadata(s: GeckoSession, m: MediaSession, meta: MediaSession.Metadata) { if (media == m || media == null) { title = if (private) "Private tab" else meta.title ?: "Playing"; if (media == m) update() } }
-        override fun onPlay(s: GeckoSession, m: MediaSession) { media = m; playing = true; update(); onPlay() }
+        override fun onPlay(s: GeckoSession, m: MediaSession) { media = m; source = s; playing = true; update(); onPlay() }
         override fun onPause(s: GeckoSession, m: MediaSession) { if (media == m) { playing = false; update() } }
         override fun onStop(s: GeckoSession, m: MediaSession) = onDeactivated(s, m)
-        override fun onDeactivated(s: GeckoSession, m: MediaSession) { if (media == m) { media = null; playing = false; context.stopService(Intent(context, PlaybackService::class.java)) } }
+        override fun onDeactivated(s: GeckoSession, m: MediaSession) { if (media == m) { media = null; source = null; playing = false; context.stopService(Intent(context, PlaybackService::class.java)) } }
 
         // Android refuses to start this from the background; the audio then plays until the app is suspended.
         private fun update() { runCatching { context.startForegroundService(Intent(context, PlaybackService::class.java)) } }
@@ -55,6 +55,8 @@ class PlaybackService : Service() {
         private var media: MediaSession? = null
         private var playing = false
         private var title = "Playing"
+        private var source: GeckoSession? = null
+        fun isPlaying(s: GeckoSession?) = playing && media != null && s != null && s === source
 
         /** So a page does not keep sounding under another player. */
         fun pause() { media?.pause() }

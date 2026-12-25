@@ -57,3 +57,15 @@ _Avoid_: Reading list item
 **Add-on**:
 A Firefox extension the user installed. The two that ship inside the app are not add-ons.
 _Avoid_: Plugin, extension
+
+**Preview**:
+A page in a sheet over the current one. Not a **Tab**, and not in history, until it is opened.
+_Avoid_: Peek, glance
+
+**Shortcut**:
+A word that sends the rest of what is typed to one site's search.
+_Avoid_: Bang, keyword
+
+**Forgotten Site**:
+A site whose stored data is deleted soon after its last **Tab** closes.
+_Avoid_: Fireproof, shred

@@ -53,6 +53,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -204,7 +205,6 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, onErro
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
-        activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val pause = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) player.pause() }
         activity.lifecycle.addObserver(pause)
         val window = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> {
@@ -216,7 +216,9 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, onErro
         onDispose { activity.removeOnPictureInPictureModeChangedListener(window); activity.lifecycle.removeObserver(pause); player.release() }
     }
     LaunchedEffect(ratio, size) { if (size > 0) activity.requestedOrientation = if (ratio > 1f) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT }
-    LaunchedEffect(controls) { while (controls) { position = player.currentPosition; length = player.duration.takeIf { it != C.TIME_UNSET } ?: 0; delay(250) } }
+    // A paused video lets the screen turn off like anything else.
+    LaunchedEffect(playing, waiting) { activity.window.run { if (playing || waiting) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
+    LaunchedEffect(controls) { if (controls) activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { position = player.currentPosition; length = player.duration.takeIf { it != C.TIME_UNSET } ?: 0; delay(250) } } }
     LaunchedEffect(controls, playing, touched, panel) { if (controls && playing && panel == null) { delay(4000); controls = false } }
     LaunchedEffect(hint) { if (hint != null) { delay(900); hint = null } }
     LaunchedEffect(youTube, skipping) { skips = if (youTube != null && skipping) withContext(Dispatchers.IO) { runCatching { Skips.load(youTube) }.getOrDefault(emptyList()) } else emptyList() }

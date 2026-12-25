@@ -18,6 +18,13 @@ class Tab(info: TabInfo) {
     var session: GeckoSession? by mutableStateOf(null)
     /** Scroll, form and history state, so waking a tab looks like it never slept. */
     var state: GeckoSession.SessionState? = null
+        get() { stored?.let { stored = null; field = runCatching { GeckoSession.SessionState.fromString(it) }.getOrNull() }; return field }
+        set(value) { stored = null; field = value }
+    private var stored: String? = null
+    /** Keeps a saved state as text; most tabs are never woken, so most are never parsed. */
+    fun restore(text: String?) { stored = text }
+    /** The state as text for saving. Making the text is slow, so call the result off the main thread. */
+    fun written(): (() -> String)? = stored?.let { { it } } ?: state?.let { { it.toString() } }
 
     /** The last frame of the page being left, shown until the next page has something to show. */
     var held by mutableStateOf<android.graphics.Bitmap?>(null)
@@ -25,8 +32,8 @@ class Tab(info: TabInfo) {
     private var holding = 0
     private var committed = false
 
-    /** Starts holding. Hand the frame to what this returns; it is ignored if the next page got there first. */
-    fun hold(): (android.graphics.Bitmap?) -> Unit { val turn = ++holding; committed = false; held = null; return { b -> if (turn == holding && !committed) held = b } }
+    /** Starts holding. A frame already held stays until a newer one arrives, so a chain of redirects never shows a gap. Hand the frame to what this returns; it is ignored if the next page got there first. */
+    fun hold(): (android.graphics.Bitmap?) -> Unit { val turn = ++holding; committed = false; return { b -> if (b != null && turn == holding && !committed) held = b } }
     /** The engine has switched pages. Returns a number for [release], or null when nothing is being held. */
     fun commit(): Int? { committed = true; return holding.takeIf { held != null } }
     fun release(turn: Int = holding) { if (turn == holding) { holding++; held = null } }
@@ -38,6 +45,10 @@ class Tab(info: TabInfo) {
 
     /** False until the engine has drawn something of this session; the surface is black or blank before that. */
     var painted by mutableStateOf(false)
+    /** False from the moment a live tab is chosen until the screen really shows it; a surface is blank when it changes hands. */
+    var shown by mutableStateOf(true)
+    /** When this page last crashed, to stop reviving one that always does. */
+    var crashed = 0L
     /** On the empty page every session starts with. */
     var empty = false
     /** Between the start and the end of a load. */

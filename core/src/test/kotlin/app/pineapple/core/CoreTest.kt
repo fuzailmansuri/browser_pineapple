@@ -122,4 +122,35 @@ class CoreTest {
         val tabs = listOf(t("old", "https://a.x/", 1), t("new", "https://a.x/#top", 0), t("idle", "https://b.x", 4), t("pin", "https://c.x", 50, true), t("copyOfPin", "https://c.x", 0), t("now", "https://d.x", 9), t("other", "https://e.x", 9, space = "b"), t("fresh", "https://f.x", 1))
         assertEquals(setOf("old", "idle", "copyOfPin"), Tabs.clutter(tabs, "a", "now", now))
     }
+
+    @Test fun answersSums() {
+        mapOf(
+            "2+2" to "4", "0.1 + 0.2" to "0.3", "2 + 3 * 4" to "14", "(2+3)*4" to "20", "2^10" to "1024", "10 / 4" to "2.5", "10/4=" to "2.5", "7 × 8" to "56",
+            "20% of 500" to "100", "500 + 10%" to "550", "500 - 10%" to "450", "1,500 + 2" to "1502", "12,34,567 * 2" to "2469134", "1,5 + 2" to "3.5", "-5 * 2" to "-10", "2^3^2" to "512",
+            "५ + ३" to "8", "٢ * ٣" to "6",
+        ).forEach { (q, want) -> assertEquals(want, Answers.of(q), q) }
+        // Dates, phone numbers, addresses, versions and unfinished or impossible sums.
+        listOf("10/2", "25/12/2026", "2026-12-25", "022-2345", "+91 98200 12345", "+1 (415) 555-0100", "192.168.1.1", "1.2.3", "42", "50%", "5 +", "1/0", "1 / 0", "(2+3", "9^999", "pineapple 2+2", "", "*", "1..2 + 3", "(".repeat(70) + "1")
+            .forEach { assertEquals(null, Answers.of(it), it) }
+    }
+
+    @Test fun answersUnits() {
+        mapOf(
+            "5 miles in km" to "8.04672 km", "5 in to cm" to "12.7 cm", "100 F to C" to "37.77778 °C", "-40 c in f" to "-40 °F", "0 c to k" to "273.15 K", "1 crore in million" to "10 million",
+            "2.5 lakh to thousand" to "250 thousand", "70kg to lbs" to "154.3236 lb", "1 GiB to MB" to "1073.742 MB", "1000 sq ft to sqm" to "92.90304 m²", "90 min in hours" to "1.5 hours",
+        ).forEach { (q, want) -> assertEquals(want, Answers.of(q), q) }
+        listOf("5 miles in kg", "10 things to do", "5 km", "5 km to km", "-5 km to miles", "-300 c to f", "3 days in paris", "2 states in india").forEach { assertEquals(null, Answers.of(it), it) }
+    }
+
+    @Test fun searchShortcuts() {
+        val all = Shortcut.STARTERS + Shortcut("wiki", "W", "https://w.org/%s?a=1")
+        fun go(q: String) = Urls.fromInput(q, "https://s.com/?q=%s", all)
+        assertEquals("https://en.wikipedia.org/w/index.php?search=pine%20apple", go("!w pine apple"))
+        assertEquals("https://w.org/a%26b?a=1", go(" WIKI a&b "))
+        assertEquals("https://s.com/?q=wiki", go("wiki"))
+        assertEquals("https://s.com/?q=w+pineapple", go("w pineapple"))
+        assertEquals("https://s.com/?q=c%2B%2B+100%25", go("c++ 100%"))
+        assertEquals(null, Shortcut.problem("!x", "https://x.org/?q=%s"))
+        listOf("" to "https://x.org/%s", "a b" to "https://x.org/%s", "a" to "javascript:%s", "a" to "https://x.org/", "a" to "https://%s.org/", "a" to "https:///%s").forEach { (w, t) -> assert(Shortcut.problem(w, t) != null) { "$w $t" } }
+    }
 }

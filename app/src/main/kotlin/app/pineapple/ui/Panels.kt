@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -23,6 +25,7 @@ import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -132,6 +135,7 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions) = Column(Modif
             Line("Desktop site", leading = Symbol(Glyphs.Desktop), trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
             Line("Pin tab", "Other tabs close after a day unused", leading = Symbol(Glyphs.Pin), trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
             Line("Page speed", (tab.speed ?: "Not measured yet") + ". Tap for a full test", { go.close(); browser.open("https://browserbench.org/Speedometer3.1/") }, Symbol(Icons.Default.Info))
+            Line("Save as a picture", "The whole page, to Downloads", { go.close(); browser.savePicture(tab) }, Symbol(Glyphs.Page))
             Line("Save as PDF", "Goes to Downloads", { go.close(); browser.savePdf(tab) }, Symbol(Glyphs.File))
             Line("Add to home screen", onClick = { go.close(); browser.pinToHome(tab) }, leading = Symbol(Icons.Default.Home))
             Line("Close tab", onClick = { go.close(); browser.dismiss(listOf(tab)) }, leading = Symbol(Icons.Default.Close))
@@ -163,6 +167,10 @@ private fun ButtonGroupScope.Action(label: String, icon: ImageVector, enabled: B
 @Composable
 fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> Unit, onAddons: () -> Unit = {}, onClose: () -> Unit) {
     var sure by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<app.pineapple.core.Shortcut?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var listing by remember { mutableStateOf(false) }
+    if (adding || editing != null) ShortcutDialog(browser, editing) { adding = false; editing = null }
     Surface(Modifier.appear().fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -177,6 +185,13 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
             Group("Search engine") {
                 SearchEngine.entries.forEach { e ->
                     Line(e.label, onClick = { browser.chooseSearch(e) }, on = browser.searchEngine == e) { if (browser.searchEngine == e) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) }
+                }
+            }
+            Group("Search shortcuts", "Type the shortcut, a space, then what you're looking for: !w pineapple") {
+                Line("Search one site directly", browser.shortcuts.joinToString(", ") { it.word }.ifEmpty { "None yet" }, { listing = !listing }, Symbol(Icons.Default.Search)) { Icon(if (listing) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, if (listing) "Hide" else "Show", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (listing) {
+                    browser.shortcuts.forEach { s -> Line(s.name, s.word, { editing = s }) }
+                    Line("Add a shortcut", "For any site with a search page", { adding = true })
                 }
             }
             Group("Add-ons") { Line("Firefox add-ons", "Dark Reader, Bitwarden and more", onAddons, Symbol(Glyphs.Puzzle)) }
@@ -262,9 +277,11 @@ fun Dialogs(browser: Browser) {
                 (m.link ?: m.image ?: m.video)?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) }
                 m.link?.let { link ->
                     Group {
+                        Line("Preview", "A look without leaving this page", { close(); browser.peek(link) })
                         Line("Open in background", onClick = { close(); browser.open(link, browser.current?.info?.private == true, background = true, from = browser.current) })
                         Line("Open in private tab", onClick = { close(); browser.open(link, true) })
-                        Line("Share link", onClick = { close(); browser.host?.share(link) })
+                        Line("Copy link", if (Urls.clean(link) != link) "Without its tracking code" else null, { close(); browser.copy(Urls.clean(link), "Link") })
+                        Line("Share link", onClick = { close(); browser.host?.share(Urls.clean(link)) })
                     }
                 }
                 m.image?.let { image ->
@@ -282,11 +299,27 @@ fun Dialogs(browser: Browser) {
             }
         }
     }
+    browser.peeking?.let { tab -> androidx.compose.runtime.key(tab.id) { Peek(browser, tab) } }
     if (browser.started) browser.engine.panel?.let { panel ->
         ModalBottomSheet(browser.engine::closePanel, sheetState = rememberModalBottomSheetState(true)) {
             AndroidView({ GeckoView(it).apply { setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW); setSession(panel) } }, Modifier.fillMaxWidth().height(460.dp), onRelease = { it.releaseSession() })
         }
     }
+}
+
+/** Another page in a sheet, with its real address always in view. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Peek(browser: Browser, tab: Tab) = ModalBottomSheet({ browser.endPeek(false) }, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surface) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        SiteIcon(tab.info.url, browser.icons)
+        Column(Modifier.weight(1f)) {
+            Text(Urls.host(tab.info.url), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (tab.info.title.isNotEmpty()) Text(tab.info.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        Button({ browser.endPeek(true) }) { Text("Open") }
+    }
+    AndroidView({ GeckoView(it).apply { setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW); tab.session?.let(::setSession) } }, Modifier.fillMaxWidth().fillMaxHeight(0.82f), onRelease = { it.releaseSession(); browser.peeked(tab) })
 }
 
 @Composable

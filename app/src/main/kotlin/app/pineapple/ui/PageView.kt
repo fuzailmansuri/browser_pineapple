@@ -1,16 +1,23 @@
 package app.pineapple.ui
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import org.mozilla.geckoview.BasicSelectionActionDelegate
+import org.mozilla.geckoview.GeckoSession.SelectionActionDelegate
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
 import kotlin.math.abs
 
 /** The engine's view, plus pulling down at the top of a page. The engine says whether the page itself wants the touch, so maps and inner lists keep theirs. */
 @SuppressLint("ViewConstructor")
-class PageView(context: Context, private val onPull: (Float) -> Unit, private val onLetGo: (Boolean) -> Unit) : GeckoView(context) {
+class PageView(context: Context, private val onPull: (Float) -> Unit, private val onLetGo: (Boolean) -> Unit, onSearch: (String) -> Unit = {}) : GeckoView(context) {
+    /** The menu over chosen words. */
+    val words = (context as? Activity)?.let { Words(it, onSearch) }
+
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var touch = 0
     private var atTop = false
@@ -45,4 +52,24 @@ class PageView(context: Context, private val onPull: (Float) -> Unit, private va
     }
 
     private fun end(done: Boolean) { touch++; atTop = false; if (pulling) { pulling = false; onLetGo(done) } }
+}
+
+/** The usual copy menu with a search of our own. Nothing is sent until it is tapped. */
+class Words(activity: Activity, private val onSearch: (String) -> Unit) : BasicSelectionActionDelegate(activity) {
+    private val SEARCH = "app.pineapple.SEARCH"
+
+    override fun getAllActions(): Array<String> = super.getAllActions().toMutableList().apply { add(indexOf(SelectionActionDelegate.ACTION_COPY) + 1, SEARCH) }.toTypedArray()
+
+    override fun isActionAvailable(id: String): Boolean = if (id != SEARCH) super.isActionAvailable(id) else
+        selection?.run { !text.isNullOrBlank() && flags and SelectionActionDelegate.FLAG_IS_PASSWORD == 0 } == true
+
+    override fun prepareAction(id: String, item: MenuItem) { if (id == SEARCH) item.title = "Search" else super.prepareAction(id, item) }
+
+    override fun performAction(id: String, item: MenuItem): Boolean {
+        if (id != SEARCH) return super.performAction(id, item)
+        val text = selection?.text.orEmpty()
+        clearSelection()
+        onSearch(text)
+        return true
+    }
 }

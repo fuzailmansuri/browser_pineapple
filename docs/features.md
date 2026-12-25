@@ -45,6 +45,25 @@ Every feature is registered here before it is built, after being questioned with
 | HDR player | Which formats count as HDR | T `manifestKeepsHdrOnly`, `tenBit`; brightness P |
 | Updates | Version order; offline; no release published yet | T `answersFromTheWeb` for order; rest - |
 
+| Switching to an awake tab | Last picture covers it until the engine draws; gives up after half a second; a drag lets go at once | - |
+| Sums and conversions | Dates, phone numbers, addresses and versions are not sums; division by zero; decimal commas, lakhs, other scripts' digits | T `answersSums`, `answersUnits`, `answersAndShortcutsWhileTyping` |
+| Search shortcuts | One word only; same word added twice; bad address; not sent as a suggestion | T `searchShortcuts`, `shortcutsAreKeptAndReplaced`; last part - |
+| Copy link without tracking | Other parts untouched; private tab's copy is cleared on burn | T `urls`; second part - |
+| Link preview | Private page's identity shared; not in history until opened; memory freed on close | - |
+| Search chosen words | Password fields have no button; long text cut at 300; private tab opens a private tab | - |
+| Save as a picture | Page too long: says so and suggests PDF | - |
+| Forget a site on close | Undo within 30 seconds; same site open elsewhere; app closed before the time is up | T `sitesToForgetAreRemembered` for the note; deletion - |
+| Visited links | Never from or for private tabs | T `olderHistoryKeepsWorking` for the lookup; color - |
+| Page error | Try again returns to the address | - |
+| Looking through spaces | Loads only the one you stop at | T `lookingThroughSpacesOpensNothing` |
+
 ## Being questioned
 
-Filled from the research in progress.
+| Feature | Open question |
+| --- | --- |
+| Cookie notices gone with one switch | uBlock Origin has the lists, off by default. How can our switch turn them on without changing the official build? |
+| Floating window for any page video | The engine can do it, marked experimental. Must a private video ever show over the lock? No. |
+| Whole pages offline | A PDF copy, offered when a load fails. Signed-in pages would then lie on disk: ask each time? |
+| Custom Tabs, for sign-ins in other apps | Which space's sign-ins does another app's page use? |
+| Website notifications | Alerts for closed tabs need a delivery service of our own. Is that worth a server? |
+| Passkeys | Google and 1Password accept only listed browsers. Apply first. |

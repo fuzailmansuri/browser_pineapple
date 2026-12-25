@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity(), Host {
     override fun onStart() { super.onStart(); browser.visible(true) }
     override fun onStop() { browser.visible(false); browser.flush(); colorSplash(); super.onStop() }
     override fun onDestroy() { if (browser.host == this) browser.host = null; super.onDestroy() }
-    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_BACKGROUND) browser.trimMemory() }
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); @Suppress("DEPRECATION") if (level >= TRIM_MEMORY_BACKGROUND) browser.trimMemory(level >= TRIM_MEMORY_COMPLETE) }
 
     private fun hideBars(on: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
         systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

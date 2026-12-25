@@ -75,7 +75,7 @@ import app.pineapple.core.Urls
 fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDragEnd: (Float) -> Unit, onClose: () -> Unit, onPrivate: () -> Unit, onNew: () -> Unit, onSettings: () -> Unit) {
     val frame = LocalFrame.current
     val pager = rememberPagerState(browser.spaces.indexOfFirst { it.id == browser.space }.coerceAtLeast(0)) { browser.spaces.size }
-    LaunchedEffect(pager.settledPage) { browser.spaces.getOrNull(pager.settledPage)?.let { browser.switchSpace(it.id) } }
+    LaunchedEffect(pager.settledPage) { browser.spaces.getOrNull(pager.settledPage)?.let { browser.lookAt(it.id) } }
     LaunchedEffect(browser.space) { val at = browser.spaces.indexOfFirst { it.id == browser.space }; if (at >= 0 && at != pager.settledPage) pager.animateScrollToPage(at) }
     var editing by remember { mutableStateOf<Space?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -92,7 +92,7 @@ fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDr
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterVertically) {
                 browser.spaces.forEach { s ->
                     val on = s.id == browser.space
-                    Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Tab) { browser.switchSpace(s.id) }.semantics { contentDescription = s.name; selected = on }, Alignment.Center) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Tab) { browser.lookAt(s.id) }.semantics { contentDescription = s.name; selected = on }, Alignment.Center) {
                         Dot(swatch(s.color), on, MaterialTheme.colorScheme.onBackground)
                     }
                 }

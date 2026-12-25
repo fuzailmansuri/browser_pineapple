@@ -1,0 +1,24 @@
+# Privacy
+
+Pineapple has no server, account or analytics of its own.
+
+## What it contacts besides the sites you open
+
+| Who | When | What they learn | Turn it off |
+| --- | --- | --- | --- |
+| Your search engine | You type, or search | What you typed, without cookies | Settings, Search suggestions |
+| uBlock Origin's list hosts | Lists update | That someone updates lists | Settings, Filter lists and rules |
+| Mozilla | Safe browsing lists, translation files, add-ons you install | Add-ons you have, when they update | Don't add add-ons |
+| YouTube | You open its video in the player | Which video | Play it in the page |
+| [SponsorBlock](https://sponsor.ajay.app) | The same | Four characters of a hash, not the video | Sponsor skipping, in the player |
+| GitHub | Once a day, for a new version | That someone looks | Settings |
+
+Private tabs send no search suggestions. Sums and conversions never leave the phone. Pages can't connect ahead to other sites, because uBlock Origin turns that off.
+
+## What it keeps on the phone
+
+Tabs, history, favorites, saved pages, pictures of open tabs, and what sites store. *Remember what pages say* also keeps the words of pages, except private tabs and pages with password or card fields; it has a switch in Settings.
+
+Private tabs keep nothing on the phone. A file you save from one stays, because you asked for it.
+
+A backup holds your sign-ins, so it is always locked with a password.

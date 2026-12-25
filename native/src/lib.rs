@@ -17,7 +17,8 @@ struct Page {
     /// Where the host starts and ends, and where the title starts.
     host: (usize, usize),
     title: usize,
-    count: i32,
+    /// Logarithm of visits plus one, which every search needs.
+    ln: f64,
     last: i64,
     /// Replaced or removed; skipped until the next clean-up.
     gone: bool,
@@ -46,9 +47,10 @@ impl Index {
     fn put(&mut self, id: i64, url: &str, title: &str, count: i32, last: i64) {
         let url = url.to_lowercase();
         let title = title.to_lowercase();
+        let ln = (1.0 + count as f64).ln();
         // A repeat visit usually changes only the numbers.
         if let Some(p) = self.at.get(&id).map(|&i| &mut self.pages[i]) {
-            if self.text[p.start..p.title - 1] == *url && self.text[p.title..p.end - 1] == *title { p.count = count; p.last = last; return }
+            if self.text[p.start..p.title - 1] == *url && self.text[p.title..p.end - 1] == *title { p.ln = ln; p.last = last; return }
         }
         self.remove(id);
         let start = self.text.len();
@@ -59,7 +61,7 @@ impl Index {
         self.text.push_str(&title);
         self.text.push('\n');
         self.at.insert(id, self.pages.len());
-        self.pages.push(Page { id, start, end: self.text.len(), host: (start + h.0 as usize, start + h.1 as usize), title: from, count, last, gone: false });
+        self.pages.push(Page { id, start, end: self.text.len(), host: (start + h.0 as usize, start + h.1 as usize), title: from, ln, last, gone: false });
     }
 
     fn remove(&mut self, id: i64) {
@@ -83,9 +85,11 @@ impl Index {
     /// Host prefix beats word prefix beats substring, then frequency and recency.
     fn rank(&self, query: &str, now: i64, limit: usize) -> Vec<i64> {
         let q = query.trim().to_lowercase();
-        if q.is_empty() || q.contains('\n') { return Vec::new() }
+        if q.is_empty() || q.contains('\n') || limit == 0 { return Vec::new() }
+        // A word never contains what separates words.
+        let whole = !q.contains([' ', '-', '|']);
         let find = Finder::new(&q);
-        let mut hits: Vec<(f64, i64, i64)> = Vec::new();
+        let mut best = Best { hits: Vec::new(), limit, floor: f64::NEG_INFINITY };
         let (mut i, mut from) = (0, 0);
         while let Some(found) = find.find(&self.text.as_bytes()[from..]) {
             let at = from + found;
@@ -93,16 +97,57 @@ impl Index {
             let p = &self.pages[i];
             from = p.end;
             if p.gone { continue }
-            let kind = if self.text[p.host.0..p.host.1].starts_with(&q) { 8.0 }
-                else if self.text[p.title..p.end - 1].split([' ', '-', '|']).any(|w| w.starts_with(&q)) { 4.0 }
+            let base = 1.0 + p.ln / (1.0 + now.saturating_sub(p.last).max(0) as f64 / WEEK);
+            // Most matches can't reach the best ones whatever kind they are, so their kind is never worked out.
+            if 8.0 * base < best.floor { continue }
+            let kind = if self.text.as_bytes()[p.host.0..p.host.1].starts_with(q.as_bytes()) { 8.0 }
+                else if 4.0 * base < best.floor { continue }
+                else if whole && self.starts_word(p, at, q.len(), &find) { 4.0 }
                 else { 2.0 };
-            let age = now.saturating_sub(p.last).max(0) as f64;
-            hits.push((kind * (1.0 + (1.0 + p.count as f64).ln() / (1.0 + age / WEEK)), p.last, p.id));
+            best.add((kind * base, p.last, p.id));
         }
-        let order = |a: &(f64, i64, i64), b: &(f64, i64, i64)| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2));
-        if hits.len() > limit && limit > 0 { hits.select_nth_unstable_by(limit - 1, order); hits.truncate(limit) }
-        hits.sort_unstable_by(order);
-        hits.into_iter().take(limit).map(|h| h.2).collect()
+        best.done()
+    }
+
+    /// Whether any word of the title starts with the query, whose first match in the page is at `at`.
+    fn starts_word(&self, p: &Page, at: usize, len: usize, find: &Finder) -> bool {
+        let text = &self.text.as_bytes()[..p.end];
+        let mut from = at.max(p.title);
+        while from + len <= p.end {
+            let Some(i) = find.find(&text[from..]) else { return false };
+            from += i;
+            if from == p.title || matches!(text[from - 1], b' ' | b'-' | b'|') { return true }
+            from += 1;
+        }
+        false
+    }
+}
+
+/// Score, last visit, id.
+type Hit = (f64, i64, i64);
+
+fn order(a: &Hit, b: &Hit) -> std::cmp::Ordering { b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)) }
+
+/// Keeps the best `limit` hits, cutting back to them now and then.
+struct Best {
+    hits: Vec<Hit>,
+    limit: usize,
+    /// Anything scoring less is certainly not among the best.
+    floor: f64,
+}
+
+impl Best {
+    fn add(&mut self, hit: Hit) {
+        self.hits.push(hit);
+        if self.hits.len() / 4 < self.limit { return }
+        self.hits.select_nth_unstable_by(self.limit - 1, order);
+        self.hits.truncate(self.limit);
+        self.floor = self.hits[self.limit - 1].0;
+    }
+
+    fn done(mut self) -> Vec<i64> {
+        self.hits.sort_unstable_by(order);
+        self.hits.into_iter().take(self.limit).map(|h| h.2).collect()
     }
 }
 
@@ -149,6 +194,40 @@ pub unsafe extern "system" fn Java_app_pineapple_core_History_rank(mut env: JNIE
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rules as plainly as they can be written: score every match, then sort.
+    fn plain(x: &Index, query: &str, now: i64, limit: usize) -> Vec<i64> {
+        let q = query.trim().to_lowercase();
+        let mut hits: Vec<Hit> = x.pages.iter().filter(|p| !p.gone && x.text[p.start..p.end].contains(&q)).map(|p| {
+            let kind = if x.text[p.host.0..p.host.1].starts_with(&q) { 8.0 }
+                else if x.text[p.title..p.end - 1].split([' ', '-', '|']).any(|w| w.starts_with(&q)) { 4.0 }
+                else { 2.0 };
+            (kind * (1.0 + p.ln / (1.0 + now.saturating_sub(p.last).max(0) as f64 / WEEK)), p.last, p.id)
+        }).collect();
+        hits.sort_by(order);
+        hits.into_iter().take(limit).map(|h| h.2).collect()
+    }
+
+    #[test]
+    fn skipping_changes_no_answer() {
+        let mut seed = 0x2545F4914F6CDD1Du64;
+        let mut n = |m: u64| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed % m };
+        let words = ["news", "newsnews", "new", "pine", "apple-pie", "a|b", "\u{130}x", "xnews", "ne ws", "", "n"];
+        for round in 0..400 {
+            let mut x = Index::default();
+            for id in 0..n(900) as i64 {
+                let title = (0..n(5)).map(|_| words[n(11) as usize]).collect::<Vec<_>>().join([" ", "-", "|", ""][n(4) as usize]);
+                let count = [0, 1, 3, 50, i32::MAX, -1, -2][n(7) as usize];
+                let last = [0, 5, i64::MAX, i64::MIN, n(1 << 41) as i64][n(5) as usize];
+                x.put(id, &format!("https://{}.org/{}", ["www.news", "n", "me@apple", "x"][n(4) as usize], words[n(11) as usize]), &title, count, last);
+                if n(9) == 0 { x.remove(n(900) as i64) }
+            }
+            for q in ["n", "ne", "news", "w", "https", "a", "-", "e p", "|b", "zz", "x", " News "] {
+                let limit = [0, 1, 2, 20, 5000][n(5) as usize];
+                assert_eq!(x.rank(q, 1 << 40, limit), plain(&x, q, 1 << 40, limit), "round {round}, {q:?}, {limit}");
+            }
+        }
+    }
 
     /// Random edits, each followed by a search checked against a page-by-page one.
     #[test]

@@ -17,7 +17,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -47,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,9 +63,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.pineapple.browser.Browser
+import app.pineapple.core.Answers
 import app.pineapple.core.Urls
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** One field for searching, addresses and jumping to open tabs. Results stack up from the keyboard. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose: () -> Unit) {
     val here = if (newTab) "" else browser.current?.info?.url.orEmpty()
@@ -69,8 +79,9 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
     val focus = remember { FocusRequester() }
     val context = LocalContext.current
     val clipboard = remember { context.getSystemService(ClipboardManager::class.java) }
-    // Each question to the clipboard is a round trip to another process, so ask once.
-    val hasClip = remember { clipboard.hasPrimaryClip() }
+    // Each question to the clipboard is a round trip to another process, so ask once and don't wait for it.
+    var hasClip by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { hasClip = withContext(Dispatchers.IO) { clipboard.hasPrimaryClip() } }
     LaunchedEffect(Unit) { if (!warm) { focus.requestFocus(); if (!secret) browser.preconnect(null) } }
     LaunchedEffect(Unit) { browser.warmSuggestions() }
     fun go(input: String) { if (input.isBlank()) return; onClose(); if (newTab) browser.open(input, private, from = browser.current) else browser.navigate(input) }
@@ -89,15 +100,24 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
     var found by remember { mutableStateOf(emptyList<app.pineapple.browser.Found>()) }
     LaunchedEffect(query) { found = if (query.length < 4) emptyList() else { kotlinx.coroutines.delay(120); browser.searchText(query, 12) } }
     val said = found.filter { f -> visits.none { it.url == f.url } && open.none { it.info.url == f.url } }.take(4)
+    val answer = remember(query) { Answers.of(query) }
+    val shortcut = remember(query, browser.shortcuts) { Urls.shortcut(query, browser.shortcuts) }
     val list = rememberLazyListState()
     // New letters bring the best match back into view.
     LaunchedEffect(query, ranked) { list.scrollToItem(0) }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().imePadding().padding(10.dp), Alignment.BottomCenter) {
-        Surface(Modifier.appear().fillMaxWidth().clickable(null, null) {}, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
+    // Laid out once for where the keyboard will end up, then carried there with it. Following it with layout would measure every result again on every frame.
+    val ime = WindowInsets.ime
+    val target = WindowInsets.imeAnimationTarget
+    val bars = WindowInsets.navigationBars
+    val ride = Modifier.graphicsLayer { val floor = bars.getBottom(this); translationY = (maxOf(target.getBottom(this), floor) - maxOf(ime.getBottom(this), floor)).toFloat() }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().windowInsetsPadding(target).padding(10.dp), Alignment.BottomCenter) {
+        Surface(ride.appear().fillMaxWidth().clickable(null, null) {}, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 // Best match first, right above the field and the thumb. Scroll up for the rest.
                 LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), list, reverseLayout = true) {
+                    if (answer != null) item("answer") { Line(answer, "Tap to copy", { onClose(); browser.copy(answer, "Answer") }, { Icon(Glyphs.Equals, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.primary) }) }
+                    shortcut?.let { (to, words) -> item("shortcut") { Line(words, "Search ${to.name}", { go(query) }, { Icon(Icons.Default.Search, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.primary) }) } }
                     items(open, { "tab " + it.id }) { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }
                     items(web, { "web $it" }) { w -> Line(w, null, { go(w) }, { Icon(Icons.Default.Search, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }) }
                     items(visits, { "page " + it.url }) { v -> Line(v.title.ifEmpty { Urls.host(v.url) }, Urls.host(v.url), { go(v.url) }, { SiteIcon(v.url, browser.icons) }) }

@@ -1,69 +1,66 @@
 <p align="center"><img src="docs/logo.png" width="140" alt="Pineapple logo"></p>
 <h1 align="center">Pineapple</h1>
-<p align="center">A fast, one-handed Android browser with ad blocking and an HDR video player built in.</p>
+<p align="center">A fast, one-handed Android browser that blocks ads and plays video in real HDR.</p>
 <p align="center"><img src="docs/start-tabs.png" width="200" alt="Start page"> <img src="docs/menu.png" width="200" alt="Page menu"> <img src="docs/downloads.png" width="200" alt="Downloads"></p>
-<p align="center"><img src="docs/player.png" width="616" alt="Video player"></p>
 
-## What it does
+Pineapple runs on GeckoView, the engine of Firefox for Android, so it can carry the full uBlock Origin and Firefox add-ons. Everything you touch sits at the bottom of the screen: tap to type, drag sideways to change tabs, drag up to see them all.
 
-- **Engine.** Mozilla GeckoView, the engine of Firefox for Android.
-- **Ad blocking.** uBlock Origin, bundled and active before the first page loads.
-- **Spaces.** Each has its own color, favorites and tabs, and can keep separate sign-ins.
-- **One dock.** Tap to type, drag sideways to change tabs, drag up to see everything.
-- **Closing tabs.** Swipe a tab up on the home screen or sideways in the tab list, with undo. Tidy up closes duplicates and tabs you have finished with.
-- **Opening.** The pineapple opens into the home screen in one movement, in the color of your space.
-- **Smooth page changes.** The page you leave stays on screen until the next one has something to show.
-- **Private tabs.** Each one has its own cookies, so signing in on one tells the others nothing. They lock when you leave, stay out of screenshots, open secure pages only, and can burn by themselves after a time away. Burning also clears anything you copied from them. Any open page can be made private and taken out of your history.
-- **Reading.** Translation on the phone, and a reader view that can read the page aloud.
-- **Firefox add-ons.** Nine open source picks (Dark Reader, SponsorBlock, Bitwarden and more), anything on Mozilla's site, and signed `.xpi` files from GitHub. They stay out of private tabs.
-- **Read later.** Saves a page's words for reading offline.
-- **Site settings.** What each site may do, and a button to delete what it stored.
-- **Updates.** Checks GitHub once a day for a new version. Engine security fixes arrive that way.
-- **Everyday tools.** Pull down to reload, reopen closed tabs, text size, save as PDF, add to home screen, secure pages only.
-- **Search bar.** Every key searches your whole history, imported pages included. The search is written in Rust.
-- **HDR player.** The HDR or Play button plays a page's video in Pineapple's own player: YouTube's HDR tracks, or the HLS, DASH or plain file the page itself loads. Only real HDR is labeled HDR. Ordinary video plays as it was made, with an optional effect that brightens highlights.
-- **Player controls.** Drag for brightness, volume and position, hold for 2x, pinch to fill, screen lock, floating window, speed, quality, captions, sleep timer, repeat, sponsor skipping, and one-tap downloads of the quality you are watching, without re-encoding.
-- **Downloads.** Everything saved, with progress, in one list. Downloads keep going when the app is in the background.
-- **HDR photos.** Pictures open in the display's HDR mode. Normal photos open as they are, with the same optional effect.
-- **Moving in.** Imports Chrome history and bookmarks from a Google Takeout zip, a bookmarks page or a computer's `History` file.
-- **Moving out.** One password-locked file (AES-256-GCM) holds tabs, history, settings and sign-ins, and restores them on another phone.
+## Why use it
+
+- **Ads are gone from the first page.** uBlock Origin is built in and running before anything loads.
+- **HDR that is really HDR.** A page's video opens in Pineapple's own player, which plays the HDR version when the site has one and never fakes it.
+- **Private tabs are private from each other.** Each has its own cookies, locks when you leave, and can burn with everything it stored.
+- **Spaces.** Sets of tabs with their own color, favorites and, if you like, their own sign-ins.
+- **Search finds what you read.** Every key searches your whole history, and pages can be found by what they said, all on the phone.
+- **Nothing about you is collected.** No account, server or analytics. [Privacy](docs/privacy.md) lists every address it contacts.
+
+[Using Pineapple](docs/using.md) covers the rest: shortcuts, link previews, reader, translation, downloads, add-ons, moving in from Chrome.
+
+## Install
+
+Download the newest APK from [Releases](https://github.com/fuzailmansuri/browser_pineapple/releases) and open it on a phone with Android 10 or later and a 64-bit ARM chip. Pineapple looks for new versions there once a day and tells you.
+
+No release there yet? Build it as below.
 
 ## Build
 
-    export ANDROID_HOME=/path/to/sdk      # platform 37.2, NDK 29.0.14206865
+You need the Android SDK (platform 37.2, NDK 29.0.14206865), a JDK and Rust.
+
+    export ANDROID_HOME=/path/to/sdk
     rustup target add aarch64-linux-android x86_64-linux-android
-    ./gradlew :app:assembleRelease        # phones (arm64)
+    ./gradlew :app:assembleRelease                # phones
     ./gradlew -Pabi=x86_64 :app:assembleRelease   # emulators
+    ./gradlew :core:test :app:testDebugUnitTest   # tests; screens land in app/build/screens
 
-Set `PINEAPPLE_KEYSTORE` and `PINEAPPLE_KEYSTORE_PASSWORD` to sign with the release key.
+Set `PINEAPPLE_KEYSTORE` and `PINEAPPLE_KEYSTORE_PASSWORD` to sign with a release key.
 
-## Test
+## State of the project
 
-    ./gradlew :core:test :app:testDebugUnitTest
+Young, and made to be used every day. Tests run on a computer and an Android emulator; the [feature register](docs/features.md) says for every feature what was checked, how, and what was not.
 
-Screens are rendered to `app/build/screens`.
+It can't do these things:
 
-## Keeping it safe
+- Show HDR inside a page. The engine has no HDR output on Android, so the player does it.
+- Open copy-protected video (Netflix and similar) in the player. It plays in its own page if the service allows this browser.
+- Download live or copy-protected video.
+- Remove ads that a site stitches into the video itself.
+- Read Chrome's passwords, or sync with Chrome or Firefox accounts.
 
-A browser needs its engine's security updates. Raise `gecko` in `app/build.gradle.kts` at least every four weeks
-(versions: https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/maven-metadata.xml) and rebuild.
-uBlock Origin's version and checksum sit in the same file. Its filter lists update themselves.
+YouTube video is fetched signed out, the way its headset app asks. That is outside YouTube's terms, private and age-restricted videos won't open, and it can stop working whenever YouTube changes. Only save what you have the right to.
 
-## Limits
+## Find your way around
 
-- Normal tabs do not show HDR; the player does. Copy-protected video (Netflix and similar) plays in its own page through the phone's Widevine, if the service allows the browser, and cannot open in the player. YouTube is asked for its streams signed out, in the way its headset app asks. That is outside YouTube's terms, private and age-restricted videos will not open, and it can stop working whenever YouTube changes.
-- Android doesn't let a browser read another browser's data, so Chrome's history comes through a file. Its passwords and sign-ins can't be imported.
-- Ads that a site stitches into the video stream itself play like the rest of the video.
-- Live and copy-protected video can't be downloaded. Only save what you have the right to.
-- No sync with Chrome or Firefox accounts.
+| | |
+| --- | --- |
+| [Using Pineapple](docs/using.md) | Every feature, for people who use it |
+| [Privacy](docs/privacy.md) | What it contacts, what it keeps, how to turn each off |
+| [How it works](docs/how-it-works.md) | The parts, and what happens when a page opens |
+| [Feature register](docs/features.md) | Edge cases, and how each was checked |
+| [Decisions](docs/adr) | Why the big choices were made |
+| [Glossary](GLOSSARY.md) | The words the code and documents use |
+| [AGENTS.md](AGENTS.md) | Rules for changing the code, for people and coding agents |
 
-## Privacy
-
-Pineapple has no server, account or analytics of its own. Besides the sites you open, it contacts: your search engine (a connection is opened when the search bar opens), uBlock Origin's filter list hosts, YouTube when you open its video in the player, and [SponsorBlock](https://sponsor.ajay.app) for those videos, which gets four characters of a hash and not the video. Sponsor skipping can be turned off in the player.
-
-Two more can be turned off in Settings: search suggestions, which send what you type to your search engine (never from a private tab), and a daily look at this project's GitHub releases for a newer version. If you add Firefox add-ons, they are downloaded from and updated through Mozilla.
-
-## Third-party code
+## Licences
 
 | Part | Licence |
 | --- | --- |

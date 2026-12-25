@@ -35,6 +35,9 @@ class Engine(context: Context) {
             .build(),
     )
 
+    // Lets pages say which of their files matter most, as Firefox does. The engine leaves it off for other apps.
+    init { runtime.settings.setFetchPriorityEnabled(true) }
+
     var ublock by mutableStateOf<WebExtension?>(null)
         private set
     /** uBlock's own panel for the current page, while open. */

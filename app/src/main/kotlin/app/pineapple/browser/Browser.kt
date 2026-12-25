@@ -15,6 +15,13 @@ import app.pineapple.hdr.VideoRequest
 import app.pineapple.core.YouTube
 import app.pineapple.core.Stream
 import android.Manifest
+import android.app.ActivityManager
+import android.os.Build
+import android.content.ClipData
+import android.content.ClipboardManager
+import app.pineapple.core.Shortcut
+import android.os.SystemClock
+import app.pineapple.PlaybackService
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
@@ -30,7 +37,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.pineapple.PlaybackService
 import app.pineapple.core.Favorite
 import app.pineapple.core.Space
 import app.pineapple.core.Suggest
@@ -103,6 +109,15 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     var searchEngine by mutableStateOf(SearchEngine.entries.find { it.name == prefs.getString("search", null) } ?: SearchEngine.GOOGLE)
         private set
+    /** Words that search one site, such as `!w` for Wikipedia. */
+    var shortcuts by mutableStateOf(prefs.getString("shortcuts", null)?.let(::parseShortcuts) ?: Shortcut.STARTERS)
+        private set
+    /** Adds, changes or, without [new], removes one. A word already in use moves to the new one. */
+    fun changeShortcut(old: Shortcut?, new: Shortcut?) {
+        shortcuts = shortcuts.filter { it != old && !it.word.equals(new?.word, true) } + listOfNotNull(new)
+        prefs.edit().putString("shortcuts", JSONArray(shortcuts.map { JSONObject().put("word", it.word).put("name", it.name).put("to", it.template) }).toString()).apply()
+    }
+
     fun chooseSearch(e: SearchEngine) { searchEngine = e; prefs.edit().putString("search", e.name).apply() }
 
     /** How far the page is pulled down, in pixels. */
@@ -142,11 +157,13 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             favorites.putAll(saved.favorites)
             space = saved.space.takeIf { id -> spaces.any { it.id == id } } ?: spaces[0].id
             val stale = Tabs.stale(saved.tabs, saved.current, System.currentTimeMillis())
-            saved.tabs.filter { it.id !in stale }.forEach { t -> tabs.add(Tab(t).apply { state = saved.states[t.id]?.let { runCatching { GeckoSession.SessionState.fromString(it) }.getOrNull() } }) }
+            leave(saved.tabs.filter { it.id in stale }.map { Urls.host(it.url) })
+            saved.tabs.filter { it.id !in stale }.forEach { t -> tabs.add(Tab(t).apply { restore(saved.states[t.id]) }) }
             current = tabs.find { it.id == saved.current }
-            current?.let { t -> BitmapFactory.decodeFile(File(context.cacheDir, "pages/${t.id}.jpg").path)?.let { previews[t.id] = it } }
+            current?.let { t -> BitmapFactory.decodeFile(File(context.cacheDir, "pages/${t.id}.jpg").path, SMALL)?.let { previews[t.id] = it } }
         }
     }
+    private val born = System.currentTimeMillis()
 
     fun spaceOf(id: String = space) = spaces.first { it.id == id }
     fun list(id: String = space) = Tabs.ordered(tabs.map { it.info }, id).map { i -> tabs.first { it.id == i.id } }
@@ -156,9 +173,16 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     /** Call once the UI is up. Wakes the last tab, unless a link is about to open in its place. */
     fun start(link: Boolean, engine: Boolean = true) {
         if (started) return
-        if (engine) { connectEngine(); started = true; applySettings() }
+        if (engine) { connectEngine(); started = true; applySettings(); forgetLeft() }
         if (!link) current?.let(::select)
+        // Nothing to open yet, so get a page process ready for the first thing that is.
+        if (engine && !link && current == null) this.engine.runtime.warmUp()
         refreshVisits()
+        scope.launch(Dispatchers.IO) {
+            // Left behind when the app was closed halfway through showing a picture or saving a video.
+            listOfNotNull(context.cacheDir, context.externalCacheDir).flatMap { it.listFiles().orEmpty().toList() }
+                .filter { (it.name == "photo" || it.name.startsWith("saving-")) && it.lastModified() < born }.forEach { it.deleteRecursively() }
+        }
         scope.launch { withContext(Dispatchers.IO) { laterFile.load() }.let { saved -> if (later.isEmpty()) later = saved } }
         if (engine) scope.launch { delay(2_000); addons = Addons(this@Browser.engine, ::enqueue, { notice = it }) { select(newTab(it, false)) } }
         if (engine) scope.launch { delay(15_000); checkForUpdate() }
@@ -167,12 +191,18 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             val known = withContext(Dispatchers.IO) { iconDir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.take(80).mapNotNull { f -> BitmapFactory.decodeFile(f.path)?.let { f.name to it } } }
             known.forEach { (host, icon) -> icons.putIfAbsent(host, icon) }
             val ids = tabs.map { it.id }
-            val shots = withContext(Dispatchers.IO) {
-                shotDir.listFiles().orEmpty().filter { it.nameWithoutExtension !in ids }.forEach { it.delete() }
-                ids.take(30).mapNotNull { id -> BitmapFactory.decodeFile(shot(id).path)?.let { id to it } }
-            }
-            shots.forEach { (id, p) -> if (tabs.any { it.id == id }) previews.putIfAbsent(id, p) }
+            withContext(Dispatchers.IO) { shotDir.listFiles().orEmpty().filter { it.nameWithoutExtension !in ids }.forEach { it.delete() } }
+            // The ones the home page shows first; the rest once the first page has had its time.
+            val near = list().map { it.id }.take(6)
+            loadShots(near)
+            delay(2_500)
+            loadShots((ids - near.toSet()).take(24))
         }
+    }
+
+    private suspend fun loadShots(ids: List<String>) = ids.forEach { id ->
+        val p = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(shot(id).path, SMALL) } ?: return@forEach
+        if (tabs.any { it.id == id }) previews.putIfAbsent(id, p)
     }
 
     private fun connectEngine() {
@@ -200,19 +230,67 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     /** With [from], a private tab shares that private tab's sign-ins. */
     fun open(input: String, private: Boolean = false, background: Boolean = false, from: Tab? = null) {
-        val tab = newTab(Urls.clean(Urls.fromInput(input, searchEngine.template)), private)
+        val tab = newTab(Urls.clean(Urls.fromInput(input, searchEngine.template, shortcuts)), private)
         if (private && from?.identity != null) tab.identity = from.identity
-        if (background) notice = "Opened in the background" else select(tab)
+        if (!background) return select(tab)
+        notice = "Opened in the background"
+        // Loads while you keep reading, unless that would push out a page you may go back to.
+        if (started && tabs.count { it.session != null } < maxLive) { wake(tab); tab.session?.setActive(false) }
+    }
+
+    /** Searches for words chosen on a page, beside it: going back returns to the page. */
+    fun searchFor(words: String, from: Tab) {
+        val text = words.trim().replace(Regex("\\s+"), " ").take(300)
+        if (text.isEmpty()) return
+        select(newTab(searchEngine.template.replace("%s", java.net.URLEncoder.encode(text, "UTF-8")), from.info.private, opener = from.id).also { if (from.info.private) it.identity = from.identity })
+    }
+
+    // Looking at a link without leaving the page
+
+    /** A page in a sheet over the current one. It isn't a tab, and isn't in history, until it is kept. */
+    var peeking by mutableStateOf<Tab?>(null)
+        private set
+    private var keeping = false
+
+    fun peek(link: String) {
+        val here = current ?: return
+        endPeek(false)
+        val tab = Tab(TabInfo(newId(), space, Urls.clean(link), private = here.info.private, lastUsed = System.currentTimeMillis()))
+        if (here.info.private) tab.identity = here.identity
+        tab.opener = here.id
+        wake(tab)
+        tab.session?.setActive(true)
+        peeking = tab
+    }
+
+    fun endPeek(keep: Boolean) { keeping = keep; peeking = null }
+
+    /** The sheet has let go of the page, so it can move to the main view or be closed. */
+    fun peeked(tab: Tab) {
+        if (!keeping) return sleep(tab, false)
+        keeping = false
+        tabs.add(tab)
+        if (!tab.info.private && tab.info.url.startsWith("http")) scope.launch(Dispatchers.IO) { store.visit(tab.info.url, System.currentTimeMillis()); store.title(tab.info.url, tab.info.title) }
+        select(tab)
+    }
+
+    fun copy(text: String, note: String) {
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(note, text))
+        // Newer Android shows its own message.
+        if (Build.VERSION.SDK_INT < 33) notice = "$note copied"
     }
 
     fun navigate(input: String) {
         val tab = current ?: return open(input)
-        tab.session?.loadUri(Urls.clean(Urls.fromInput(input, searchEngine.template))) ?: open(input)
+        tab.session?.loadUri(Urls.clean(Urls.fromInput(input, searchEngine.template, shortcuts))) ?: open(input)
     }
 
     fun select(tab: Tab) {
         privacy.here = false
+        waiting = null
+        if (peeking != null) endPeek(false)
         exitFullScreen()
+        if (tab != current && tab.session != null) reveal(tab)
         current?.takeIf { it != tab }?.session?.let { it.setActive(false); engine.setCurrent(it, false) }
         tab.info = tab.info.copy(lastUsed = System.currentTimeMillis())
         current = tab
@@ -220,8 +298,14 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         lastTab[space] = tab.id
         wake(tab)
         tab.session?.let { it.setActive(true); engine.setCurrent(it, true) }
-        sleepExcess(MAX_LIVE)
+        sleepExcess(maxLive)
         save()
+    }
+
+    /** Covers a live tab with its last picture until the engine has put it on screen, or for a moment if it never says so. */
+    private fun reveal(tab: Tab) {
+        tab.shown = false
+        scope.launch { delay(500); tab.shown = true }
     }
 
     fun swipe(step: Int): Boolean {
@@ -265,6 +349,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         if (started) ended.forEach(engine.runtime.storageController::clearDataForSessionContext)
         if (ended.isNotEmpty()) scope.launch(Dispatchers.IO) { File(context.cacheDir, "photo").delete() }
         scope.launch(Dispatchers.IO) { gone.forEach { shot(it.id).delete() } }
+        leave(gone.filter { !it.info.private }.map { Urls.host(it.info.url) })
         if (shown != null) {
             // After closing several, go home. After closing one, go to the page it came from or the one beside it.
             val next = if (gone.size > 1) null else tabs.find { it.id == shown.opener } ?: order.getOrNull(at + 1) ?: order.getOrNull(at - 1)
@@ -327,6 +412,17 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }, { scope.launch { notice = "This page can't be saved as a PDF" } })
     }
 
+    /** The whole page as one picture, not only what fits on the screen. */
+    fun savePicture(tab: Tab) {
+        val from = view?.takeIf { it.session != null && it.session === tab.session } ?: return
+        val name = tab.info.title.ifEmpty { Urls.host(tab.info.url) }.take(80) + ".png"
+        fun failed() { scope.launch { notice = "This page is too long for one picture. Save it as a PDF instead" } }
+        notice = "Making a picture"
+        runCatching { from.captureFullPage() }.getOrNull()?.accept({ picture ->
+            if (picture != null) Transfers.start(context, Transfer(name) { Transfers.save(context, name, "image/png") { uri -> context.contentResolver.openOutputStream(uri)!!.use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }; picture.recycle() } }) else failed()
+        }, { failed() }) ?: failed()
+    }
+
     /** Puts the page on the phone's home screen, if the launcher allows it. */
     fun pinToHome(tab: Tab) {
         val manager = context.getSystemService(ShortcutManager::class.java)
@@ -354,9 +450,20 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     // Spaces
 
+    /** The tab to go back to once the tab overview closes. */
+    private var waiting: Tab? = null
+    /** Moves to a space without loading anything, for looking through several. [settle] opens its last tab. */
+    fun lookAt(id: String) {
+        if (id == space) return
+        switchSpace(id, home = true)
+        waiting = tabs.find { it.id == lastTab[id] }
+    }
+    fun settle() { waiting?.takeIf { current == null && it in tabs }?.let(::select); waiting = null }
+
     /** With [home], stays on the space's home instead of going back to its last tab. */
     fun switchSpace(id: String, home: Boolean = false) {
         if (id == space) return
+        waiting = null
         current?.session?.setActive(false)
         space = id
         current = null
@@ -380,7 +487,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         if (spaces.size == 1) return
         val gone = spaceOf(id)
         if (space == id) switchSpace(spaces.first { it.id != id }.id)
-        tabs.filter { it.info.space == id }.forEach { tabs.remove(it); sleep(it, false) }
+        closeAll(tabs.filter { it.info.space == id })
+        closed.removeAll { it.first.space == id }
         favorites.remove(id)
         spaces.remove(gone)
         if (gone.ownLogins) engine.runtime.storageController.clearDataForSessionContext(id)
@@ -421,9 +529,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     /** What the search engine suggests. Sent without cookies, and never for an address. The caller must not ask from a private tab. */
     suspend fun webSuggestions(query: String): List<String> {
-        if (!webSuggestions || !started || Urls.fromInput(query, "").isNotEmpty()) return emptyList()
+        if (!webSuggestions || !started || Urls.fromInput(query, "").isNotEmpty() || Urls.shortcut(query, shortcuts) != null) return emptyList()
         val text = ask(searchEngine.suggest.replace("%s", java.net.URLEncoder.encode(query, "UTF-8"))) ?: return emptyList()
-        return parseSuggestions(text).filter { !it.equals(query, true) }.take(5)
+        return parseSuggestions(text).filter { !it.equals(query, true) }.distinct().take(5)
     }
 
     /** A small anonymous request. Null on any failure. */
@@ -469,6 +577,28 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     fun permit(tab: Tab, p: GeckoSession.PermissionDelegate.ContentPermission, on: Boolean) {
         engine.runtime.storageController.setPermission(p, if (on) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
         tab.session?.reload()
+    }
+
+    // Sites that are forgotten when their last tab closes
+
+    var fleeting by mutableStateOf(prefs.getStringSet("fleeting", null).orEmpty().toSet())
+        private set
+    fun chooseFleeting(host: String, on: Boolean) { fleeting = if (on) fleeting + host else fleeting - host; prefs.edit().putStringSet("fleeting", fleeting).apply() }
+
+    /** Notes the sites to forget. The wait leaves time to undo; the note is kept so that closing the app doesn't cancel it. */
+    private fun leave(hosts: List<String>) {
+        // Read from the settings because this also runs while the browser is still being set up.
+        val chosen = prefs.getStringSet("fleeting", null).orEmpty()
+        val going = hosts.filter { it in chosen }.toSet()
+        if (going.isEmpty()) return
+        prefs.edit().putStringSet("leaving", prefs.getStringSet("leaving", null).orEmpty() + going).apply()
+        scope.launch { delay(30_000); forgetLeft() }
+    }
+    private fun forgetLeft() {
+        val going = prefs.getStringSet("leaving", null).orEmpty().toSet()
+        if (!started || going.isEmpty()) return
+        prefs.edit().remove("leaving").apply()
+        (going - tabs.map { Urls.host(it.info.url) }.toSet()).filter { it in fleeting }.forEach { engine.runtime.storageController.clearDataFromBaseDomain(it, StorageController.ClearFlags.ALL) }
     }
 
     fun forgetSite(tab: Tab) {
@@ -601,12 +731,31 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         if (s.isOpen) s.close()
     }
 
-    private fun sleepExcess(max: Int) = tabs.filter { it.session != null && it != current && !it.info.private }.sortedByDescending { it.info.lastUsed }.drop(max - 1).forEach { sleep(it, true) }
+    private fun sleepExcess(max: Int) = tabs.filter { it.session != null && it != current && !it.info.private && !PlaybackService.isPlaying(it.session) }.sortedByDescending { it.info.lastUsed }.drop(max - 1).forEach { sleep(it, true) }
 
-    fun trimMemory() = sleepExcess(1)
+    /** Tabs kept in memory; the rest sleep and restore where they were. More memory, more tabs. */
+    private val maxLive by lazy {
+        val gb = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem / 1e9
+        when { gb < 5 -> 4; gb < 7 -> 6; gb < 10 -> 8; else -> 10 }
+    }
+
+    /** Android asks for this whenever the app has been away for a while, not only when memory is short, so recent tabs stay. */
+    fun trimMemory(urgent: Boolean) {
+        sleepExcess(if (urgent) 1 else 3)
+        val near = (listOfNotNull(current) + list().sortedByDescending { it.info.lastUsed }.take(6)).map { it.id }
+        previews.keys.filter { it !in near }.forEach(previews::remove)
+        trimmed = true
+    }
+    private var trimmed = false
 
     /** Hidden pages stop drawing and slow their timers; audio keeps playing. */
     fun visible(on: Boolean) {
+        onScreen = on
+        if (on && started) {
+            // Its process may have been ended while nobody was looking.
+            current?.takeIf { it.session == null }?.let(::wake)
+            if (trimmed) { trimmed = false; scope.launch { loadShots(tabs.map { it.id }.filter { it !in previews }.take(24)) } }
+        }
         if (privateTabs().isNotEmpty()) { if (!on) privacy.left() else if (privacy.returned()) burn() }
         current?.session?.takeIf { it.isOpen }?.setActive(on)
     }
@@ -619,7 +768,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     /** Keeps the page on screen while the next one loads, so moving between pages never flashes. */
     private fun hold(tab: Tab) {
-        val from = view?.takeIf { tab == current && tab.painted && it.session != null && it.session === tab.session } ?: return
+        // The page underneath hasn't drawn yet, so the picture already up is still the right one.
+        if (tab.held != null) { tab.hold(); return }
+        val from = view?.takeIf { tab == current && tab.painted && tab.shown && it.session != null && it.session === tab.session } ?: return
         val done = tab.hold()
         runCatching { from.capturePixels() }.getOrNull()?.accept({ done(it) }, { done(null) })
         // Nothing may come of the load: a download, or a link inside the page.
@@ -629,13 +780,13 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     /** Refreshes the current tab's preview. The engine copies the pixels in the background. */
     fun capture() {
         val tab = current ?: return
-        val from = view?.takeIf { it.session != null && it.session === tab.session && tab.painted && tab.progress == 1f } ?: return
+        val from = view?.takeIf { it.session != null && it.session === tab.session && tab.painted && tab.shown && tab.progress == 1f } ?: return
         runCatching { from.capturePixels() }.getOrNull()?.accept({ full ->
             if (full != null) scope.launch {
                 previews[tab.id] = withContext(Dispatchers.Default) {
                     val w = 540
                     val small = Bitmap.createScaledBitmap(full, w, maxOf(1, full.height * w / full.width), true)
-                    small.copy(Bitmap.Config.RGB_565, false)
+                    small.copy(Bitmap.Config.RGB_565, false).also { small.recycle(); full.recycle() }
                 }
                 if (tab !in tabs) previews.remove(tab.id)
                 // Kept on disk so the app opens on a picture of the page. Private tabs leave nothing behind.
@@ -650,7 +801,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     private fun onText(tab: Tab, url: String, title: String, passages: List<String>) {
         tab.text = passages.joinToString("\n")
-        if (tab.info.private || !remembers || !url.startsWith("http")) return
+        if (tab.info.private || tab !in tabs || !remembers || !url.startsWith("http")) return
         val port = tab.port
         scope.launch {
             val fresh = withContext(Dispatchers.IO) { runCatching { store.remember(url, title, passages, System.currentTimeMillis()) }.getOrDefault(emptyList()) }
@@ -776,7 +927,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
                     scope.launch { delay(2500); if (turn != null) tab.release(turn); if (tab.session == session) tab.painted = true }
                 }
                 tab.info = tab.info.copy(url = url)
-                if (!tab.info.private && url.startsWith("http")) scope.launch(Dispatchers.IO) { store.visit(url, System.currentTimeMillis()) }
+                if (!tab.info.private && tab in tabs && url.startsWith("http")) scope.launch(Dispatchers.IO) { store.visit(url, System.currentTimeMillis()) }
                 save()
             }
             override fun onCanGoBack(session: GeckoSession, can: Boolean) { tab.canGoBack = can }
@@ -797,6 +948,13 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             }
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> = GeckoResult.fromValue(errorPage(uri.orEmpty(), error))
         }
+        // Lets pages show which links have been opened before. Pages themselves can't read it.
+        if (!tab.info.private) s.historyDelegate = object : GeckoSession.HistoryDelegate {
+            override fun onVisited(session: GeckoSession, url: String, last: String?, flags: Int): GeckoResult<Boolean> = GeckoResult.fromValue(flags and GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL != 0)
+            override fun getVisited(session: GeckoSession, urls: Array<String>): GeckoResult<BooleanArray> = GeckoResult<BooleanArray>().also { r ->
+                scope.launch { r.complete(withContext(Dispatchers.IO) { runCatching { store.visited(urls) }.getOrDefault(BooleanArray(urls.size)) }) }
+            }
+        }
         s.translationsSessionDelegate = object : TranslationsController.SessionTranslation.Delegate {
             override fun onOfferTranslate(session: GeckoSession) { tab.offered = true }
             override fun onTranslationStateChange(session: GeckoSession, state: TranslationsController.SessionTranslation.TranslationState?) {
@@ -807,10 +965,14 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             }
         }
         s.contentDelegate = object : GeckoSession.ContentDelegate {
+            private var naming: Job? = null
+            override fun onFirstComposite(session: GeckoSession) { tab.shown = true }
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 tab.info = tab.info.copy(title = title.orEmpty())
                 val url = tab.info.url
-                if (!tab.info.private && !title.isNullOrEmpty()) scope.launch(Dispatchers.IO) { store.title(url, title); refreshVisits() }
+                // Some pages change their title every second.
+                naming?.cancel()
+                if (!tab.info.private && !title.isNullOrEmpty()) naming = scope.launch { delay(400); withContext(Dispatchers.IO) { store.title(url, title) }; refreshVisits() }
             }
             override fun onFirstContentfulPaint(session: GeckoSession) = tab.drawn()
             override fun onFullScreen(session: GeckoSession, on: Boolean) { if (tab == current) fullScreen = on }
@@ -833,8 +995,16 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     /** Android may kill a page's process. The visible tab comes straight back; others wait until opened. */
     private fun revive(tab: Tab) {
         sleep(tab, true)
-        if (tab == current) { wake(tab); tab.session?.setActive(true) }
+        if (tab != current || !onScreen) return
+        val now = SystemClock.elapsedRealtime()
+        val again = tab.crashed > 0 && now - tab.crashed < 60_000
+        tab.crashed = now
+        if (!again) return bringBack(tab)
+        // Starting it over and over would only drain the battery.
+        message = "This page keeps crashing" to { if (tab == current && tab.session == null) bringBack(tab) }
     }
+    private fun bringBack(tab: Tab) { wake(tab); tab.session?.let { it.setActive(true); engine.setCurrent(it, true) } }
+    private var onScreen = true
 
     private fun enqueue(a: Ask) { if (ask == null) ask = a else asks.add(a) }
 
@@ -936,10 +1106,10 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     fun flush() {
         val keep = tabs.filter { !it.info.private }
         val infos = keep.map { it.info }
-        val states = keep.mapNotNull { t -> t.state?.let { t.id to it } }
+        val states = keep.mapNotNull { t -> t.written()?.let { t.id to it } }
         val now = Saved(spaces.toList(), infos, favorites.toMap(), space, current?.takeIf { !it.info.private }?.id, emptyMap())
         // Turning page states into text is the slow part, so it stays off the main thread.
-        scope.launch(writing) { store.save(Saved(now.spaces, now.tabs, now.favorites, now.space, now.current, states.associate { (id, s) -> id to s.toString() })) }
+        scope.launch(writing) { store.save(Saved(now.spaces, now.tabs, now.favorites, now.space, now.current, states.associate { (id, text) -> id to text() })) }
     }
 
     private fun errorPage(uri: String, e: WebRequestError): String {
@@ -950,13 +1120,14 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             WebRequestError.ERROR_CATEGORY_SAFEBROWSING -> "This site is dangerous" to "It has been reported for stealing information or installing harmful software."
             else -> "This page didn't load" to "Try again in a moment."
         }
-        val html = """<!doctype html><meta name=viewport content="width=device-width"><meta name=color-scheme content="light dark"><style>body{font:17px/1.5 system-ui;margin:0;min-height:90vh;display:flex;flex-direction:column;justify-content:center;padding:32px}h1{font-size:28px;line-height:1.2;margin:0 0 8px}p{margin:0;opacity:.7}</style><h1>$title</h1><p>$text</p><p style="margin-top:16px">${android.text.TextUtils.htmlEncode(Urls.host(uri))}</p>"""
+        val html = """<!doctype html><meta name=viewport content="width=device-width"><meta name=color-scheme content="light dark"><style>body{font:17px/1.5 system-ui;margin:0;min-height:90vh;display:flex;flex-direction:column;justify-content:center;padding:32px}h1{font-size:28px;line-height:1.2;margin:0 0 8px}p{margin:0;opacity:.7}</style><h1>$title</h1><p>$text</p><p style="margin-top:16px">${android.text.TextUtils.htmlEncode(Urls.host(uri))}</p>""" +
+            if (uri.startsWith("http")) """<a href="${android.text.TextUtils.htmlEncode(uri)}" style="align-self:start;margin-top:24px;padding:14px 24px;border-radius:28px;background:#ffc93c;color:#2b2100;font-weight:600;text-decoration:none">Try again</a>""" else ""
         return "data:text/html;charset=utf-8;base64," + Base64.encodeToString(html.toByteArray(), Base64.NO_WRAP)
     }
 
     private companion object {
-        /** Tabs kept in memory; the rest sleep and restore where they were. */
-        const val MAX_LIVE = 5
+        /** Half the memory of a normal bitmap, and no difference to see at this size. */
+        val SMALL = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
         val STARTERS = listOf(Favorite("https://m.youtube.com", "YouTube"), Favorite("https://mail.google.com", "Gmail"), Favorite("https://github.com", "GitHub"), Favorite("https://en.wikipedia.org", "Wikipedia"))
         fun newId() = UUID.randomUUID().toString().take(8)
     }
@@ -969,6 +1140,8 @@ enum class SearchEngine(val label: String, val template: String, val suggest: St
     BRAVE("Brave Search", "https://search.brave.com/search?q=%s", "https://search.brave.com/api/suggest?q=%s"),
     BING("Bing", "https://www.bing.com/search?q=%s", "https://api.bing.com/osjson.aspx?query=%s"),
 }
+
+private fun parseShortcuts(json: String): List<Shortcut>? = runCatching { JSONArray(json).let { a -> (0 until a.length()).map(a::getJSONObject).map { Shortcut(it.getString("word"), it.getString("name"), it.getString("to")) } } }.getOrNull()
 
 private const val REPO = "fuzailmansuri/browser_pineapple"
 

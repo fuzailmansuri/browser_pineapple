@@ -54,14 +54,19 @@ class Store(private val context: Context) {
     private fun JSONArray.objects() = (0 until length()).map(::getJSONObject)
 
     private val db by lazy {
-        object : SQLiteOpenHelper(context, "history.db", null, 2) {
+        object : SQLiteOpenHelper(context, "history.db", null, 3) {
+            // Reading never waits for writing, and a visit costs no wait for the disk.
+            init { setWriteAheadLoggingEnabled(true) }
+            override fun onOpen(db: SQLiteDatabase) { db.execSQL("PRAGMA synchronous = NORMAL") }
             override fun onCreate(db: SQLiteDatabase) {
                 db.execSQL("CREATE TABLE visits(url TEXT PRIMARY KEY, title TEXT NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL)")
-                onUpgrade(db, 1, 2)
+                onUpgrade(db, 1, 3)
             }
             override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
-                db.execSQL("CREATE TABLE pages(id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, keys TEXT NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL)")
-                db.execSQL("CREATE VIRTUAL TABLE texts USING fts4(title, body, tokenize=unicode61)")
+                db.execSQL("CREATE INDEX visits_last ON visits(last)")
+                if (from < 2) db.execSQL("CREATE TABLE pages(id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, keys TEXT NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL)")
+                if (from < 2) db.execSQL("CREATE VIRTUAL TABLE texts USING fts4(title, body, tokenize=unicode61)")
+                db.execSQL("CREATE INDEX pages_seen ON pages(seen)")
             }
         }.writableDatabase
     }
@@ -113,6 +118,9 @@ class Store(private val context: Context) {
         } finally { db.endTransaction(); dropIndex() }
     }
 
+    /** Which of these addresses are in history. */
+    fun visited(urls: Array<String>): BooleanArray = db.compileStatement("SELECT count(*) FROM visits WHERE url = ?").use { s -> BooleanArray(urls.size) { i -> s.bindString(1, urls[i]); s.simpleQueryForLong() > 0 } }
+
     /** All history whose title or address contains [query], however old. */
     fun findVisits(query: String, limit: Int): List<Visit> {
         val like = "%" + query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -121,7 +129,13 @@ class Store(private val context: Context) {
         }
     }
 
-    fun forget(url: String) { db.delete("visits", "url = ?", arrayOf(url)); dropIndex(); dropPages("url = ?", url.substringBefore('#')) }
+    fun forget(url: String) {
+        synchronized(indexing) {
+            db.rawQuery("SELECT rowid FROM visits WHERE url = ?", arrayOf(url)).use { c -> if (c.moveToFirst()) index?.remove(c.getLong(0)) }
+            db.delete("visits", "url = ?", arrayOf(url))
+        }
+        dropPages("url = ?", url.substringBefore('#'))
+    }
 
     fun clearHistory() { db.delete("visits", null, null); dropIndex(); db.delete("pages", null, null); db.delete("texts", null, null) }
 

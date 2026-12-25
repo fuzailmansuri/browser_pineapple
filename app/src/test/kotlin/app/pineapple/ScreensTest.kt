@@ -299,6 +299,8 @@ class ScreensTest {
         tab.commit(); assert(tab.held === frame)
         tab.drawn(); assert(tab.held == null)
         // A frame that comes back after the next page is already there must never cover it.
+        // A second page before the first has drawn: the old picture stays rather than leaving a gap.
+        tab.hold()(frame); tab.commit(); tab.hold(); assert(tab.held === frame); tab.commit(); tab.drawn(); assert(tab.held == null)
         val late = tab.hold(); tab.commit(); late(frame); assert(tab.held == null)
         // Nor may an earlier page's time limit end a later hold.
         tab.hold()(frame); val turn = tab.commit()!!
@@ -440,5 +442,74 @@ class ScreensTest {
     @Test @Config(qualifiers = "w890dp-h411dp-land-night-xhdpi") fun playerSettings() {
         rule.setContent { app.pineapple.hdr.PlayerTheme { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(true) } } }
         shot("player-settings")
+    }
+
+    @Test fun answersAndShortcutsWhileTyping() {
+        show(browser("3"))
+        rule.onNodeWithText("youtube.com", substring = true).performClick()
+        val field = rule.onNodeWithContentDescription("Search or enter address")
+        field.performTextReplacement("20% of 500")
+        rule.onNodeWithText("100").assertExists(); shot("answer")
+        field.performTextReplacement("!w pine cone")
+        rule.onNodeWithText("Search Wikipedia").assertExists(); rule.onNodeWithText("pine cone").assertExists(); shot("shortcut")
+        field.performTextReplacement("20% of 500"); rule.onNodeWithText("100").performClick()
+        val clip = rule.activity.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+        assertEquals("100", clip.getItemAt(0).text.toString())
+    }
+
+    @Test fun shortcutsAreKeptAndReplaced() {
+        val b = browser("3"); val old = b.shortcuts.first()
+        b.changeShortcut(null, app.pineapple.core.Shortcut("!Y", "Yandex", "https://ya.ru/%s"))
+        b.changeShortcut(null, app.pineapple.core.Shortcut("!y", "Yahoo", "https://yahoo.com/%s"))
+        b.changeShortcut(old, null)
+        val again = browser("3").shortcuts
+        assertEquals(b.shortcuts, again)
+        assertEquals(listOf("Yahoo"), again.filter { it.word.equals("!y", true) }.map { it.name })
+        assert(old !in again)
+    }
+
+    @Test fun lookingThroughSpacesOpensNothing() {
+        // Opening a page would reach for the engine, which fails here.
+        val b = browser("3")
+        b.lookAt("b"); assertNull(b.current); b.lookAt("a"); b.lookAt("b"); assertEquals("b", b.space)
+        b.settle(); assertNull(b.current); assert(b.tabs.all { it.session == null })
+    }
+
+    @Test fun startsWhenAnOldTabsSiteIsToBeForgotten() {
+        rule.activity.getSharedPreferences("pineapple", 0).edit().putStringSet("fleeting", setOf("old.example")).commit()
+        browser("3")
+        assertEquals(setOf("old.example"), rule.activity.getSharedPreferences("pineapple", 0).getStringSet("leaving", null))
+    }
+
+    @Test fun savedPageStateSurvivesATabThatIsNeverOpened() {
+        val t = app.pineapple.browser.Tab(TabInfo("x", "a", "https://a.org", ""))
+        assertNull(t.written())
+        t.restore("saved"); assertEquals("saved", t.written()!!())
+        t.state = null; assertNull(t.written())
+    }
+
+    @Test fun sitesToForgetAreRemembered() {
+        val b = browser("3")
+        b.chooseFleeting("youtube.com", true); b.chooseFleeting("theverge.com", true); b.chooseFleeting("youtube.com", false)
+        assertEquals(setOf("theverge.com"), browser("3").fleeting)
+        b.close(b.tabs.first { it.id == "2" })
+        assertEquals(setOf("theverge.com"), rule.activity.getSharedPreferences("pineapple", 0).getStringSet("leaving", null))
+        // Another tab closing changes nothing.
+        b.close(b.tabs.first { it.id == "1" })
+        assertEquals(1, rule.activity.getSharedPreferences("pineapple", 0).getStringSet("leaving", null)!!.size)
+    }
+
+    @Test fun olderHistoryKeepsWorking() {
+        rule.activity.getDatabasePath("history.db").apply { parentFile!!.mkdirs(); delete() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(rule.activity.getDatabasePath("history.db"), null).use { db ->
+            db.execSQL("CREATE TABLE visits(url TEXT PRIMARY KEY, title TEXT NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL)")
+            db.execSQL("INSERT INTO visits VALUES('https://kept.org','Kept',3,5)")
+            db.version = 1
+        }
+        val store = Store(rule.activity)
+        assertEquals("Kept", store.visits().single().title)
+        assertEquals(listOf(true, false), store.visited(arrayOf("https://kept.org", "https://no.org")).toList())
+        store.remember("https://kept.org", "Kept", listOf("some words about warmth that are long enough"), 9)
+        store.forget("https://kept.org"); assert(store.visits().isEmpty()); assert(store.search("warmth", 5).isEmpty())
     }
 }
