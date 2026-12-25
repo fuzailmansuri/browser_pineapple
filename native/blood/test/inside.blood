@@ -9,3 +9,7 @@ pub fn test_lower(s: [u8], mut out: [u8]) -> u64 {
     for i in 0..low.len() { out[i] = low.byte(i) }
     low.len() + 1
 }
+
+/// The pages an index holds, those marked gone included, plus one.
+@export("pineapple_pages")
+pub fn c_pages(index: u64) -> u64 { std.hot.try_with_box_mut<Index, u64>(index) { mut x => x.pages.len() + 1 }.unwrap_or(0) }

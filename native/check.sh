@@ -2,11 +2,12 @@
 # Fails if a libpineapple.so for arm64 phones holds anything unexpected: check.sh rust|blood LIBRARY
 set -euo pipefail
 readelf=$(ls "${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/29.0.14206865}"/toolchains/llvm/prebuilt/*/bin/llvm-readelf)
+java=$(printf 'Java_app_pineapple_core_History_%s\n' create free put rank remove)
 case $1 in
     rust) most=340000 needs="libc.so libdl.so libm.so"
-        exports=$(printf 'Java_app_pineapple_core_History_%s\n' create free put rank remove) ;;
+        exports=$java ;;
     blood) most=200000 needs="libc.so libdl.so libm.so"
-        exports="JNI_OnLoad
+        exports="$java
 blood_cdylib_last_trap
 blood_last_trap_code
 blood_last_trap_msg

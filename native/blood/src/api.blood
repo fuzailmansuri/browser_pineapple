@@ -2,11 +2,6 @@
 /// again: every later call finds nothing and returns 0 as well. So 0 always means broken, and success is never 0.
 namespace pineapple
 
-pub extern service Shim { fn load(vm: u64) -> i32 = "pineapple_load"; }
-
-@export("JNI_OnLoad")
-pub fn on_load(vm: u64, _reserved: u64) -> i32 needs { Shim } { Shim.load(vm) }
-
 @export("pineapple_create")
 pub fn c_create() -> u64 { std.hot.box_new_shared<Index>(new_index()) }
 

@@ -8,6 +8,7 @@ mod java;
 mod lower;
 mod operations;
 mod random;
+mod shim;
 mod tables;
 mod threads;
 mod timing;
@@ -16,6 +17,7 @@ mod trap;
 const HELP: &str = "compare tables
 compare lower LIBRARY SEED
 compare operations LIBRARY SEED HOW_MANY
+compare jni LIBRARY
 compare trap LIBRARY
 compare threads LIBRARY HOW_MANY
 compare timing LIBRARY SEED PAGES BUILDS SEARCHES";
@@ -29,6 +31,7 @@ fn main() {
     match what.as_str() {
         "lower" => lower::check(&blood, number(2) as u64),
         "operations" => operations::check(&blood, number(2) as u64, number(3)),
+        "jni" => shim::check(&blood),
         "trap" => trap::check(&blood),
         "threads" => threads::check(&blood, number(2)),
         "timing" => timing::run(&blood, number(2) as u64, number(3), number(4), number(5)),

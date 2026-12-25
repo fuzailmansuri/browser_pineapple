@@ -1,22 +1,22 @@
 //! Strings as Java hands them over, and as the shipped Rust reads them.
 use jni::strings::JNIStr;
-use std::borrow::Cow;
+use std::{borrow::Cow, ffi::{CStr, CString}};
 
-/// Modified UTF-8: U+0000 takes two bytes, and each surrogate, paired or not, takes three.
-pub fn encode(units: &[u16]) -> Vec<u8> {
+/// What `GetStringUTFChars` gives: U+0000 in two bytes, half an emoji in three, and a whole one in four on Android but in
+/// twice three on the PC.
+pub fn encode(units: &[u16], android: bool) -> CString {
     let mut out = Vec::new();
-    for &u in units {
-        match u {
-            1..0x80 => out.push(u as u8),
-            0 | 0x80..0x800 => out.extend([0xc0 | (u >> 6) as u8, 0x80 | (u & 63) as u8]),
-            _ => out.extend([0xe0 | (u >> 12) as u8, 0x80 | (u >> 6 & 63) as u8, 0x80 | (u & 63) as u8]),
+    for c in char::decode_utf16(units.iter().copied()) {
+        let mut half = |u: u16| out.extend([0xe0 | (u >> 12) as u8, 0x80 | (u >> 6 & 63) as u8, 0x80 | (u & 63) as u8]);
+        match c {
+            Ok('\0') => out.extend([0xc0, 0x80]),
+            Ok(c) if c > '\u{ffff}' && !android => for &mut u in c.encode_utf16(&mut [0; 2]) { half(u) },
+            Ok(c) => out.extend(c.encode_utf8(&mut [0; 4]).as_bytes()),
+            Err(e) => half(e.unpaired_surrogate()),
         }
     }
-    out
+    CString::new(out).unwrap()
 }
 
 /// What `JNIEnv::get_string` followed by `String::from` makes of it.
-pub fn read(modified: &[u8]) -> String {
-    let c = std::ffi::CString::new(modified).unwrap();
-    Cow::from(unsafe { JNIStr::from_ptr(c.as_ptr()) }).into_owned()
-}
+pub fn read(s: &CStr) -> String { Cow::from(unsafe { JNIStr::from_ptr(s.as_ptr()) }).into_owned() }

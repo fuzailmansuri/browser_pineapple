@@ -1,9 +1,10 @@
 #!/bin/bash
 # Builds libpineapple.so in Blood: build.sh android-arm64|linux-x64 OUT.so [blood build flags]
 # BLOOD_ARCHIVE is the 0.0.23 release for Linux x86-64; nothing is downloaded.
-# BLOOD_TEST=lower also exports the lowercasing; BLOOD_TEST=trap makes the letter Ω a division by zero.
+# BLOOD_TEST=inside also exports the lowercasing and the number of pages; BLOOD_TEST=trap makes the letter Ω a division by zero.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+case ${BLOOD_TEST:-} in ""|inside|trap) ;; *) echo "BLOOD_TEST is inside or trap, not $BLOOD_TEST" >&2; exit 2 ;; esac
 target=$1 out=$(realpath -m "$2"); shift 2
 sha=22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a
 ndk=${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/29.0.14206865}
@@ -20,7 +21,7 @@ fi
 stage=$(mktemp -d "$work/stage.XXXXXX"); trap 'rm -rf "$stage"' EXIT
 cp -r "$here/package.blood" "$here/src" "$stage"
 case ${BLOOD_TEST:-} in
-    lower) cp "$here/test/lower.blood" "$stage/src/" ;;
+    inside) cp "$here/test/inside.blood" "$stage/src/" ;;
     trap) sed -i '/first: 0x3a3,/s/step: 1/step: 0/' "$stage/src/tables.blood"; grep -q 'step: 0' "$stage/src/tables.blood" ;;
 esac
 # One self-contained header, the same for both targets.

@@ -1,13 +1,13 @@
 //! Whole `rank` calls and building the index, Rust and Blood in turn on the same pages.
 use crate::{Index, java, random::Random};
 use crate::blood::Blood;
-use std::{hint::black_box, time::Instant};
+use std::{ffi::CString, hint::black_box, time::Instant};
 
 const NOW: i64 = 1_800_000_000_000;
 const HOSTS: [&str; 6] = ["www.example.com", "m.youtube.com", "news.site.org:8080", "user@git.host.dev", "Mail.Google.com", "rust-lang.org"];
 const WORDS: [&str; 13] = ["Pineapple", "news", "HDR", "video", "Über", "मुंबई", "recipe", "kotlin", "rust-lang", "map|city", "İstanbul", "mail", "🍍 fruit"];
 
-fn java(s: &str) -> Vec<u8> { java::encode(&s.encode_utf16().collect::<Vec<_>>()) }
+fn java(s: &str) -> CString { java::encode(&s.encode_utf16().collect::<Vec<_>>(), cfg!(target_os = "android")) }
 
 fn ms(run: impl FnOnce()) -> f64 { let t = Instant::now(); run(); t.elapsed().as_secs_f64() * 1e3 }
 
@@ -26,7 +26,7 @@ pub fn run(blood: &Blood, seed: u64, pages: usize, builds: usize, searches: usiz
         (java(&format!("https://{}/{path}/{i}", HOSTS[r.below(HOSTS.len())])), java(&title), 1 + r.below(400) as i32, NOW - i as i64 * 60_000)
     }).collect();
     let build_rust = || { let mut x = Index::default(); for (i, p) in rows.iter().enumerate() { x.put(i as i64, &java::read(&p.0), &java::read(&p.1), p.2, p.3) } x };
-    let build_blood = || { let mut x = blood.index(); for (i, p) in rows.iter().enumerate() { x.put(i as i64, &p.0, &p.1, p.2, p.3) } x };
+    let build_blood = || { let mut x = blood.index(); for (i, p) in rows.iter().enumerate() { x.put(i as i64, p.0.to_bytes(), p.1.to_bytes(), p.2, p.3) } x };
     println!("{pages} pages, seed {seed}, {searches} searches a query, {builds} builds, milliseconds\nquery      | Rust med | Rust p95 | Bl. med  | Bl. p95  | median");
     let (rust, mut other) = (build_rust(), build_blood());
     for q in ["y", "pin", "news", "youtube", "zzz", "kotlin/99"] {
@@ -36,14 +36,19 @@ pub fn run(blood: &Blood, seed: u64, pages: usize, builds: usize, searches: usiz
             let mut one = [0.0; 2];
             for turn in 0..2 {
                 let which = (n + turn) % 2;
-                one[which] = if which == 0 { ms(|| { black_box(rust.rank(&java::read(&q), NOW, 20)); }) } else { ms(|| { black_box(other.rank(&q, NOW, 20)); }) };
+                one[which] = if which == 0 { ms(|| { black_box(rust.rank(&java::read(&q), NOW, 20)); }) } else { ms(|| { black_box(other.rank(q.to_bytes(), NOW, 20)); }) };
             }
             if n >= 5 { for i in 0..2 { times[i].push(one[i]) } }
         }
-        row(&String::from_utf8_lossy(&q), times);
+        row(&String::from_utf8_lossy(q.to_bytes()), times);
     }
     drop((rust, other));
     let mut times = [Vec::new(), Vec::new()];
-    for n in 0..builds * 2 { times[n % 2].push(if n % 2 == 0 { ms(|| { black_box(build_rust()); }) } else { ms(|| { black_box(build_blood()); }) }) }
+    for n in 0..builds {
+        for turn in 0..2 {
+            let which = (n + turn) % 2;
+            times[which].push(if which == 0 { ms(|| { black_box(build_rust()); }) } else { ms(|| { black_box(build_blood()); }) })
+        }
+    }
     row("build", times);
 }

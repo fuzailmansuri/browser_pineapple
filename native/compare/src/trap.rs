@@ -1,4 +1,4 @@
-use crate::blood::Blood;
+use crate::{blood::Blood, shim::Shim};
 
 /// Needs a library built with BLOOD_TEST=trap, which traps on the letter Ω. After a trap nothing may work, and nothing may crash.
 pub fn check(blood: &Blood) {
@@ -21,4 +21,11 @@ pub fn check(blood: &Blood) {
     println!("traps: put, rank and create (after {} indexes) each failed cleanly, and the broken indexes stayed broken", all.len() + 2);
     all.clear();
     assert!(blood.index().try_put(1, b"a", b"page", 1, 0));
+
+    let java = Shim::new(blood);
+    let index = java.create();
+    java.put(index, 1, Some(&c"a".into()), Some(&c"Ω".into()));
+    assert_eq!(java.rank(index, Some(&c"a".into())), None);
+    assert_eq!(java.create(), 0);
+    println!("traps through the calls from Java: every string was given back, and no new index was made");
 }

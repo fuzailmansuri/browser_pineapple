@@ -44,6 +44,7 @@ fn query(r: &mut Random, put: &[Vec<u16>]) -> Vec<u16> {
 #[derive(Default)]
 struct Seen { puts: usize, repeats: usize, removes: usize, searches: usize, found: usize, cut: usize, not_numbers: usize, tidied: usize }
 
+/// Half of the rounds take text as Android gives it. A library built with BLOOD_TEST=inside also has its pages counted.
 pub fn check(blood: &Blood, seed: u64, operations: usize) {
     let mut r = Random(seed);
     let mut seen = Seen::default();
@@ -52,6 +53,7 @@ pub fn check(blood: &Blood, seed: u64, operations: usize) {
         if done >= operations { break }
         // The last size keeps more than 1,000 pages, so removals tidy up.
         let rows = [5, 60, 700, 3000][round % 4];
+        let android = round / 4 % 2 == 0;
         let (mut rust, mut other) = (Index::default(), blood.index());
         let mut put: Vec<Vec<u16>> = Vec::new();
         let mut real: HashMap<i64, usize> = HashMap::new();
@@ -68,23 +70,24 @@ pub fn check(blood: &Blood, seed: u64, operations: usize) {
                 let again = real.get(&id).filter(|_| r.below(3) == 0).copied();
                 let at = again.unwrap_or(put.len());
                 if again.is_none() { put.extend([url(&mut r), text(&mut r, 9)]); real.insert(id, at); }
-                let (u, t, c, l) = (java::encode(&put[at]), java::encode(&put[at + 1]), count(&mut r), time(&mut r));
-                rust.put(id, &java::read(&u), &java::read(&t), c, l); other.put(id, &u, &t, c, l);
+                let (u, t, c, l) = (java::encode(&put[at], android), java::encode(&put[at + 1], android), count(&mut r), time(&mut r));
+                rust.put(id, &java::read(&u), &java::read(&t), c, l); other.put(id, u.to_bytes(), t.to_bytes(), c, l);
                 seen.puts += 1; seen.repeats += again.is_some() as usize;
             }
+            if let Some(pages) = other.pages() { assert_eq!(pages, rust.pages.len(), "seed {seed}, operation {done}: pages held") }
             seen.tidied += (rust.pages.len() < before) as usize;
             if r.below(1 + rows / 100) != 0 { continue }
-            let q = java::encode(&query(&mut r, &put));
+            let q = java::encode(&query(&mut r, &put), android);
             let now = if r.below(8) == 0 { time(&mut r) } else { NOW };
             let limit = [0, -1, i32::MIN, 1, 2, 6, 20, 5000, i32::MAX][r.below(9)];
             let read = java::read(&q);
             let want = rust.rank(&read, now, limit.max(0) as usize);
-            assert_eq!(other.rank(&q, now, limit), want, "seed {seed}, operation {done}, query {read:?}, now {now}, limit {limit}");
+            assert_eq!(other.rank(q.to_bytes(), now, limit), want, "seed {seed}, operation {done}, query {read:?}, now {now}, limit {limit}");
             let all = rust.rank(&read, now, usize::MAX);
             seen.searches += 1; seen.found += !want.is_empty() as usize; seen.cut += (want.len() < all.len()) as usize;
             seen.not_numbers += all.iter().any(|id| rust.pages[rust.at[id]].count < -1) as usize;
         }
     }
     let Seen { puts, repeats, removes, searches, found, cut, not_numbers, tidied } = seen;
-    println!("{done} operations agree, seed {seed}: {puts} puts ({repeats} with the same text), {removes} removals, {tidied} clean-ups; {searches} searches, {found} found something, {cut} cut short by the limit, {not_numbers} with scores that aren't numbers");
+    println!("{done} operations agree, seed {seed}: {puts} puts ({repeats} with the same text), {removes} removals, {tidied} clean-ups; {searches} searches, {found} found something, {cut} cut short by the limit, {not_numbers} with scores that aren't numbers; pages {}counted", if blood.index().pages().is_some() { "" } else { "not " });
 }

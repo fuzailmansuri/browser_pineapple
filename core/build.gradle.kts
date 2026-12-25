@@ -8,7 +8,7 @@ tasks.test { useJUnitPlatform(); testLogging { events("passed", "failed"); showS
 // The native library for this computer, so tests run the same code as phones do: Rust, or Blood with -Pnative=blood.
 val hostRust = tasks.register<Exec>("hostRust") {
     workingDir = rootDir.resolve("native")
-    inputs.files(fileTree(workingDir) { include("src/**", "Cargo.*") })
+    inputs.files(fileTree(workingDir) { include("src/**", "Cargo.*", "rust-toolchain.toml") })
     outputs.dir(layout.buildDirectory.dir("rust/release"))
     commandLine("cargo", "build", "--release", "--locked", "--quiet", "--target-dir", layout.buildDirectory.dir("rust").get().asFile.path)
 }
@@ -25,9 +25,9 @@ if (providers.gradleProperty("native").orNull == "blood") {
     val trapping = hostBlood("trappingBlood", "trap")
     val trapTest = tasks.register<Test>("trapTest") {
         testClassesDirs = sourceSets.test.get().output.classesDirs; classpath = sourceSets.test.get().runtimeClasspath
-        useJUnitPlatform(); filter { includeTestsMatching("*HistoryTrapTest") }; testLogging { events("passed", "failed") }
+        useJUnitPlatform(); filter { includeTestsMatching("*HistoryTrap*") }; forkEvery = 1; testLogging { events("passed", "failed") }
         dependsOn(trapping); systemProperty(libraryPath, trapping.get().outputs.files.singleFile.path)
     }
     tasks.test { dependsOn(blood, trapTest); systemProperty(libraryPath, blood.get().outputs.files.singleFile.path) }
 } else tasks.test { dependsOn(hostRust); systemProperty(libraryPath, layout.buildDirectory.dir("rust/release").get().asFile.path) }
-tasks.test { filter { excludeTestsMatching("*HistoryTrapTest") } }
+tasks.test { filter { excludeTestsMatching("*HistoryTrap*") } }

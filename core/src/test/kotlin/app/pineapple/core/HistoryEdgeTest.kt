@@ -79,6 +79,13 @@ class HistoryEdgeTest {
         assertEquals(listOf(1L, 2L), h.found("word"))
     }
 
+    /** A week halves what visits are worth: ln 4 / 2 = ln 2, so three visits a week ago equal one now. */
+    @Test fun aWeekToTheMillisecond() = assertNotNull(History.open()).use { h ->
+        val week = 604_800_000L
+        h.put(1, Visit("https://a.b/", "n", 1, now)); h.put(2, Visit("https://a.b/", "n", 3, now - week + 1)); h.put(3, Visit("https://a.b/", "n", 3, now - week - 1))
+        assertEquals(listOf(2L, 1L, 3L), h.found("n"))
+    }
+
     @Test fun hugeNumbers() = assertNotNull(History.open()).use { h ->
         h.put(1, Visit("https://a.b/", "n", Int.MAX_VALUE, Long.MIN_VALUE)); h.put(2, Visit("https://a.b/", "n", 0, Long.MAX_VALUE)); h.put(3, Visit("https://a.b/", "n", -1, now))
         assertEquals(listOf(1L, 2L, 3L), h.found("n"))

@@ -1,0 +1,29 @@
+/// The names Java looks for. Registering them in `JNI_OnLoad` instead would fail as a whole once the release build deletes
+/// a method the app doesn't call.
+namespace pineapple
+
+pub extern service Shim {
+    fn create() -> u64 = "shim_create"
+    fn put(env: u64, index: u64, id: i64, url: u64, title: u64, count: i32, last: i64) = "shim_put"
+    fn remove(index: u64, id: i64) = "shim_remove"
+    fn rank(env: u64, index: u64, query: u64, now: i64, limit: i32) -> u64 = "shim_rank"
+}
+
+@export("Java_app_pineapple_core_History_create")
+pub fn java_create(_env: u64, _class: u64) -> u64 needs { Shim } { Shim.create() }
+
+@export("Java_app_pineapple_core_History_free")
+pub fn java_free(_env: u64, _class: u64, index: u64) { c_free(index) }
+
+@export("Java_app_pineapple_core_History_put")
+pub fn java_put(env: u64, _class: u64, index: u64, id: i64, url: u64, title: u64, count: i32, last: i64) needs { Shim } {
+    Shim.put(env, index, id, url, title, count, last)
+}
+
+@export("Java_app_pineapple_core_History_remove")
+pub fn java_remove(_env: u64, _class: u64, index: u64, id: i64) needs { Shim } { Shim.remove(index, id) }
+
+@export("Java_app_pineapple_core_History_rank")
+pub fn java_rank(env: u64, _class: u64, index: u64, query: u64, now: i64, limit: i32) -> u64 needs { Shim } {
+    Shim.rank(env, index, query, now, limit)
+}
