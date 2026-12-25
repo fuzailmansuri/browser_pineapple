@@ -1,5 +1,6 @@
 package app.pineapple.ui
 
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import kotlinx.coroutines.flow.collectLatest
@@ -137,6 +138,7 @@ sealed interface Layer {
     data object Later : Layer
     data object Addons : Layer
     data object Site : Layer
+    class Pilot(val words: String) : Layer
 }
 
 /** Stiff and critically damped: settles in about 150 ms and never wobbles under a page. */
@@ -144,16 +146,20 @@ private fun land(threshold: Float) = spring(Spring.DampingRatioNoBouncy, 1400f, 
 /** Lands within half a pixel, instead of creeping on for frames nobody can see. */
 private val Snap = land(0.5f)
 private val Card = RoundedCornerShape(20.dp)
+/** The dock, and how much of it the glass one gives back when it is small. */
+private val BAR = 60.dp
+private val SPARE = 22.dp
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: (Boolean) -> Unit = {}, becomeDefault: () -> Unit = {}, page: @Composable (Tab, Modifier) -> Unit = { t, m -> Page(browser, t, m) }) {
+fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: (Boolean) -> Unit = {}, becomeDefault: () -> Unit = {}, page: @Composable (Tab, Modifier) -> Unit = { t, m -> val g = LocalGlass.current != null; key(g) { Page(browser, t, m, g) } }) {
     val played = remember { Animatable(if (browser.revealed) 1f else 0f) }
     LaunchedEffect(browser.revealed) { if (browser.revealed) played.animateTo(1f, tween(INTRO_MS, easing = LinearEasing)) }
     val secret = browser.current?.info?.private == true || browser.privacy.here
-    PineappleTheme(browser.spaceOf().color, private = secret) { Untaught(secret) { CompositionLocalProvider(LocalIntro provides played.asState()) {
+    PineappleTheme(browser.spaceOf().color, private = secret) { Untaught(secret) { CompositionLocalProvider(LocalIntro provides played.asState(), LocalGlass provides rememberGlass(browser.look)) {
         val intro = LocalIntro.current
         val frame = LocalFrame.current
+        val glass = LocalGlass.current
         val scope = rememberCoroutineScope()
         val haptics = LocalHapticFeedback.current
         var layer by remember { mutableStateOf<Layer>(Layer.None) }
@@ -171,6 +177,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
         val glow = MaterialTheme.colorScheme.primaryContainer
         val full = browser.fullScreen
         LaunchedEffect(browser.showDownloads) { if (browser.showDownloads) { layer = Layer.Downloads; browser.showDownloads = false } }
+        LaunchedEffect(browser.pilot.wanted) { browser.pilot.wanted?.let { layer = Layer.Pilot(it); browser.pilot.wanted = null } }
         LaunchedEffect(full) { immersive(full) }
         // A new page must not open behind the tab list or Settings.
         val seen = remember { intArrayOf(browser.opened) }
@@ -190,48 +197,56 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
             val room = if (covering || ours) Modifier else Modifier.windowInsetsPadding(target)
             // Room for the system bars whether or not they are showing. Following them as they slide back after the player resizes the engine's
             // surface many times just as it is created, and the main thread can then wait on the engine's graphics process forever.
-            Column(if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).then(room)) {
-                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (full) 0.dp else 6.dp)) {
+            val bar: @Composable () -> Unit = {
+                if (layer == Layer.Find) FindBar(browser) { browser.endFind(); layer = Layer.None }
+                else if (covering || ours || !typing) Dock(
+                    browser, tab, { c -> browser.view?.setVerticalClipping(-(c * with(density) { SPARE.roundToPx() }).roundToInt()) },
+                    onType = { layer = Layer.Command(tab == null) }, onMenu = { layer = Layer.Menu }, onTabs = { showOverview(true) },
+                    onSlide = { dx ->
+                        val step = if (slide.value + dx < 0) 1 else -1
+                        val end = Tabs.neighbour(browser.tabs.map { it.info }, browser.space, browser.current?.id, step) == null
+                        scope.launch { slide.snapTo(slide.value + if (end) dx / 4 else dx) }
+                    },
+                    onSlideEnd = { v ->
+                        val x = slide.value
+                        val step = if (x < 0) 1 else -1
+                        val go = abs(x) > width * 0.3f || (abs(v) > 900f && (v < 0) == (x < 0))
+                        scope.launch {
+                            if (go && Tabs.neighbour(browser.tabs.map { it.info }, browser.space, browser.current?.id, step) != null) {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                slide.animateTo(-step * width.toFloat(), Snap, v)
+                                browser.swipe(step)
+                                slide.snapTo(0f)
+                            } else {
+                                if (go && step == 1) layer = Layer.Command(true)
+                                slide.animateTo(0f, Snap, if (go) 0f else v)
+                            }
+                        }
+                    },
+                    onLift = { dy -> scope.launch { overview.snapTo((overview.value - dy / (height * 0.7f)).coerceIn(0f, 1f)) } },
+                    onLiftEnd = { v -> showOverview(v < -500f || (v < 500f && overview.value > 0.3f), -v / (height * 0.7f)) },
+                )
+            }
+            // Under glass the page runs to the bottom edge and never changes size when the bar does.
+            val floating = glass != null
+            val nav = if (floating) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+            Column((if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).then(nav).then(room)).backdrop(glass?.takeIf { !full })) {
+                Box(Modifier.weight(1f).fillMaxWidth().drawBehind { if (floating && tab == null) backdrop(frame.value, glow, intro.value) }.padding(horizontal = if (full || floating && tab != null) 0.dp else 6.dp).then(if (floating && tab == null) Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(bottom = BAR) else Modifier)) {
                     if (tab != null) {
                         // A touch lets go of a held page, so what is under the finger is always live.
                         Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), 0) }.pointerInput(tab) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.positionChange().getDistance() > 2f }) { tab.release(); tab.shown = true } } } }) {
                             page(tab, Modifier.fillMaxSize())
                             key(tab.id) { Held(tab); Cover(browser, tab) }
-                            if (!full) { Corners(); Loading(tab); Pull(browser, Modifier.align(Alignment.TopCenter)) }
+                            if (!full) { if (!floating) Corners(); Loading(tab); Pull(browser, Modifier.align(Alignment.TopCenter)) }
                         }
                         if (!full) for (step in intArrayOf(-1, 1)) Neighbour(browser, step, Modifier.offset { IntOffset((slide.value + step * width).roundToInt(), 0) })
                     } else if (browser.privacy.here) PrivateStart(browser) { layer = Layer.Command(true) } else Start(browser) { layer = Layer.Command(true) }
                 }
-                if (!full) {
-                    if (layer == Layer.Find) FindBar(browser) { browser.endFind(); layer = Layer.None }
-                    else if (covering || ours || !typing) Dock(
-                        browser, tab,
-                        onType = { layer = Layer.Command(tab == null) }, onMenu = { layer = Layer.Menu }, onTabs = { showOverview(true) },
-                        onSlide = { dx ->
-                            val step = if (slide.value + dx < 0) 1 else -1
-                            val end = Tabs.neighbour(browser.tabs.map { it.info }, browser.space, browser.current?.id, step) == null
-                            scope.launch { slide.snapTo(slide.value + if (end) dx / 4 else dx) }
-                        },
-                        onSlideEnd = { v ->
-                            val x = slide.value
-                            val step = if (x < 0) 1 else -1
-                            val go = abs(x) > width * 0.3f || (abs(v) > 900f && (v < 0) == (x < 0))
-                            scope.launch {
-                                if (go && Tabs.neighbour(browser.tabs.map { it.info }, browser.space, browser.current?.id, step) != null) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                    slide.animateTo(-step * width.toFloat(), Snap, v)
-                                    browser.swipe(step)
-                                    slide.snapTo(0f)
-                                } else {
-                                    if (go && step == 1) layer = Layer.Command(true)
-                                    slide.animateTo(0f, Snap, if (go) 0f else v)
-                                }
-                            }
-                        },
-                        onLift = { dy -> scope.launch { overview.snapTo((overview.value - dy / (height * 0.7f)).coerceIn(0f, 1f)) } },
-                        onLiftEnd = { v -> showOverview(v < -500f || (v < 500f && overview.value > 0.3f), -v / (height * 0.7f)) },
-                    )
-                }
+                if (!full && !floating) bar()
+            }
+            if (!full && floating) Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).then(room)) { bar() }
+            browser.pilot.flight?.let { f ->
+                if (!full) PilotBar(f, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).windowInsetsPadding(target).padding(start = 10.dp, end = 10.dp, bottom = 66.dp), browser.pilot::stop, { browser.pilot.wanted = if (f.failed) f.goal else "" }, { browser.copy(it, "Answer") })
             }
             if (overviewShown) Overview(
                 browser, Modifier.offset { IntOffset(0, ((1 - overview.value) * height).roundToInt()) },
@@ -242,6 +257,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
             when (val l = layer) {
                 is Layer.Command -> CommandBar(browser, l.newTab || tab == null) { layer = Layer.None }
                 Layer.Menu -> PageMenu(browser, tab, MenuActions({ layer = Layer.None }, { layer = Layer.Find }, { layer = Layer.History }, { layer = Layer.Downloads }, { layer = Layer.Settings }, { layer = Layer.Reader }, { layer = Layer.Site }, { layer = Layer.Later }, { layer = Layer.Addons }))
+                is Layer.Pilot -> PilotSheet(browser, l.words) { if (layer is Layer.Pilot) layer = Layer.None }
                 Layer.Later -> LaterPage(browser) { layer = Layer.None }
                 Layer.Addons -> AddonsPage(browser) { layer = Layer.None }
                 Layer.Reader -> if (tab != null) ReaderPage(browser, tab.info.url, tab.info.title, tab.text.orEmpty()) { layer = Layer.None }
@@ -303,18 +319,25 @@ private fun Cover(browser: Browser, tab: Tab) {
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }.drawBehind { if (intro.value < 1f) drawRect(frame.value) }) {
         // While the app opens, the page rises like a card being dealt.
         Box(Modifier.enter(0).fillMaxSize().clip(Card).background(MaterialTheme.colorScheme.surface)) {
-            if (seen != null) Preview(tab.info.url, seen, browser.icons, Modifier.fillMaxSize(), 64.dp) else if (!tab.painted) LoadingIndicator(Modifier.align(Alignment.Center))
+            if (seen != null) Preview(tab.info.url, seen, browser.icons, Modifier.fillMaxSize(), 64.dp) else if (!tab.painted) Column(Modifier.align(Alignment.Center).padding(32.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+                LoadingIndicator()
+                // Without this a private page waiting for Tor looks broken.
+                if (tab.info.private && browser.privacy.tor && !browser.tor.ready) Text(if (browser.tor.stuck) "Tor is stuck at ${browser.tor.progress} %. This network may be blocking it" else "Connecting to Tor, ${browser.tor.progress ?: 0} %", textAlign = TextAlign.Center)
+            }
         }
     }
 }
 
-/** The engine's own surface: pages are drawn straight to the screen, never through the interface. */
+/** The engine's own surface: pages are drawn straight to the screen, never through the interface. Glass needs to see the page, so there it is part of the interface. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Page(browser: Browser, tab: Tab, modifier: Modifier) {
+private fun Page(browser: Browser, tab: Tab, modifier: Modifier, glass: Boolean) {
+    // Things a page fixes to its bottom edge stay above the floating bar.
+    val bar = if (glass) with(LocalDensity.current) { BAR.roundToPx() + WindowInsets.navigationBarsIgnoringVisibility.getBottom(this) } else 0
     val cover = MaterialTheme.colorScheme.surface.toArgb()
     val haptics = LocalHapticFeedback.current
     val enough = with(LocalDensity.current) { PULL.toPx() }
-    AndroidView({ PageView(it, onPull = { d -> if (d > enough && browser.pull <= enough) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); browser.pull = d }, onLetGo = { done -> if (done && browser.pull > enough) browser.reload(); browser.pull = 0f }, onSearch = { words -> browser.current?.let { browser.searchFor(words, it) } }).also { v -> browser.view = v } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
+    AndroidView({ PageView(it, onPull = { d -> if (d > enough && browser.pull <= enough) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); browser.pull = d }, onLetGo = { done -> if (done && browser.pull > enough) browser.reload(); browser.pull = 0f }, onSearch = { words -> browser.current?.let { browser.searchFor(words, it) } }).also { v -> browser.view = v; if (glass) { v.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW); v.setDynamicToolbarMaxHeight(bar) } } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
         val session = tab.session
         if (view.session !== session) {
             view.releaseSession()
@@ -478,7 +501,7 @@ private fun FavoriteTile(browser: Browser, space: String, f: Favorite, modifier:
 /** Everything within thumb reach: tap to type, drag sideways for tabs, drag up for the overview. */
 @Composable
 private fun Dock(
-    browser: Browser, tab: Tab?, onType: () -> Unit, onMenu: () -> Unit, onTabs: () -> Unit,
+    browser: Browser, tab: Tab?, onRoom: (Float) -> Unit, onType: () -> Unit, onMenu: () -> Unit, onTabs: () -> Unit,
     onSlide: (Float) -> Unit, onSlideEnd: (Float) -> Unit, onLift: (Float) -> Unit, onLiftEnd: (Float) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -507,6 +530,8 @@ private fun Dock(
             if (horizontal) slideEnd(v.x) else liftEnd(v.y)
         }
     }
+    val glass = LocalGlass.current
+    if (glass != null) { GlassDock(glass, browser, tab, gestures, onRoom, onType, onMenu, onTabs); return }
     val ink = MaterialTheme.colorScheme.onBackground
     Row(Modifier.enter(5).fillMaxWidth().then(gestures).height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (tab == null) { Spacer(Modifier.weight(1f)) } else {
@@ -523,6 +548,62 @@ private fun Dock(
         }
         IconButton(onTabs) { Box(Modifier.semantics { contentDescription = "Tabs" }) { TabsGlyph(ink) } }
         IconButton(onMenu) { Icon(Icons.Default.MoreVert, if (tab == null) "Menu" else "Page menu") }
+    }
+}
+
+/**
+ * The same dock as three drops of glass over the page. Reading on makes the side ones flow into the middle one, which shrinks out of the way;
+ * scrolling back up or tapping it lets them out again.
+ */
+@Composable
+private fun GlassDock(glass: GlassStyle, browser: Browser, tab: Tab?, gestures: Modifier, onRoom: (Float) -> Unit, onType: () -> Unit, onMenu: () -> Unit, onTabs: () -> Unit) {
+    val touch = rememberTouch()
+    val small = browser.small && tab != null && tab.progress == 1f
+    val flow = remember { Animatable(0f) }
+    LaunchedEffect(small) { flow.animateTo(if (small) 1f else 0f, spring(0.82f, 330f, 0.001f)) }
+    LaunchedEffect(Unit) { snapshotFlow { flow.value.coerceIn(0f, 1f) }.collect { onRoom(it) } }
+    LaunchedEffect(tab?.id, tab?.info?.url) { browser.small = false }
+    val rest by remember { derivedStateOf { flow.value > 0.5f } }
+    val ink = MaterialTheme.colorScheme.onSurface
+    val away = Modifier.graphicsLayer { alpha = (1 - flow.value * 2.2f).coerceIn(0f, 1f); val k = 1 - flow.value.coerceIn(0f, 1f) * 0.5f; scaleX = k; scaleY = k }
+    Box(
+        Modifier.enter(5).fillMaxWidth().then(gestures).follow(touch).height(BAR).glass(glass, MaterialTheme.colorScheme.surface, touch, melt = { val f = flow.value.coerceIn(0f, 1f); 4 * f * (1 - f) * 26f }) { s ->
+            val f = flow.value
+            fun mix(a: Float, b: Float) = a + (b - a) * f
+            fun drop(l: Float, w: Float, h: Float, y: Float) = RoundRect(Rect(l, y - h / 2, l + w, y + h / 2), CornerRadius(h / 2))
+            val edge = 10.dp.toPx(); val big = 48.dp.toPx(); val gap = 8.dp.toPx(); val mid = s.width / 2
+            val y = mix(s.height / 2, s.height / 2 + 11.dp.toPx())
+            val h = mix(big, 32.dp.toPx())
+            // Shrinks as it is swallowed, so it ends inside the middle drop.
+            val left = drop(mix(edge, mid - 60.dp.toPx()), mix(big, 20.dp.toPx()), mix(big, 20.dp.toPx()), y)
+            val right = drop(mix(s.width - edge - big * 2, mid + 30.dp.toPx()), mix(big * 2, 30.dp.toPx()), mix(big, 20.dp.toPx()), y)
+            val half = 92.dp.toPx()
+            val a = mix(edge + big + gap, mid - half); val b = mix(s.width - edge - big * 2 - gap, mid + half)
+            if (tab == null) listOf(right) else listOf(drop(a, b - a, h, y), left, right)
+        },
+    ) {
+        if (tab != null) {
+            Row(
+                Modifier.fillMaxWidth().height(BAR).padding(start = 66.dp, end = 114.dp).graphicsLayer { translationX = flow.value * 24.dp.toPx(); translationY = flow.value * 11.dp.toPx(); val k = 1 - flow.value * 0.14f; scaleX = k; scaleY = k }
+                    .clip(CircleShape).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = if (rest) "Show the bar" else "Search or type an address") { if (rest) browser.small = false else onType() }.padding(horizontal = 10.dp),
+                Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+            ) {
+                if (tab.secure || tab.progress < 1f) TabIcon(tab.info, browser.icons, 22.dp) else Icon(Icons.Default.Warning, "Not secure", tint = MaterialTheme.colorScheme.error)
+                Text(Urls.host(tab.info.url).removePrefix("www.").ifEmpty { tab.info.title }, Modifier.weight(1f, false), color = ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!rest) {
+                    if (tab.changes > 0) Chip("${tab.changes} new", "${tab.changes} new since your last visit. Show next") { browser.nextChange(tab) }
+                    if (tab.offered && tab.language != null && !tab.translated) Chip("Translate", "Translate this page") { browser.translate(tab) }
+                    HdrButton(browser, tab)
+                }
+            }
+            if (!rest) Box(Modifier.align(Alignment.CenterStart).padding(start = 10.dp).then(away)) { CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) { IconButton({ browser.back() }, enabled = tab.canGoBack || tab.opener != null) { Icon(Icons.AutoMirrored.Default.ArrowBack, "Back") } } }
+        }
+        if (!rest) Row(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).then(away)) {
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) {
+                IconButton(onTabs) { Box(Modifier.semantics { contentDescription = "Tabs" }) { TabsGlyph(ink) } }
+                IconButton(onMenu) { Icon(Icons.Default.MoreVert, if (tab == null) "Menu" else "Page menu") }
+            }
+        }
     }
 }
 
@@ -543,10 +624,12 @@ private fun Notice(browser: Browser, modifier: Modifier) {
     val text = browser.notice ?: return
     val undo = browser.undo
     LaunchedEffect(text, undo) { delay(if (undo == null) 2600 else 5000); browser.notice = null }
-    Surface(modifier.navigationBarsPadding().padding(bottom = 72.dp, start = 24.dp, end = 24.dp), shape = CircleShape, color = MaterialTheme.colorScheme.onSurface) {
+    val glass = LocalGlass.current
+    Pane(modifier.navigationBarsPadding().padding(bottom = 72.dp, start = 24.dp, end = 24.dp), 26f, MaterialTheme.colorScheme.onSurface) {
+        val say = if (glass == null) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f, false).padding(start = 20.dp, end = if (undo == null) 20.dp else 4.dp).padding(vertical = 14.dp), color = MaterialTheme.colorScheme.surface, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-            if (undo != null) TextButton({ browser.notice = null; undo() }) { Text("Undo", color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold) }
+            Text(text, Modifier.weight(1f, false).padding(start = 20.dp, end = if (undo == null) 20.dp else 4.dp).padding(vertical = 14.dp), color = say, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+            if (undo != null) TextButton({ browser.notice = null; undo() }) { Text("Undo", color = say, fontWeight = FontWeight.Bold) }
         }
     }
 }

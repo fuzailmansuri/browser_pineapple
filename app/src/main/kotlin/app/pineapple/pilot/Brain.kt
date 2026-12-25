@@ -1,0 +1,156 @@
+package app.pineapple.pilot
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Whose model thinks for Pilot. Claude and Google don't allow their subscriptions to be used in other apps, so those take a key. */
+enum class Maker(val label: String, val detail: String, val base: String, val keys: String = "") {
+    CHATGPT("ChatGPT", "Sign in and use the plan you already have", "https://api.openai.com/v1"),
+    CLAUDE("Claude", "With an API key from Anthropic", "https://api.anthropic.com/v1", "https://platform.claude.com/settings/keys"),
+    GEMINI("Gemini", "With an API key from Google AI Studio", "https://generativelanguage.googleapis.com/v1beta/openai", "https://aistudio.google.com/apikey"),
+    OPENAI("OpenAI key", "Pay as you go, without a ChatGPT plan", "https://api.openai.com/v1", "https://platform.openai.com/api-keys"),
+    OPENROUTER("OpenRouter", "One key for many models", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys"),
+    OWN("Your own model", "Ollama, LM Studio or llama.cpp, on this phone or your network", "http://127.0.0.1:11434/v1");
+
+    val responses get() = this == CHATGPT || this == OPENAI
+}
+
+/** A failure worth showing as it is. */
+class BrainError(message: String, val signedOut: Boolean = false) : IOException(message)
+
+/** Keys and sign-ins, locked with a key that never leaves the phone's secure hardware. */
+class Safe(context: Context) {
+    private val prefs = context.getSharedPreferences("pilot", Context.MODE_PRIVATE)
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey("pilot", null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder("pilot", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+            generateKey()
+        }
+    }
+    fun secret(name: String): String? = prefs.getString("s_$name", null)?.let { saved ->
+        runCatching {
+            val b = Base64.decode(saved, Base64.NO_WRAP)
+            String(Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, b, 0, 12)) }.doFinal(b, 12, b.size - 12))
+        }.getOrNull()
+    }
+    fun keep(name: String, value: String?) {
+        if (value == null) return prefs.edit().remove("s_$name").apply()
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        prefs.edit().putString("s_$name", Base64.encodeToString(c.iv + c.doFinal(value.toByteArray()), Base64.NO_WRAP)).apply()
+    }
+    fun text(name: String): String? = prefs.getString(name, null)
+    fun put(name: String, value: String?) = prefs.edit().putString(name, value).apply()
+}
+
+/** Asks a model. Every maker gets the same two texts and gives one text back, so any of them, however small, can fly. */
+class Brain(val maker: Maker, val base: String, val model: String, private val bearer: () -> String?) {
+    @Volatile private var open: HttpURLConnection? = null
+    fun stop() { runCatching { open?.disconnect() } }
+
+    /** Blocking. */
+    fun ask(system: String, prompt: String): String {
+        val body = body(system, prompt)
+        val c = connect(if (maker.responses) "$base/responses" else if (maker == Maker.CLAUDE) "$base/messages" else "$base/chat/completions")
+        try {
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            check(c)
+            return if (maker.responses) c.inputStream.bufferedReader().useLines(::streamed) else answer(JSONObject(c.inputStream.bufferedReader().use { it.readText() }))
+        } finally { c.disconnect(); open = null }
+    }
+
+    internal fun body(system: String, prompt: String): JSONObject {
+        fun said(role: String, text: String) = JSONObject().put("role", role).put("content", text)
+        return JSONObject().put("model", model).apply {
+            when {
+                maker.responses -> put("instructions", system).put("input", JSONArray().put(said("user", prompt))).put("store", false).put("stream", true)
+                maker == Maker.CLAUDE -> put("system", system).put("max_tokens", 2000).put("messages", JSONArray().put(said("user", prompt)))
+                else -> put("messages", JSONArray().put(said("system", system)).put(said("user", prompt))).put("stream", false)
+            }
+        }
+    }
+
+    internal fun answer(r: JSONObject): String {
+        if (maker == Maker.CLAUDE) return r.optJSONArray("content")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") } }.orEmpty()
+        return r.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.let { if (it.isNull("content")) "" else it.optString("content") }.orEmpty()
+    }
+
+    internal fun streamed(lines: Sequence<String>): String {
+        val out = StringBuilder()
+        for (line in lines) {
+            val data = line.removePrefix("data:").trim().takeIf { line.startsWith("data:") && it.startsWith("{") } ?: continue
+            val e = JSONObject(data)
+            when (e.optString("type")) {
+                "response.output_text.delta" -> out.append(e.optString("delta"))
+                "response.completed" -> return out.toString()
+                "response.failed", "error" -> throw BrainError((e.optJSONObject("response")?.optJSONObject("error") ?: e.optJSONObject("error") ?: e).optString("message").ifEmpty { "${maker.label} stopped halfway" })
+                "response.incomplete" -> throw BrainError("${maker.label} stopped halfway")
+            }
+        }
+        // The line was cut. Half a step must never be taken.
+        throw BrainError("The connection to ${maker.label} was cut")
+    }
+
+    /** Blocking. What can be chosen, the likeliest first. */
+    fun models(): List<String> {
+        val c = connect("$base/models")
+        try { check(c); return listed(JSONObject(c.inputStream.bufferedReader().use { it.readText() })) } finally { c.disconnect(); open = null }
+    }
+
+    internal fun listed(r: JSONObject): List<String> {
+        fun JSONArray?.all() = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+        if (maker == Maker.CHATGPT && r.has("models")) return r.optJSONArray("models").all().filter { it.optString("visibility") == "list" }.map { it.optString("slug") }.filter { it.isNotEmpty() }.distinct()
+        val ids = r.optJSONArray("data").all().sortedByDescending { it.optLong("created") }.map { it.optString("id").removePrefix("models/") }.filter { it.isNotEmpty() }.distinct()
+        val talks = Regex("embed|audio|tts|image|whisper|realtime|live|transcri|moderation|dall|sora|veo|imagen|lyria|aqa|search|codex|instruct|robotics|computer|native", RegexOption.IGNORE_CASE)
+        val chat = if (maker == Maker.OWN || maker == Maker.OPENROUTER) ids else ids.filter { !talks.containsMatchIn(it) && (maker != Maker.OPENAI || it.startsWith("gpt") || it.startsWith("o")) }
+        // Quick ones first: a flight is many short questions.
+        val quick = when (maker) { Maker.CLAUDE -> "sonnet"; Maker.GEMINI -> "flash"; Maker.OPENAI -> "mini"; else -> return chat }
+        return chat.sortedBy { if (quick in it && "lite" !in it) 0 else 1 }
+    }
+
+    private fun connect(to: String): HttpURLConnection {
+        val url = URL(to)
+        val key = bearer()
+        // A key must never cross the network in the open. A model at home usually has none.
+        if (url.protocol != "https" && !key.isNullOrEmpty() && !near(url.host)) throw BrainError("That address isn't encrypted, so the key was not sent")
+        return (url.openConnection() as HttpURLConnection).apply {
+            open = this
+            instanceFollowRedirects = false; connectTimeout = 10_000; readTimeout = 90_000
+            setRequestProperty("Accept", if (maker.responses) "text/event-stream, application/json" else "application/json")
+            if (!key.isNullOrEmpty()) if (maker == Maker.CLAUDE) setRequestProperty("x-api-key", key) else setRequestProperty("Authorization", "Bearer $key")
+            if (maker == Maker.CLAUDE) setRequestProperty("anthropic-version", "2023-06-01")
+        }
+    }
+
+    private fun check(c: HttpURLConnection) {
+        val code = c.responseCode
+        if (code == 200) return
+        val said = runCatching { c.errorStream?.bufferedReader()?.use { it.readText().take(20_000) } }.getOrNull().orEmpty()
+        val why = runCatching { JSONObject(said.trim().removeSurrounding("[", "]")).let { o -> o.optJSONObject("error")?.optString("message") ?: o.optString("detail") } }.getOrNull().orEmpty().take(300)
+        throw when (code) {
+            401 -> BrainError(if (maker == Maker.CHATGPT) "ChatGPT needs you to sign in again" else "${maker.label} didn't accept the key", true)
+            403 -> BrainError(why.ifEmpty { "${maker.label} doesn't allow this" })
+            404 -> BrainError(why.ifEmpty { "${maker.label} doesn't know the model $model" })
+            429 -> BrainError("${maker.label}: ${why.ifEmpty { "you have reached your limit for now" }}")
+            in 500..599 -> BrainError("${maker.label} is having trouble. Try again in a moment")
+            else -> BrainError(why.ifEmpty { "${maker.label} answered with an error ($code)" })
+        }
+    }
+
+    companion object { fun near(host: String) = host == "127.0.0.1" || host == "localhost" || host == "::1" }
+}

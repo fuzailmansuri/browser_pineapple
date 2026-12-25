@@ -1,5 +1,7 @@
 package app.pineapple.ui
 
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.CompositionLocalProvider
@@ -71,6 +73,8 @@ fun Veil(modifier: Modifier) = Box(modifier.background(Color(0xFF0D0B13)), Align
 fun Modifier.appear(): Modifier {
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) { t.animateTo(1f, spring(Spring.DampingRatioNoBouncy, 1400f)) }
+    // Glass has to know where it really is to bend the right part of the page, so there it moves with layout.
+    if (LocalGlass.current != null) return graphicsLayer { alpha = t.value }.offset { IntOffset(0, ((1 - t.value) * 36.dp.toPx()).toInt()) }
     return graphicsLayer { alpha = t.value; translationY = (1 - t.value) * 36.dp.toPx() }
 }
 

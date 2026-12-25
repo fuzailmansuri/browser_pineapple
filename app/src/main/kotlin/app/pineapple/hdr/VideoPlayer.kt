@@ -383,9 +383,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
                 when (open) {
                     Panel.Finding -> LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                     is Panel.Failed -> Text(open.reason, Modifier.padding(16.dp), Color.White)
-                    is Panel.Save -> Group("Download", "Saved to Downloads, in the original quality. Keep to videos you have the right to save.") {
-                        open.choices.forEach { c -> Line(c.label, onClick = { panel = null; saveVideo(activity, playable.title.ifEmpty { "Video" }, c); hint = Hint("Downloading. ${c.label}") }) }
-                    }
+                    is Panel.Save -> SaveOptions(open.choices) { c -> panel = null; saveVideo(activity, playable.title.ifEmpty { "Video" }, c); hint = Hint("Downloading. ${c.label}") }
                     Panel.More -> MainOptions(o, Abilities(hdr == false && canBoost, hdr == true && screenHdr && !isSoftware(pictureDecoder) && android.os.Build.VERSION.SDK_INT >= 35, view != null && size > 0, !local, youTube != null, hdr == true), act)
                     Panel.Captions -> CaptionOptions(o, act)
                     Panel.Sound -> SoundOptions(o, act)

@@ -69,3 +69,11 @@ _Avoid_: Bang, keyword
 **Forgotten Site**:
 A site whose stored data is deleted soon after its last **Tab** closes.
 _Avoid_: Fireproof, shred
+
+**Pilot**:
+The assistant that works pages for the user, one step at a time, with a model they chose.
+_Avoid_: Agent, bot, copilot
+
+**Glass**:
+The look in which panes bend the live page behind them. The other look is Material.
+_Avoid_: Blur theme, skin

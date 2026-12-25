@@ -151,6 +151,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         engine.runtime.settings.setTrustedRecursiveResolverMode(if (dns.address == null) GeckoRuntimeSettings.TRR_MODE_OFF else GeckoRuntimeSettings.TRR_MODE_FIRST)
     }
 
+    val pilot by lazy { app.pineapple.pilot.Pilot(context, scope, this) }
+
     val privacy = PrivateRules(context, prefs) { current?.info?.private == true }
 
     private val asks = ArrayDeque<Ask>()
@@ -390,6 +392,33 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     fun privateTabs() = tabs.filter { it.info.private }
 
+    val tor = Tor(context, scope)
+    /** Private pages that wait here until Tor carries them. */
+    private val held = ArrayList<() -> Unit>()
+
+    /** Turns Tor on or off for private tabs. Open ones start again, so no page is half in the open. */
+    fun chooseTor(on: Boolean) {
+        privacy.chooseTor(on)
+        val open = privateTabs().filter { it.session != null }
+        open.forEach { sleep(it, true) }
+        if (on) startTor() else { tor.stop(); held.clear(); engine.routeTor(false, 0) {} }
+        current?.takeIf { it in open }?.let { wake(it); it.session?.setActive(true); engine.setCurrent(it.session!!, true) }
+    }
+
+    /** Closed first, opened when ready: at no moment can a private page go out in the open. */
+    private fun startTor() {
+        if (tor.progress != null) return
+        engine.routeTor(true, 0) {}
+        tor.start { engine.routeTor(true, tor.port) { scope.launch { held.toList().also { held.clear() }.forEach { it() } } } }
+    }
+
+    private fun viaTor(tab: Tab, load: () -> Unit) {
+        if (!tab.info.private || !privacy.tor) return load()
+        if (tor.ready) return load()
+        startTor()
+        held += load
+    }
+
     fun startPrivate() { home(); privacy.here = true }
 
     /** Closes every private tab, in every space, with everything it stored and anything copied from it. */
@@ -555,6 +584,16 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         val now = System.currentTimeMillis()
         store.suggest(query, now, 20) ?: Suggest.rank(query, visits, now, 20)
     }
+    /** Material or glass. */
+    var look by mutableStateOf(app.pineapple.ui.Look.entries.find { it.name == prefs.getString("look", null) } ?: app.pineapple.ui.Look.MATERIAL)
+        private set
+    fun chooseLook(l: app.pineapple.ui.Look) { look = l; prefs.edit().putString("look", l.name).apply(); if (started) leaveRoom() }
+    private fun leaveRoom() { engine.room = if (look == app.pineapple.ui.Look.MATERIAL) 0 else 56 }
+
+    /** Down the page the glass bar steps aside, as in Safari. Going up, reaching the top or a new page brings it back. */
+    var small by mutableStateOf(false)
+    private var turned = 0
+
     var webSuggestions by mutableStateOf(prefs.getBoolean("webSuggest", true))
         private set
     fun chooseWebSuggestions(on: Boolean) { webSuggestions = on; prefs.edit().putBoolean("webSuggest", on).apply() }
@@ -727,6 +766,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     private fun cookies() = if (current?.info?.private == true) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE
 
     fun download(url: String) {
+        if (current?.info?.private == true && privacy.tor && !tor.ready) { notice = "Waiting for Tor"; return }
         GeckoWebExecutor(engine.runtime).fetch(WebRequest.Builder(url).apply { current?.info?.url?.let(::referrer) }.build(), cookies())
             .accept({ r -> scope.launch { if (r != null) save(r) } }, { scope.launch { notice = "Download failed" } })
     }
@@ -762,11 +802,12 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         val s = GeckoSession(settings(tab))
         tab.session = s
         connect(tab, s)
+        leaveRoom()
         s.open(engine.runtime)
         // Waiting for uBlock only matters for the very first page after launch.
         engine.ready.accept({
             if (tab.session == s) allowScripts(s, tab.info.url)
-            if (tab.session == s) tab.state?.let(s::restoreState) ?: s.loadUri(tab.info.url)
+            viaTor(tab) { if (tab.session == s) tab.state?.let(s::restoreState) ?: s.loadUri(tab.info.url) }
         }, {})
     }
 
@@ -927,6 +968,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     /** Plays the page's video in the native HDR player, from where the page had got to. */
     fun playHdr(tab: Tab) {
+        // The player and its downloads make their own connections, which Tor doesn't carry.
+        if (tab.info.private && privacy.tor) { notice = "The player doesn't go through Tor. Play it in the page"; return }
         val stream = tab.video
         val id = YouTube.videoId(tab.info.url) ?: stream?.let { YouTube.videoId(it.url) }
         if (id == null && stream == null) { notice = "Start the video first, then try again"; return }
@@ -1033,6 +1076,15 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
                 tab.language = found?.docLangTag?.takeIf { found.isDocLangTagSupported == true && it != found.userLangTag }
                 found?.userLangTag?.let { tab.myLanguage = it }
                 tab.translated = state?.requestedTranslationPair != null && state.error == null
+            }
+        }
+        s.scrollDelegate = object : GeckoSession.ScrollDelegate {
+            override fun onScrollChanged(session: GeckoSession, x: Int, y: Int) {
+                if (look == app.pineapple.ui.Look.MATERIAL || tab != current) return
+                if (y <= 0) { small = false; turned = 0; return }
+                // Measured from where the scrolling last changed direction, so a trembling finger changes nothing.
+                if (small && y > turned || !small && y < turned) turned = y
+                if (!small && y - turned > 160) { small = true; turned = y } else if (small && turned - y > 90) { small = false; turned = y }
             }
         }
         s.contentDelegate = object : GeckoSession.ContentDelegate {

@@ -1,5 +1,7 @@
 package app.pineapple.ui
 
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
@@ -110,9 +112,10 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
     val ime = WindowInsets.ime
     val target = WindowInsets.imeAnimationTarget
     val bars = WindowInsets.navigationBars
-    val ride = Modifier.graphicsLayer { val floor = bars.getBottom(this); translationY = (maxOf(target.getBottom(this), floor) - maxOf(ime.getBottom(this), floor)).toFloat() }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().windowInsetsPadding(target).padding(10.dp), Alignment.BottomCenter) {
-        Surface(ride.appear().fillMaxWidth().clickable(null, null) {}, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
+    val ride = if (LocalGlass.current != null) Modifier.offset { val floor = bars.getBottom(this); IntOffset(0, maxOf(target.getBottom(this), floor) - maxOf(ime.getBottom(this), floor)) }
+        else Modifier.graphicsLayer { val floor = bars.getBottom(this); translationY = (maxOf(target.getBottom(this), floor) - maxOf(ime.getBottom(this), floor)).toFloat() }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = if (LocalGlass.current == null) 0.45f else 0.2f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().windowInsetsPadding(target).padding(10.dp), Alignment.BottomCenter) {
+        Pane(ride.appear().fillMaxWidth().clickable(null, null) {}, 28f) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 // Best match first, right above the field and the thumb. Scroll up for the rest.
                 LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), list, reverseLayout = true) {
@@ -124,6 +127,7 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
                     items(said, { "text " + it.url }) { f -> Line(f.title.ifEmpty { Urls.host(f.url) }, f.snippet, { go(f.url) }, { SiteIcon(f.url, browser.icons) }) }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                    if (!secret && !private && query.isNotEmpty()) AssistChip({ onClose(); browser.pilot.wanted = query }, { Text("Ask Pilot") })
                     if (hasClip) AssistChip({ clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.let { go(it.toString()) } }, { Text("Paste and go") })
                     if (newTab) FilterChip(private, { private = !private }, { Text("Private tab") }) else {
                         AssistChip({ clipboard.setPrimaryClip(ClipData.newPlainText("Address", here)); onClose(); if (Build.VERSION.SDK_INT < 33) browser.notice = "Address copied" }, { Text("Copy address") })
@@ -161,7 +165,7 @@ fun FindBar(browser: Browser, onClose: () -> Unit) {
     LaunchedEffect(Unit) { focus.requestFocus() }
     fun find(back: Boolean = false) = if (text.isEmpty()) { browser.endFind(); at = 0 to 0 } else browser.find(text, back) { a, b -> at = a to b }
     Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Surface(Modifier.weight(1f).height(44.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Pane(Modifier.weight(1f).height(44.dp), 22f, color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     if (text.isEmpty()) Text("Find in page", color = MaterialTheme.colorScheme.onSurfaceVariant)

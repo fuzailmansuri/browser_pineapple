@@ -22,6 +22,13 @@ The screens only read `Browser`; only `Browser` touches engine sessions.
 
 Switching to a tab works the same way with the tab's last picture, because a page's surface is blank for a moment when it changes hands.
 
+## When Pilot takes a step
+
+1. The page helper lists what can be used and seen on the page, and marks private fields.
+2. The chosen model gets the goal, the steps so far and that list, and names one step.
+3. `PilotRules` in `core/` lets it pass, asks the user, hands it to the user, or refuses. The model has no say in this.
+4. The helper checks that the control is still what the user agreed to, shows the pointer, and uses it.
+
 ## When a key is typed
 
 1. The search bar was laid out once, for where the keyboard ends up, and moved there with it.

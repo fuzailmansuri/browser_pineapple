@@ -51,6 +51,7 @@ import app.pineapple.ui.SettingsPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -470,6 +471,11 @@ class ScreensTest {
         shot(name)
     }
     @Test fun playerSettings() { playerPanel(app.pineapple.hdr.Panel.More, "player-settings"); rule.onNodeWithText("End the part here").assertExists() }
+    @Test fun playerDownload() {
+        val all = listOf("2160p60 HDR, 1127 MB", "1440p60 HDR, 541 MB", "1080p60 HDR, 260 MB", "720p60 HDR, 141 MB", "Sound only, 4 MB").map { app.pineapple.hdr.Choice(it, 0, true, "", { emptyMap() }) { emptyList() } }
+        playerPanel(app.pineapple.hdr.Panel.Save(all), "player-download", "w890dp-h411dp-land-night-xhdpi"); rule.onNodeWithText("2160p60 HDR, 1127 MB").assertExists()
+    }
+    @Test fun playerQuality() { playerPanel(app.pineapple.hdr.Panel.More, "player-quality", "w890dp-h411dp-land-night-xhdpi"); rule.onNodeWithText("2160p60 HDR").assertExists() }
     @Test fun playerCaptions() { playerPanel(app.pineapple.hdr.Panel.Captions, "player-captions"); rule.onNodeWithText("Now 0.5 seconds earlier").assertExists() }
     @Test fun playerSound() { playerPanel(app.pineapple.hdr.Panel.Sound, "player-sound"); rule.onNodeWithText("Hindi, AAC stereo").assertExists() }
     @Test fun playerDetails() { playerPanel(app.pineapple.hdr.Panel.Details, "player-details"); rule.onNodeWithText("Built-in software decoder").assertExists() }
@@ -580,5 +586,35 @@ class ScreensTest {
         assertEquals(listOf(true, false), store.visited(arrayOf("https://kept.org", "https://no.org")).toList())
         store.remember("https://kept.org", "Kept", listOf("some words about warmth that are long enough"), 9)
         store.forget("https://kept.org"); assert(store.visits().isEmpty()); assert(store.search("warmth", 5).isEmpty())
+    }
+
+    private fun wears(b: Browser, look: app.pineapple.ui.Look) = b.apply { chooseLook(look) }
+
+    /** The computer can't run the lens, so these show where things are, not how light bends. */
+    @Test fun glassPage() { show(wears(browser("3"), app.pineapple.ui.Look.CLEAR)); shot("glass-page"); rule.onNodeWithContentDescription("Page menu").performClick(); rule.onNodeWithText("Settings").assertExists(); shot("glass-menu") }
+    @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun glassDark() { show(wears(browser("3"), app.pineapple.ui.Look.TINTED)); shot("glass-dark") }
+    @Test fun glassStart() { show(wears(browser(null), app.pineapple.ui.Look.CLEAR)); shot("glass-start") }
+
+    @Test fun glassBarStepsAsideAndComesBack() {
+        val b = wears(browser("3"), app.pineapple.ui.Look.CLEAR); show(b); b.current!!.progress = 1f
+        rule.runOnIdle { b.small = true }; rule.waitForIdle(); shot("glass-small")
+        rule.onNodeWithContentDescription("Page menu").assertDoesNotExist()
+        rule.onNodeWithText("m.youtube.com").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Page menu").assertExists()
+        assertEquals(app.pineapple.ui.Look.CLEAR, b.look)
+    }
+
+    @Test fun pilotSetup() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; shot("pilot-setup"); rule.onNodeWithText("Claude").performClick(); rule.onNodeWithText("Get a key").assertExists(); shot("pilot-key") }
+
+    @Test fun pilotBar() {
+        val f = app.pineapple.pilot.Flight("Find a kettle", false)
+        var stopped = false
+        rule.setContent { PineappleTheme(0) { Box(Modifier.fillMaxSize().background(Color.White).padding(10.dp)) { app.pineapple.ui.PilotBar(f, Modifier.align(androidx.compose.ui.Alignment.BottomCenter), { stopped = true }, {}, {}) } } }
+        rule.mainClock.autoAdvance = false; rule.mainClock.advanceTimeBy(600)
+        f.question = app.pineapple.pilot.Question("Tap “Buy now” on shop.example?", app.pineapple.pilot.Question.Kind.ALLOW)
+        rule.mainClock.autoAdvance = true; shot("pilot-asks")
+        rule.onNodeWithText("Don't").performClick()
+        rule.runOnIdle { f.question = null; f.result = "The glass kettle costs 1,499 rupees and has a two year warranty (shop.example)." }
+        shot("pilot-done"); rule.onNodeWithText("Close").performClick(); assertTrue(stopped)
     }
 }

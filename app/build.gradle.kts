@@ -17,8 +17,8 @@ android {
         applicationId = "app.pineapple"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.9.1"
+        versionCode = 15
+        versionName = "0.10.0"
     }
     // One engine binary per APK: -Pabi=x86_64 builds for emulators.
     val abi = providers.gradleProperty("abi").getOrElse("arm64-v8a")
@@ -39,7 +39,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
@@ -127,6 +127,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
     // Software decoders for formats a phone lacks. GPL 3.0, like Pineapple. The middle number must match media3.
     implementation("io.github.anilbeesetti:nextlib-media3ext:1.11.1-0.19.0")
+    // Tor itself, from the Tor project and Guardian Project. BSD licensed.
+    implementation("info.guardianproject:tor-android:0.4.9.18.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.compose.ui:ui-test-junit4:1.12.0")

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Pineapple page helper",
-  "version": "1.5",
+  "version": "1.7",
   "browser_specific_settings": {
     "gecko": {
       "id": "helper@pineapple.app"
@@ -12,6 +12,7 @@
     "nativeMessagingFromContent",
     "geckoViewAddons",
     "webRequest",
+    "proxy",
     "tabs",
     "<all_urls>"
   ],

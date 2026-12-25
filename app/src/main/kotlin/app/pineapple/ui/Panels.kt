@@ -89,7 +89,7 @@ class MenuActions(val close: () -> Unit, val find: () -> Unit, val history: () -
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PageMenu(browser: Browser, tab: Tab?, go: MenuActions) = ModalBottomSheet(go.close, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surface) { PageMenuContent(browser, tab, go) }
+fun PageMenu(browser: Browser, tab: Tab?, go: MenuActions) = Drawer(go.close) { PageMenuContent(browser, tab, go) }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -112,6 +112,7 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions) = Column(Modif
     }
     Reopen(browser, go.close)
     Group {
+        if (tab?.info?.private != true) Line("Pilot", if (browser.pilot.ready) "Tell it what to do here, or anywhere on the web" else "An assistant that works pages for you", { go.close(); browser.pilot.wanted = "" }, Symbol(Glyphs.Pilot))
         if (browser.later.isNotEmpty()) Line("Read later", "${browser.later.size} saved", go.later, Symbol(Glyphs.Page))
         Line("Add-ons", "Dark mode for every site, password managers and more", go.addons, Symbol(Glyphs.Puzzle))
         Line("New private tab", "Locks, burns, and never remembers", { go.close(); browser.startPrivate() }, Symbol(Glyphs.Hidden))
@@ -178,6 +179,9 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 IconButton(onClose) { Icon(Icons.Default.Close, "Close settings") }
             }
             Group { Line("Make Pineapple the default browser", "Links from other apps will open here", becomeDefault, Symbol(Icons.Default.Home)) }
+            Group("Look", "Glass bends the live page behind it, which takes a little more battery." + if (android.os.Build.VERSION.SDK_INT < 33) " This phone can blur or tint it, but bending light needs Android 13." else "") {
+                Look.entries.forEach { l -> Line(l.label, when (l) { Look.MATERIAL -> "Solid and calm. The fastest"; Look.CLEAR -> "Shows the most of the page"; Look.TINTED -> "Easier to read over busy pages" }, { browser.chooseLook(l) }, on = browser.look == l) { if (browser.look == l) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } }
+            }
             if (hasWallpaperColors) Group("Color", "Every space has its own color. Change it with the pencil in the tab overview.") {
                 val space = browser.spaceOf()
                 Line("Wallpaper colors", "Material You, for the ${space.name} space", leading = Symbol(Icons.Default.Favorite), trailing = { Switch(space.color == WALLPAPER, { browser.editSpace(space.id, space.name, if (it) WALLPAPER else 0) }) })
@@ -195,6 +199,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 }
             }
             Group("Add-ons") { Line("Firefox add-ons", "Dark Reader, Bitwarden and more", onAddons, Symbol(Glyphs.Puzzle)) }
+            Group("Pilot", "Works pages for you with ChatGPT, Claude, Gemini or your own model. It only ever reaches this browser, never the rest of your phone, and not private tabs.") { Line("Pilot", browser.pilot.maker?.let { "${it.label}, ${browser.pilot.model}" } ?: "Not connected", { onClose(); browser.pilot.wanted = "" }, Symbol(Glyphs.Pilot)) }
             Group("Search suggestions") { Line("Suggest searches as I type", "Sends what you type to ${browser.searchEngine.label}, without cookies. Never in private tabs.", leading = Symbol(Icons.Default.Search), trailing = { Switch(browser.webSuggestions, browser::chooseWebSuggestions) }) }
             Group("Pages") { Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Text size", listOf(0.85f, 1f, 1.2f, 1.5f), browser.textSize, { "${(it * 100).roundToInt()}%" }, browser::chooseTextSize) } }
             Group("Ad blocking", "uBlock Origin blocks ads and trackers on every site, including YouTube.") {
@@ -223,7 +228,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
             }
             Group("About") {
-                Line("Pineapple 0.9.1", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
+                Line("Pineapple 0.10.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
                 val new = browser.update
                 Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Icons.Default.Refresh), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }
             }

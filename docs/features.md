@@ -2,7 +2,7 @@
 
 Every feature is registered here before it is built, after being questioned with the `grilling` method. A feature is done when each edge case has a test, a check on the engine, or an honest "not checked".
 
-The interface itself stays black in the emulator, so `E` covers what the engine and the labels show, never how something looks or moves.
+The emulator image ships with app drawing switched off (`debug.hwui.drawing_enabled`). Up to 0.9.1 `E` therefore covered only the engine and labels. Since 0.10.0 it is switched on, so `E` can also cover looks; how smooth something is still needs a phone.
 
 **Checked by:** `T` unit or screen test (named), `E` seen on the real engine in an emulator, `P` needs a real phone, `-` not checked.
 
@@ -74,6 +74,19 @@ The interface itself stays black in the emulator, so `E` covers what the engine 
 | Hide cookie notices | Opens uBlock's own page for the list, so the official build stays as it is; no network leaves the list for later | Page and its button E; the list itself, once downloaded - |
 | JavaScript off for one site | Redirects between sites, going back, another site in the same tab; not offered in a private tab, which would save it | T `scriptsAndDnsAreRemembered` for the choice; off for one site, on for another E; redirects between sites and going back - |
 | Private DNS | Hotel sign-in pages and provider down: the phone's own look-up takes over | T `scriptsAndDnsAreRemembered` for the choice; look-ups - |
+| Pilot | A page tells the model to do something: the app asks the user | T `anythingThatCountsIsAsked`, `addressesNobodyMentionedAreAsked`; a planted message fooled the test model and was stopped E |
+| | Hidden text, password values | Neither reaches the model E |
+| | The model answers with nonsense, a made-up control, or too many steps | T `whatIsGoneOrMadeUpIsRefused`, `pilotReadsReplies` |
+| | A label changes between the user's yes and the tap | Refused; checked in a desktop browser |
+| | Enter sends a form twice | Found on the engine and fixed E |
+| | Key kept safe; never sent over an open connection | T `keysStayHome` for the second part |
+| | ChatGPT sign-in, and each maker's real service | - (needs an account; only a stand-in model was used) |
+| Glass look | Over photos, white and dark; bar gathers and returns; menu; last line of a page stays readable | E; layout T `glassPage`, `glassBarStepsAsideAndComesBack` |
+| | Older phones, high-contrast text, reduced motion, a page's own bottom bar; how smooth it is | - |
+| Tor in private tabs | Tor not ready: the page waits and nothing goes out | E, no request reached the server |
+| | A private page goes through Tor, a normal one does not | E, on a private Tor network of five relays |
+| | Tor cut off while in use | E, no request reached the server |
+| | The public Tor network; name look-ups and calls around the proxy; a blocked network says so | - |
 
 ## Next, already questioned
 
@@ -109,8 +122,5 @@ In suggested order. Each still has to be questioned before it is built.
 | --- | --- |
 | App icon choice | The 3D pineapple on green is in. Clay and glass versions can be drawn by `docs/icon_scene.py`; a choice in Settings? |
 | Colors and skins, as free as Arc's | Own color, gradient and grain for each space, corner size and text size. Material stays the default skin. |
-| Liquid Glass skin | Read Apple's guidelines first. Blur over a live page costs frames and needs a phone to judge; older Android has no blur. |
 | Better pinning | Folders, reordering by dragging, and a pin that returns to its first address? |
 | Plugins anyone can add | Firefox add-ons already install. What should a plugin change that an add-on can't: skins, start page, menu entries? |
-| Assistant that uses the browser by voice, like OpenAI's Skydive | Browser only, never the whole phone. Which pages may it see, and what must it ask before doing? Never private tabs. Does OpenAI allow ChatGPT sign-in in other apps? Local models as the other choice. |
-| Tor | Heard on a call only; to be confirmed. The engine must not leak look-ups or video outside Tor. |

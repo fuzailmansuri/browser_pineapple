@@ -1,0 +1,174 @@
+package app.pineapple.ui
+
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.pineapple.browser.Browser
+import app.pineapple.pilot.Flight
+import app.pineapple.pilot.Maker
+import app.pineapple.pilot.Pilot
+import app.pineapple.pilot.Question
+
+/** Ask for something, or choose who thinks first. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PilotSheet(browser: Browser, words: String, onClose: () -> Unit) = Drawer(onClose) {
+    PilotContent(browser.pilot, words, browser.current != null, { browser.open(it) }, onClose)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PilotContent(pilot: Pilot, words: String, onPage: Boolean, open: (String) -> Unit, onClose: () -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp)) {
+    var setting by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Pilot", Modifier.semantics { heading() }, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+            Text(if (pilot.ready && !setting) "Say what you want done. Watch it happen." else "Choose who does the thinking", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (pilot.ready) TextButton({ setting = !setting }) { Text(if (setting) "Back" else pilot.maker!!.label) }
+    }
+    if (pilot.ready && !setting) Goal(pilot, words, onPage, onClose) else Setup(pilot, { onClose(); open(it) }, { onClose(); pilot.signIn() }) { setting = false }
+}
+
+@Composable
+private fun Goal(pilot: Pilot, words: String, onPage: Boolean, onClose: () -> Unit) {
+    var text by remember { mutableStateOf(words) }
+    fun go(goal: String, aloud: Boolean = false) { if (goal.isBlank()) return; onClose(); pilot.start(goal, aloud) }
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { go(it, true) } }
+    var silent by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Find a quiet hotel in Goa under ₹4,000") }, shape = MaterialTheme.shapes.extraLarge, maxLines = 5,
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go(text) }),
+        trailingIcon = {
+            if (text.isBlank() && !silent) IconButton({ runCatching { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }.onFailure { silent = true } }) { Icon(Glyphs.Mic, "Speak") }
+        },
+    )
+    Button({ go(text) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank()) { Text("Fly") }
+    val ideas = (if (onPage) listOf("Sum up this page in five points", "What is the catch here?") else emptyList()) + pilot.recent.filter { it != words }.take(3)
+    if (ideas.isNotEmpty()) Group(if (onPage) "Try" else "Again") { ideas.forEach { Line(it, onClick = { go(it) }) } }
+    Text("${pilot.maker!!.label} gets your request and the text of the pages Pilot works on. It asks before it buys, sends or deletes, and leaves passwords and cards to you. It can make mistakes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, onDone: () -> Unit) {
+    var picked by remember { mutableStateOf<Maker?>(null) }
+    var key by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf(pilot.address()) }
+    val had = remember { pilot.maker to pilot.model }
+    LaunchedEffect(pilot.maker, pilot.busy) { if (!pilot.busy && pilot.maker != null && pilot.maker == picked && pilot.trouble == null && had.first != pilot.maker) onDone() }
+    LaunchedEffect(Unit) { pilot.trouble = null; pilot.loadModels() }
+    Group {
+        Maker.entries.forEach { m ->
+            Line(m.label, m.detail, { if (m == Maker.CHATGPT && pilot.maker != m) signIn() else { picked = if (picked == m) null else m; key = ""; pilot.trouble = null } }, on = pilot.maker == m) { if (pilot.maker == m) Icon(Icons.Default.Check, "In use", tint = MaterialTheme.colorScheme.primary) }
+        }
+    }
+    val m = picked
+    if (m != null && m != Maker.CHATGPT) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (m == Maker.OWN) OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Address") }, singleLine = true, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
+        OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text(if (m == Maker.OWN) "Key, if it needs one" else "${m.label.removeSuffix(" key")} API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button({ pilot.useKey(m, key, address) }, enabled = !pilot.busy) { Text("Connect") }
+            if (m.keys.isNotEmpty()) TextButton({ open(m.keys) }) { Text("Get a key") }
+            if (pilot.busy) LoadingIndicator(Modifier.size(32.dp))
+        }
+        pilot.trouble?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
+        Text("Kept on this phone, locked by its secure hardware.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (pilot.maker != null) {
+        if (pilot.models.isNotEmpty()) Group("Model") { pilot.models.take(12).forEach { id -> Line(id, onClick = { pilot.choose(id) }, on = pilot.model == id) { if (pilot.model == id) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } } }
+        TextButton({ pilot.disconnect() }) { Text(if (pilot.maker == Maker.CHATGPT) "Sign out of ChatGPT" else "Forget this key", color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** What Pilot is doing, above the dock. The page stays in view, and Stop is always there. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PilotBar(flight: Flight, modifier: Modifier, onStop: () -> Unit, onAgain: () -> Unit, onCopy: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Pane(modifier.appear().fillMaxWidth(), 28f, lift = 12.dp, inner = Modifier.animateContentSize(spring(Spring.DampingRatioNoBouncy, 900f))) {
+        val q = flight.question
+        when {
+            flight.over -> Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+                SelectionContainer(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Polite }) { Text(flight.result.orEmpty(), Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge, color = if (flight.failed) scheme.error else scheme.onSurface) }
+                Row(Modifier.fillMaxWidth(), Arrangement.End, Alignment.CenterVertically) {
+                    if (!flight.failed) TextButton({ onCopy(flight.result.orEmpty()) }) { Text("Copy") }
+                    TextButton(onAgain) { Text(if (flight.failed) "Try again" else "Ask more") }
+                    TextButton(onStop) { Text("Close") }
+                }
+            }
+            q != null -> Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(12.dp)) {
+                Text(q.text, Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Assertive }, style = MaterialTheme.typography.titleMedium)
+                if (q.kind == Question.Kind.ANSWER) {
+                    var text by remember(q) { mutableStateOf("") }
+                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) q.answer(text) }))
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { FilledTonalButton(onStop, Modifier.weight(1f)) { Text("Stop") }; Button({ q.answer(text) }, Modifier.weight(1f), text.isNotBlank()) { Text("Answer") } }
+                } else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton({ if (q.kind == Question.Kind.YOURS) onStop() else q.answer(null) }, Modifier.weight(1f)) { Text(if (q.kind == Question.Kind.YOURS) "Stop" else "Don't") }
+                    Button({ q.answer("yes") }, Modifier.weight(1f)) { Text(if (q.kind == Question.Kind.YOURS) "Continue" else "Allow") }
+                }
+            }
+            else -> Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                LoadingIndicator(Modifier.size(36.dp))
+                AnimatedContent(flight.steps.lastOrNull() ?: "Looking at the page", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, { fadeIn(tween(160)) togetherWith fadeOut(tween(90)) }, label = "step") { Text(it, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                IconButton(onStop) { Icon(Icons.Default.Close, "Stop Pilot") }
+            }
+        }
+    }
+}

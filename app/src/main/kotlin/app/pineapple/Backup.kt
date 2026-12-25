@@ -12,7 +12,8 @@ import java.util.zip.ZipOutputStream
 /** The app's whole private folder, minus what it can rebuild, as one locked file. */
 object Backup {
     private val PARTS = listOf("files", "databases", "shared_prefs")
-    private val SKIP = setOf("cache2", "startupCache", "shader-cache", "Crash Reports", "crashes", "minidumps", "saved-telemetry-pings", "datareporting", "lock", ".parentlock", "profileInstalled")
+    // pilot.xml holds keys only this phone can unlock.
+    private val SKIP = setOf("cache2", "startupCache", "shader-cache", "Crash Reports", "crashes", "minidumps", "saved-telemetry-pings", "datareporting", "lock", ".parentlock", "profileInstalled", "pilot.xml")
     private const val MARK = "pineapple-backup-1"
 
     fun write(data: File, out: OutputStream, password: CharArray) = ZipOutputStream(Vault.lock(out, password)).use { zip ->

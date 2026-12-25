@@ -12,6 +12,9 @@ Pineapple runs on GeckoView, the engine of Firefox for Android, so it can carry 
 - **Private tabs are private from each other.** Each has its own cookies, locks when you leave, and can burn with everything it stored.
 - **Spaces.** Sets of tabs with their own color, favorites and, if you like, their own sign-ins.
 - **Search finds what you read.** Every key searches your whole history, and pages can be found by what they said, all on the phone.
+- **Pilot does it for you.** Say what you want, and it works the pages in front of you with ChatGPT, Claude, Gemini or your own model. It asks before anything that counts.
+- **Glass, if you like it.** Real refraction of the live page, or calm Material. One switch.
+- **Tor in private tabs**, built in and free.
 - **Nothing about you is collected.** No account, server or analytics. [Privacy](docs/privacy.md) lists every address it contacts.
 
 [Using Pineapple](docs/using.md) covers the rest: shortcuts, link previews, reader, translation, downloads, add-ons, moving in from Chrome.
@@ -68,6 +71,7 @@ YouTube video is fetched signed out, the way its headset app asks. That is outsi
 | Mozilla GeckoView | MPL 2.0 |
 | uBlock Origin | GPL 3.0 |
 | AndroidX | Apache 2.0 |
+| Tor, through tor-android | BSD 3-Clause |
 | nextlib, with FFmpeg and dav1d | GPL 3.0, LGPL 2.1 or later, BSD |
 | jni and memchr (Rust) | MIT or Apache 2.0 |
 

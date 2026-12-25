@@ -46,6 +46,8 @@ class Engine(context: Context) {
     /** Opens a tab for an extension and returns its session, which the engine then opens. */
     var openTab: ((String) -> GeckoSession)? = null
     var onOptions: (() -> Unit)? = null
+    /** How much a page should leave free below its end, in its own pixels. */
+    var room = 0
     private var helper: WebExtension? = null
     private var action: WebExtension.Action? = null
     private val attached = HashMap<GeckoSession, Tab>()
@@ -57,7 +59,7 @@ class Engine(context: Context) {
 
     init {
         val controller = runtime.webExtensionController
-        controller.ensureBuiltIn("resource://android/assets/helper/", "helper@pineapple.app").accept({ helper = it; attached.forEach { (s, t) -> listen(s, t) }; started() }, { started() })
+        controller.ensureBuiltIn("resource://android/assets/helper/", "helper@pineapple.app").accept({ helper = it; it?.let(::hear); attached.forEach { (s, t) -> listen(s, t) }; started() }, { started() })
         controller.ensureBuiltIn("resource://android/assets/ublock/", "uBlock0@raymondhill.net").accept(
             { ext ->
                 // Changing this restarts the extension, so it happens once, before any page opens.
@@ -98,10 +100,12 @@ class Engine(context: Context) {
                 override fun onConnect(port: WebExtension.Port) {
                     if (!port.sender.isTopLevel) return
                     tab.port = port
+                    if (room > 0) port.postMessage(JSONObject().put("type", "room").put("height", room))
                     port.setDelegate(object : WebExtension.PortDelegate {
                         override fun onPortMessage(message: Any, from: WebExtension.Port) {
                             val m = message as? JSONObject ?: return
                             if (m.optString("type") == "time" && tab.port == from) { tab.onTime?.invoke(m.optDouble("at", 0.0)); return }
+                            if (m.optString("type") == "seen" || m.optString("type") == "acted") { if (tab.port == from) tab.onPilot?.invoke(m, from.sender.url); return }
                             val lines = m.optJSONArray("text") ?: return
                             // The address comes from the engine, not from the page.
                             if (tab.port == from) texts[tab.id]?.invoke(from.sender.url, m.optString("title"), List(lines.length()) { lines.optString(it) })
@@ -141,6 +145,33 @@ class Engine(context: Context) {
         override fun onBrowserAction(e: WebExtension, s: GeckoSession?, a: WebExtension.Action) { action = a }
         override fun onTogglePopup(e: WebExtension, a: WebExtension.Action) = openPanel()
         override fun onOpenPopup(e: WebExtension, a: WebExtension.Action) = openPanel()
+    }
+
+    /** The helper's own line to the app, for what isn't about one page. */
+    private var line: WebExtension.Port? = null
+    private var turn = 0
+    private var tor: JSONObject? = null
+    private var torSet: (() -> Unit)? = null
+
+    private fun hear(ext: WebExtension) = ext.setMessageDelegate(object : WebExtension.MessageDelegate {
+        override fun onConnect(port: WebExtension.Port) {
+            line = port
+            port.setDelegate(object : WebExtension.PortDelegate {
+                override fun onPortMessage(message: Any, from: WebExtension.Port) { if ((message as? JSONObject)?.optInt("turn") == turn) { torSet?.invoke(); torSet = null } }
+                override fun onDisconnect(from: WebExtension.Port) { if (line == from) line = null }
+            })
+            tor?.let { port.postMessage(it) }
+        }
+    }, "pineapple")
+
+    /** Sends private tabs through Tor at [port], or nowhere while it is 0. [done] runs once that is in force. */
+    @OptIn(org.mozilla.geckoview.ExperimentalGeckoViewApi::class)
+    fun routeTor(on: Boolean, port: Int, done: () -> Unit) {
+        // Three ways a page could show the real address around a proxy.
+        fun pref(name: String, value: Boolean) = org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref(name, value, org.mozilla.geckoview.GeckoPreferenceController.PREF_BRANCH_USER)
+        pref("media.peerconnection.ice.proxy_only_if_pbmode", on); pref("network.dns.disablePrefetch", on); pref("network.proxy.failover_direct", !on)
+        torSet = done
+        tor = JSONObject().put("type", "tor").put("on", on).put("port", port).put("turn", ++turn).also { line?.postMessage(it) }
     }
 
     /** Tells extensions which tab is in front, so uBlock's panel describes the right page. */

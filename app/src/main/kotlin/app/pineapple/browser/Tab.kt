@@ -62,6 +62,8 @@ class Tab(info: TabInfo) {
     var video by mutableStateOf<app.pineapple.core.Stream?>(null)
     /** Waiting for the page to say where its video is up to. */
     var onTime: ((Double) -> Unit)? = null
+    /** Pilot waiting for the page's answer, with the address the engine says it came from. */
+    var onPilot: ((org.json.JSONObject, String) -> Unit)? = null
     /** How long the page took, once it has finished. */
     var speed by mutableStateOf<String?>(null)
     /** How many passages are new since the last visit. */

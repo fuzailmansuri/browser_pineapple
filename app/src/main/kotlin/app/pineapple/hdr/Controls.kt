@@ -57,8 +57,10 @@ import androidx.compose.ui.unit.dp
 import app.pineapple.ui.FilledIconButton
 import app.pineapple.ui.Glyphs
 import app.pineapple.Transfers
+import app.pineapple.ui.Group
 import app.pineapple.ui.Header
 import app.pineapple.ui.IconButton
+import app.pineapple.ui.Line
 import app.pineapple.ui.PineappleTheme
 import app.pineapple.ui.appear
 
@@ -166,6 +168,12 @@ internal fun <T> Chips(title: String, all: List<T>, now: T?, label: (T) -> Strin
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { all.forEach { FilterChip(it == now, { onPick(it) }, { Text(label(it)) }) } }
 }
 
+/** Every quality the video can be saved in. */
+@Composable
+internal fun ColumnScope.SaveOptions(choices: List<Choice>, onPick: (Choice) -> Unit) = Group("Download", "Saved to Downloads, in the original quality. Keep to videos you have the right to save.") {
+    choices.forEach { c -> Line(c.label, onClick = { onPick(c) }) }
+}
+
 /** The controls over nothing, for the screenshot tests. */
 @Composable
 internal fun PlayerPreview(open: Panel?) = Box(Modifier.fillMaxSize()) {
@@ -173,6 +181,6 @@ internal fun PlayerPreview(open: Panel?) = Box(Modifier.fillMaxSize()) {
     val o = androidx.compose.runtime.remember { sampleOptions() }
     val act = object : Actions {}
     if (open != null) SidePanel({}, Modifier.align(Alignment.CenterEnd)) {
-        when (open) { Panel.Captions -> CaptionOptions(o, act); Panel.Sound -> SoundOptions(o, act); Panel.Details -> Details(o, act); else -> MainOptions(o, Abilities(softer = true, skips = true, hdr = true), act) }
+        when (open) { is Panel.Save -> SaveOptions(open.choices) {}; Panel.Captions -> CaptionOptions(o, act); Panel.Sound -> SoundOptions(o, act); Panel.Details -> Details(o, act); else -> MainOptions(o, Abilities(softer = true, skips = true, hdr = true), act) }
     } else HintPill(Hint("64%", Glyphs.Sun, 0.64f), Modifier.align(Alignment.TopCenter))
 }

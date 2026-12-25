@@ -28,6 +28,11 @@ class PrivateRules(private val context: Context, private val prefs: SharedPrefer
         private set
     fun chooseBurnAfter(minutes: Int) { burnAfter = minutes; prefs.edit().putInt("privateBurn", minutes).apply() }
 
+    /** Private tabs go through Tor. */
+    var tor by mutableStateOf(prefs.getBoolean("privateTor", false))
+        private set
+    fun chooseTor(on: Boolean) { tor = on; prefs.edit().putBoolean("privateTor", on).apply() }
+
     private var leftAt = 0L
     private val canLock get() = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
 

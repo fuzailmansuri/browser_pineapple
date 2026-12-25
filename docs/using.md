@@ -33,12 +33,30 @@ Select words on a page and tap **Search** to look them up in a new tab. Going ba
 
 Each has its own cookies, so signing in on one tells the others nothing. They lock when you leave, stay out of screenshots and the recent apps view, and open secure pages only. **Burn** closes them all and clears anything you copied from them; they can also burn by themselves after a time away. Any open page can be made private, which takes it out of your history.
 
+**Tor** hides your address in private tabs by passing pages through three volunteers around the world. It is free and slower, and some sites refuse it. If your safety depends on it, use Tor Browser.
+
 ## Reading
 
 - **Reader** shows just the words, and can read them aloud.
 - **Translate** works on the phone; the page isn't sent anywhere.
 - **Save for later** keeps a page's words for reading offline.
 - **Save as a picture** or **as PDF** keeps the whole page in Downloads.
+
+## Pilot
+
+Open the menu, tap **Pilot**, and say what you want done: "find a quiet hotel in Goa under 4,000 and open it", "what is the catch here?". A pointer shows every tap, and Stop is always on screen.
+
+It asks before it buys, sends, publishes, deletes, agrees to something, or opens a site you never mentioned. Passwords and cards stay yours to fill in. It reaches only this browser, and not private tabs. It can make mistakes.
+
+Connect one of these first:
+
+- **ChatGPT:** sign in and use the plan you have.
+- **Claude, Gemini, OpenAI, OpenRouter:** paste an API key. Claude and Google plans can't be used in other apps; their makers don't allow it.
+- **Your own model:** the address of Ollama, LM Studio or llama.cpp, on the phone or your network.
+
+## Glass
+
+Settings, Look. **Clear** shows the most of the page, **tinted** is easier to read. The bar floats over the page and gathers into one drop while you read on. Glass uses a little more battery than Material.
 
 ## Video and photos
 

@@ -1,0 +1,66 @@
+package app.pineapple
+
+import app.pineapple.pilot.Brain
+import app.pineapple.pilot.BrainError
+import app.pineapple.pilot.ChatGpt
+import app.pineapple.pilot.Maker
+import app.pineapple.pilot.Pilot
+import app.pineapple.browser.Tor
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class)
+class PilotTest {
+    @Test fun pilotReadsReplies() {
+        assertEquals("click", Pilot.parse("{\"act\":\"click\",\"id\":3}")!!.act)
+        val m = Pilot.parse("Sure {here}!\n```json\n{\"say\":\"Typing\",\"act\":\"type\",\"id\":2,\"text\":\"a } \\\" {b\",\"enter\":true}\n``` done")!!
+        assertEquals("a } \" {b", m.text); assertEquals(2, m.id); assertTrue(m.enter)
+        assertEquals("", Pilot.parse("{\"act\":\"back\",\"text\":null}")!!.text)
+        for (bad in listOf("", "no", "{\"act\":\"cl", "{}", "{\"say\":\"x\"}")) assertNull(bad, Pilot.parse(bad))
+    }
+
+    @Test fun aCutAnswerIsNeverAStep() {
+        val b = Brain(Maker.CHATGPT, "https://x", "m") { "k" }
+        val d = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"{}\"}"
+        assertEquals("{}", b.streamed(sequenceOf("event: x", d, "", "data: {\"type\":\"response.completed\"}")))
+        assertThrows(BrainError::class.java) { b.streamed(sequenceOf(d)) }
+        assertThrows(BrainError::class.java) { b.streamed(sequenceOf(d, "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"Limit\"}}}")) }
+    }
+
+    @Test fun everyMakerGetsItsOwnShape() {
+        fun body(m: Maker) = Brain(m, "https://x", "m") { null }.body("S", "P")
+        assertEquals("S", body(Maker.CLAUDE).getString("system")); assertEquals("S", body(Maker.CHATGPT).getString("instructions"))
+        assertEquals(false, body(Maker.CHATGPT).getBoolean("store")); assertEquals(2, body(Maker.OWN).getJSONArray("messages").length())
+        val claude = Brain(Maker.CLAUDE, "https://x", "m") { null }
+        assertEquals("ab", claude.answer(JSONObject("{\"content\":[{\"type\":\"thinking\",\"thinking\":\"z\"},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"b\"}]}")))
+        assertEquals("", Brain(Maker.OWN, "http://x", "m") { null }.answer(JSONObject("{\"choices\":[{\"message\":{\"content\":null}}]}")))
+        val list = JSONObject("{\"data\":[{\"id\":\"models/gemini-9-pro\"},{\"id\":\"models/gemini-9-flash\"},{\"id\":\"models/gemini-embedding\"}]}")
+        assertEquals(listOf("gemini-9-flash", "gemini-9-pro"), Brain(Maker.GEMINI, "https://x", "m") { null }.listed(list))
+    }
+
+    @Test fun keysStayHome() {
+        val e = assertThrows(BrainError::class.java) { Brain(Maker.OWN, "http://192.168.1.4:1234/v1", "m") { "key" }.models() }
+        assertTrue(e.message!!.contains("not sent"))
+    }
+
+    @Test fun onlyOurOwnSignInIsAccepted() {
+        fun at(q: String) = ChatGpt.callback("GET /auth/callback?$q HTTP/1.1", "S")
+        assertEquals("C" to "app_1", at("code=C&state=S&client_id=app_1"))
+        assertEquals("C" to null, at("code=C&state=S"))
+        assertEquals(null to null, at("error=access_denied&state=S"))
+        for (bad in listOf("code=C&state=T", "code=C", "state=S", "code=C&code=D&state=S", "code=C&state=S&client_id=a%20b")) assertNull(bad, at(bad))
+        assertNull(ChatGpt.callback("POST /auth/callback?code=C&state=S HTTP/1.1", "S"))
+    }
+
+    @Test fun torProgress() {
+        assertEquals(45, Tor.percent("NOTICE BOOTSTRAP PROGRESS=45 TAG=requesting_descriptors SUMMARY=\"x\"")); assertEquals(0, Tor.percent(null)); assertEquals(0, Tor.percent("no"))
+    }
+}

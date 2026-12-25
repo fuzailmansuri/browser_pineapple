@@ -1,3 +1,14 @@
+// Private tabs through Tor. The app says when; until Tor is up they lead nowhere rather than out in the open.
+let tor = { on: false, port: 0 };
+browser.proxy.onRequest.addListener(
+  d => !tor.on || !(d.incognito ?? true) ? { type: "direct" }
+    // Each tab gets its own name, and Tor gives each name its own path. Port 9 never answers.
+    : [{ type: "socks", host: "127.0.0.1", port: tor.port || 9, proxyDNS: true, username: "tab" + d.tabId, password: "pineapple", failoverTimeout: 1 }],
+  { urls: ["<all_urls>"] },
+);
+const app = browser.runtime.connectNative("pineapple");
+app.onMessage.addListener(m => { if (m.type === "tor") { tor = { on: m.on, port: m.port }; app.postMessage({ type: "tor", turn: m.turn }); } });
+
 // Finds the stream behind a page's video on any site, by the playlists the page itself loads.
 const KEEP = ["cookie", "referer", "origin", "user-agent", "authorization", "accept-language"];
 const sent = new Map();   // request id -> headers, while a request is running
