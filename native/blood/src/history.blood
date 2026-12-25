@@ -1,0 +1,160 @@
+/// All visited pages, held ready to search. The Rust in `native/src/lib.rs` is the reference: every answer must equal its.
+namespace pineapple
+
+priv const WEEK: f64 = 604_800_000.0
+
+@derive(Copy)
+priv struct Page {
+    id: i64
+    /// Where this page is in `Index.text`: lower-case address, line break, lower-case title, line break.
+    start: u64
+    end: u64
+    host_start: u64
+    host_end: u64
+    title: u64
+    count: i32
+    last: i64
+    /// Replaced or removed; skipped until the next clean-up.
+    gone: bool = false
+}
+
+/// All text sits in one block, in the order of `pages`, so a search is a single pass over memory.
+priv struct Index {
+    text: std.bytes.Bytes
+    pages: Vec<Page>
+    at: Map<i64, u64>
+    /// The page being put, kept to reuse its memory.
+    draft: std.bytes.Bytes
+    /// The rows [[rank]] found last.
+    hits: Vec<i64>
+}
+
+/// Both numbers are inverted, so that the best match is the least one.
+@derive(Copy, Eq, Ord)
+priv struct Hit { score: i64, last: i64, id: i64 }
+
+/// The C library's logarithm, as Rust uses, so that scores are equal to the last bit.
+pub extern service Libm { fn log(x: f64) -> f64 = "log"; }
+
+priv fn new_index() -> Index {
+    Index { text: std.bytes.Bytes.new(), pages: [], at: Map.new(), draft: std.bytes.Bytes.new(), hits: [] }
+}
+
+priv fn begins(s: [u8], q: [u8]) -> bool { s.len() >= q.len() && s[0..q.len()] == q }
+
+priv fn has(s: [u8], b: u8) -> bool { std.bytes.find_byte(s, 0, s.len(), b) < s.len() }
+
+/// The host without a leading `www.`, as `Urls.host` does it.
+priv fn host(url: [u8]) -> (u64, u64) {
+    let scheme = std.bytes.find(url, 0, url.len(), b"://")
+    if scheme == url.len() { return (0, 0) }
+    let start = scheme + 3
+    let end = start
+    while end < url.len() && url[end] != '/' && url[end] != '?' && url[end] != '#' {
+        end += 1
+        if url[end - 1] == '@' { start = end }
+    }
+    end = std.bytes.find_byte(url, start, end, ':')
+    if begins(url[start..end], b"www.") { start += 4 }
+    (start, end)
+}
+
+priv fn put(mut index: Index, id: i64, url: [u8], title: [u8], count: i32, last: i64) {
+    let draft = std.mem.take(mut index.draft)
+    draft.clear()
+    push_text(mut draft, url)
+    let (host_start, host_end) = host(draft.view_of())
+    draft.push_byte('\n')
+    let from = draft.len()
+    push_text(mut draft, title)
+    draft.push_byte('\n')
+    if !revisit(mut index, id, draft.view_of(), from, count, last) {
+        remove(mut index, id)
+        let start = index.text.len()
+        index.text.push_bytes(draft.view_of())
+        index.at.insert(id, index.pages.len())
+        index.pages.push(Page {
+            id, start, end: index.text.len(), host_start: start + host_start, host_end: start + host_end,
+            title: start + from, count, last,
+        })
+    }
+    index.draft = move draft
+}
+
+/// A repeat visit usually changes only the numbers.
+priv fn revisit(mut index: Index, id: i64, text: [u8], title: u64, count: i32, last: i64) -> bool {
+    let .Some(i) = index.at.lookup(id) else { return false }
+    let p = index.pages[i]
+    if p.title - p.start != title || index.text.view_range(p.start, p.end) != text { return false }
+    index.pages[i].count = count
+    index.pages[i].last = last
+    true
+}
+
+priv fn remove(mut index: Index, id: i64) {
+    let .Some(i) = index.at.remove(id) else { return }
+    index.pages[i].gone = true
+    if index.pages.len() > 1000 && index.pages.len() > index.at.len() * 2 { tidy(mut index) }
+}
+
+priv fn tidy(mut index: Index) {
+    let text = std.bytes.Bytes.new()
+    index.pages.retain { p => !p.gone }
+    for i in 0..index.pages.len() {
+        let p = index.pages[i]
+        let back = p.start - text.len()
+        text.push_bytes(index.text.view_range(p.start, p.end))
+        index.pages[i] = Page {
+            start: p.start - back, end: p.end - back, host_start: p.host_start - back, host_end: p.host_end - back,
+            title: p.title - back, ..p
+        }
+        index.at.insert(p.id, i)
+    }
+    index.text = move text
+}
+
+/// Fills `index.hits`: host prefix beats word prefix beats substring, then frequency and recency.
+priv fn rank(mut index: Index, query: [u8], now: i64, limit: u64) needs { Libm } {
+    index.hits.clear()
+    let q = lower_query(query)
+    if limit == 0 || q.is_empty() || has(q, '\n') { return }
+    let one_word = !(has(q, ' ') || has(q, '-') || has(q, '|'))
+    let best = std.BinaryHeap.new<Hit>()
+    let text = index.text.view_of()
+    let i: u64 = 0
+    let from: u64 = 0
+    loop {
+        let at = std.bytes.find(text, from, text.len(), q)
+        if at == text.len() { break }
+        while index.pages[i].end <= at { i += 1 }
+        let p = index.pages[i]
+        from = p.end
+        if p.gone { continue }
+        let kind = if begins(text[p.host_start..p.host_end], q) { 8.0 }
+            else if one_word && begins_word(text[p.title..p.end], q) { 4.0 }
+            else { 2.0 }
+        let hit = Hit { score: ~order(kind * worth(p, now)), last: ~p.last, id: p.id }
+        if best.len() < limit { best.push(hit) }
+        else if best.peek_view() is .Some(worst) && hit < worst { let _ = best.replace_top(hit) }
+    }
+    for h in best.into_sorted_vec() { index.hits.push(h.id) }
+}
+
+priv fn begins_word(s: [u8], q: [u8]) -> bool {
+    if begins(s, q) { return true }
+    for i in 0..s.len() {
+        if (s[i] == ' ' || s[i] == '-' || s[i] == '|') && begins(s[i + 1..], q) { return true }
+    }
+    false
+}
+
+priv fn worth(p: Page, now: i64) -> f64 needs { Libm } {
+    let age: i64 = if now <= p.last { 0 } else { now.checked_sub(p.last) ?? std.i64.MAX }
+    1.0 + Libm.log(1.0 + p.count.to_f64()) / (1.0 + age.to_f64() / WEEK)
+}
+
+/// A number that sorts as Rust's `f64::total_cmp` does. An import can overflow a count, and then the score isn't a number.
+priv fn order(x: f64) -> i64 {
+    let bits = x.to_bits().to_i64()
+    bits ^ ((bits >> 63).to_u64() >> 1).to_i64()
+}

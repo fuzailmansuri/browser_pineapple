@@ -1,0 +1,39 @@
+/// What C and the comparison call. A trap returns 0 and leaves the index checked out of `std.hot`, so it is never used
+/// again: every later call finds nothing and returns 0 as well. So 0 always means broken, and success is never 0.
+namespace pineapple
+
+pub extern service Shim { fn load(vm: u64) -> i32 = "pineapple_load"; }
+
+@export("JNI_OnLoad")
+pub fn on_load(vm: u64, _reserved: u64) -> i32 needs { Shim } { Shim.load(vm) }
+
+@export("pineapple_create")
+pub fn c_create() -> u64 { std.hot.box_new_shared<Index>(new_index()) }
+
+@export("pineapple_free")
+pub fn c_free(index: u64) { let _ = std.hot.try_box_drop<Index>(index) }
+
+@export("pineapple_put")
+pub fn c_put(index: u64, id: i64, url: [u8], title: [u8], count: i32, last: i64) -> bool {
+    std.hot.try_with_box_mut<Index, ()>(index) { mut x => put(mut x, id, url, title, count, last) }.is_some()
+}
+
+@export("pineapple_remove")
+pub fn c_remove(index: u64, id: i64) -> bool {
+    std.hot.try_with_box_mut<Index, ()>(index) { mut x => remove(mut x, id) }.is_some()
+}
+
+/// One more than the number of rows found, which [[c_hits]] then copies out.
+@export("pineapple_rank")
+pub fn c_rank(index: u64, query: [u8], now: i64, limit: i32) -> u64 needs { Libm } {
+    std.hot.try_with_box_mut<Index, u64>(index) { mut x =>
+        rank(mut x, query, now, if limit > 0 { limit.to_u64() } else { 0 })
+        x.hits.len() + 1
+    }.unwrap_or(0)
+}
+
+@export("pineapple_hits")
+pub fn c_hits(index: u64, mut out: [i64]) -> bool {
+    let .Some(found) = std.hot.try_with_box_mut<Index, Vec<i64>>(index) { mut x => std.mem.take(mut x.hits) } else { return false }
+    std.slice.copy_from(mut out, found.view_of()) == found.len()
+}

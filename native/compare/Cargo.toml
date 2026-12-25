@@ -1,0 +1,17 @@
+[package]
+name = "compare"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+jni = { version = "0.21.1", default-features = false }
+memchr = "2"
+libloading = "0.8"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[workspace]

@@ -1,0 +1,10 @@
+Package {
+    name: "pineapple"
+    src: "src"
+    toolchain: "0.0.23"
+    caps: []
+    ffi: Ffi {
+        symbols: ["JNI_OnLoad", "pineapple_*", "log"]
+        common: Link { c_sources: ["src/jni.c"], c_flags: ["-Wall", "-Wextra", "-Werror"], libs: ["m"] }
+    }
+}

@@ -1,0 +1,11 @@
+namespace pineapple
+
+/// Lets the comparison reach [[trimmed]] and [[push_lower]] directly. Returns the length plus one, or 0 after a trap.
+@export("pineapple_lower")
+pub fn test_lower(s: [u8], mut out: [u8]) -> u64 {
+    let low = std.bytes.Bytes.new()
+    let (from, to) = trimmed(s)
+    push_lower(mut low, s[from..to])
+    for i in 0..low.len() { out[i] = low.byte(i) }
+    low.len() + 1
+}

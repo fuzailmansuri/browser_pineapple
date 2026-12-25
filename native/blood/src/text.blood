@@ -1,0 +1,131 @@
+namespace pineapple
+
+@derive(Copy)
+priv struct Shift { first: u32, last: u32, step: u32, add: i32 }
+
+@derive(Copy)
+priv struct Range { first: u32, last: u32 }
+
+@derive(Copy)
+priv struct Scalar { code: u32, len: u64 }
+
+/// The scalar at `s[i]`, or Java's surrogate. `s` must be well formed, as Java's strings and the output of [[decode]] are.
+@overflow(wrap)
+priv fn scalar(s: [u8], i: u64) -> Scalar {
+    let a = s[i].to_u32()
+    if a < 0x80 { return Scalar { code: a, len: 1 } }
+    let b = (s[i + 1] & 63).to_u32()
+    if a < 0xe0 { return Scalar { code: (a & 31) << 6 | b, len: 2 } }
+    let c = (s[i + 2] & 63).to_u32()
+    if a < 0xf0 { return Scalar { code: (a & 15) << 12 | b << 6 | c, len: 3 } }
+    Scalar { code: (a & 7) << 18 | b << 12 | c << 6 | (s[i + 3] & 63).to_u32(), len: 4 }
+}
+
+/// The scalar that ends just before `s[end]`.
+priv fn scalar_before(s: [u8], end: u64) -> Scalar {
+    let i = end - 1
+    while s[i] & 0xc0 == 0x80 { i -= 1 }
+    scalar(s, i)
+}
+
+priv fn within(ranges: [Range], c: u32) -> bool {
+    let from: u64 = 0
+    let to = ranges.len()
+    while from < to {
+        let mid = (from + to) / 2
+        if ranges[mid].last < c { from = mid + 1 } else { to = mid }
+    }
+    from < ranges.len() && ranges[from].first <= c
+}
+
+priv fn lower_scalar(c: u32) -> u32 {
+    let from: u64 = 0
+    let to = LOWER.len()
+    while from < to {
+        let mid = (from + to) / 2
+        if LOWER[mid].last < c { from = mid + 1 } else { to = mid }
+    }
+    if from == LOWER.len() { return c }
+    let s = LOWER[from]
+    if s.first <= c && (c - s.first) % s.step == 0 { (c.to_i32() + s.add).to_u32() } else { c }
+}
+
+/// Whether the sigma at `s[at]` ends a word: a letter before it and none after, not counting marks in between.
+priv fn ends_word(s: [u8], at: u64) -> bool {
+    let i = at
+    while i > 0 && within(CASE_IGNORABLE, scalar_before(s, i).code) { i -= scalar_before(s, i).len }
+    if i == 0 || !within(CASED, scalar_before(s, i).code) { return false }
+    i = at + 2
+    while i < s.len() && within(CASE_IGNORABLE, scalar(s, i).code) { i += scalar(s, i).len }
+    i == s.len() || !within(CASED, scalar(s, i).code)
+}
+
+/// Adds `s` in lower case, exactly as Rust's `to_lowercase` does.
+priv fn push_lower(mut out: std.bytes.Bytes, s: [u8]) {
+    if s.is_ascii() {
+        let from = out.len()
+        out.push_bytes(s)
+        let new = out.slice_mut(from, out.len())
+        for b in mut new { if b >= 'A' && b <= 'Z' { b |= 0x20 } }
+        return
+    }
+    let i: u64 = 0
+    while i < s.len() {
+        let c = scalar(s, i)
+        // Two characters come out of one, the only case of it: a dotted capital I.
+        if c.code == 0x130 { out.push_str("i\u{307}") }
+        else if c.code == 0x3a3 { let _ = out.push_scalar(if ends_word(s, i) { 0x3c2 } else { 0x3c3 }) }
+        else { let _ = out.push_scalar(lower_scalar(c.code)) }
+        i += c.len
+    }
+}
+
+/// Where the text of `s` starts and ends without white space around it, as Rust's `trim` does.
+priv fn trimmed(s: [u8]) -> (u64, u64) {
+    let from: u64 = 0
+    let to = s.len()
+    while from < to && within(SPACE, scalar(s, from).code) { from += scalar(s, from).len }
+    while to > from && within(SPACE, scalar_before(s, to).code) { to -= scalar_before(s, to).len }
+    (from, to)
+}
+
+/// Adds what Java wrote as `s`, in lower case.
+priv fn push_text(mut out: std.bytes.Bytes, s: [u8]) {
+    if s.is_valid_utf8() { push_lower(mut out, s) } else { push_lower(mut out, decode(s).view_of()) }
+}
+
+priv fn lower_query(query: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let s = decode(query)
+    let (from, to) = trimmed(s.view_of())
+    push_lower(mut out, s.view_range(from, to))
+    out
+}
+
+/// Turns Java's modified UTF-8 into UTF-8: U+0000 comes as two bytes and an emoji as two surrogates.
+/// As in Rust's `jni`, a surrogate without its other half, or an emoji already in UTF-8, makes every byte that isn't UTF-8 a replacement character.
+priv fn decode(s: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    if s.is_valid_utf8() { out.push_bytes(s); return out }
+    let i: u64 = 0
+    while i < s.len() {
+        let c = scalar(s, i)
+        i += c.len
+        if c.len == 4 { return lossy(s) }
+        if c.code >= 0xd800 && c.code < 0xe000 {
+            if i == s.len() { return lossy(s) }
+            let low = scalar(s, i)
+            if c.code >= 0xdc00 || low.code < 0xdc00 || low.code >= 0xe000 { return lossy(s) }
+            c.code = 0x10000 + ((c.code - 0xd800) << 10) + (low.code - 0xdc00)
+            i += low.len
+        }
+        let _ = out.push_scalar(c.code)
+    }
+    out
+}
+
+priv fn lossy(s: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_str(std.text.from_utf8_lossy(s))
+    out
+}
