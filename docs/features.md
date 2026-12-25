@@ -45,13 +45,13 @@ The interface itself stays black in the emulator, so `E` covers what the engine 
 | Save as PDF | Short page | E |
 | | Very long page, storage full | - |
 | HDR player | Which formats count as HDR | T `manifestKeepsHdrOnly`, `tenBit`; brightness P |
-| Every common video format | Phone's own decoder first; built-in software one when it has none or it fails; a stream only software can play is never labeled HDR, and never picked over one the phone can show in HDR; slow phone is told to lower the quality | T `labelsTellTheTruth`; formats - |
+| Every common video format | Phone's own decoder first; built-in software one when it has none or it fails; a stream only software can play is never labeled HDR, and never picked over one the phone can show in HDR; slow phone is told to lower the quality | T `labelsTellTheTruth`; MPEG-2, AV1, H.265 and 10-bit H.265 play, details name the real decoder E; Dolby Digital Plus sound, a failing phone decoder - |
 | Sound tracks and louder sound | One track: nothing to choose; two with the same name; loudness ends with the video | - |
 | Captions from a file | SRT, WebVTT, ASS; old encodings; file too big or not captions; earlier or later by half a second; picture captions inside a video | T `readsCaptionFiles`; picture captions - |
 | Continue where you stopped | Private: never saved. Short videos and the last minute: not kept. Addresses are stored as a hash. Cleared with history | T `placesWorthKeeping`; the rest - |
 | Repeat a part | End before start; seeking away returns to the part; a new part replaces the old | - |
 | Listen with the screen off | Off at first; picture is not decoded meanwhile; private: no title outside the app; notification refused | - |
-| Controls outside the player | Headset, lock screen and floating window can pause and seek | - |
+| Controls outside the player | Headset, lock screen and floating window can pause and seek | Play and pause by headset key E; the rest - |
 | Save the picture on screen | HDR is saved in ordinary color, and says so; brightened effect on: not offered | - |
 | Video details | Real decoder, color and format, not what the site claims | - |
 | Softer HDR | Only for real HDR on Android 15 and later | P |
@@ -98,7 +98,7 @@ In suggested order. Each still has to be questioned before it is built.
 
 | Feature | Open question |
 | --- | --- |
-| New app icon | Three drafts in `docs/icons`: slice, crown, glass. Which one is the default? The others could be a choice in Settings. |
+| App icon choice | The 3D pineapple on green is in. Clay and glass versions can be drawn by `docs/icon_scene.py`; a choice in Settings? |
 | Colors and skins, as free as Arc's | Own color, gradient and grain for each space, corner size and text size. Material stays the default skin. |
 | Liquid Glass skin | Read Apple's guidelines first. Blur over a live page costs frames and needs a phone to judge; older Android has no blur. |
 | Better pinning | Folders, reordering by dragging, and a pin that returns to its first address? |

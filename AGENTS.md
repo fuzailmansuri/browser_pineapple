@@ -7,7 +7,7 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
     ./gradlew :core:test :app:testDebugUnitTest     # run before every commit
     ./gradlew :app:assembleRelease                  # arm64 phones
     ./gradlew -Pabi=x86_64 :app:assembleDebug       # emulators
-    python3 docs/icon.py /tmp                       # redraw the icon
+    docs/icon.py                                    # redraw the icon; steps inside
 
 `ANDROID_HOME` must hold platform 37.2. Screens are rendered to `app/build/screens`: look at them after changing the interface.
 `YT_FIXTURE=<file>` points two tests at a saved YouTube player answer; without it they pass without checking anything.
