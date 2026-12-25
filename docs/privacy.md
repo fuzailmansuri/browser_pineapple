@@ -12,7 +12,7 @@ Pineapple has no server, account or analytics of its own.
 | YouTube | You open its video in the player | Which video | Play it in the page |
 | [SponsorBlock](https://sponsor.ajay.app) | The same | Four characters of a hash, not the video | Sponsor skipping, in the player |
 | Cloudflare, Quad9 or Mullvad | Any site's address is looked up, private tabs too, if you chose one | Names of sites you open | Settings, Private DNS (off at first) |
-| The model you chose for Pilot (OpenAI, Anthropic, Google, OpenRouter or your own) | Only while Pilot works on something you asked | Your request, and the address, text and controls of the pages it works on. Never passwords, card fields or private tabs | Don't connect Pilot |
+| The model you chose for Pilot (the provider you connected, or your own) | Only while Pilot works on something you asked | Your request, and the address, text and controls of the pages it works on. Never passwords, card fields or private tabs | Don't connect Pilot |
 | The Tor network | A private tab is open and Tor is on | Tor hides who asks from the site, and the site from your network | Private start page, Tor |
 | GitHub | Once a day, for a new version | That someone looks | Settings |
 

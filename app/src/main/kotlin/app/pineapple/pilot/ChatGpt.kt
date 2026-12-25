@@ -17,7 +17,8 @@ import java.util.UUID
 
 /**
  * "Sign in with ChatGPT" for apps, so Pilot can use the plan someone already pays for. OpenAI registers each installation
- * itself; no other app's identity is borrowed. The flow follows Freedive (MIT, github.com/LarryWg/freedive).
+ * itself; no other app's identity is borrowed. The flow follows Freedive,
+ * Copyright (c) 2026 Larry Wang, MIT (github.com/LarryWg/freedive); its licence is in assets/licenses/freedive.txt.
  */
 class ChatGpt(private val safe: Safe) {
     private val issuer = "https://auth.openai.com/api/accounts"

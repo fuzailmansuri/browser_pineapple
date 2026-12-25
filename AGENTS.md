@@ -34,6 +34,7 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
 - **One size for the engine's surface.** Its size must be final before the surface is made. Use the `IgnoringVisibility` insets around the page, change full screen, dock and keyboard room in a single step, and leave full screen before opening the player. A second resize within milliseconds of creation has hung the main thread. Never cover this with a delay.
 - **Rest in the background.** After `onStop` every session is inactive, and media sessions, notifications, polling and the clipboard listener stop, unless something is really playing or downloading. Android ends apps that keep making system calls while cached.
 - **Launch in one movement.** The opening screen stays until the engine has started, then fades into the saved picture of the last page. Never show an empty page or a loader first. `SPACE_HUES` has a copy in `res/values*/splash_colors.xml`.
+- **Credit what you take.** Code, or a method learned from someone's code, gets a row in `CREDITS.md`, a line in `ui/Credits.kt`, and its licence text in `assets/licenses/`.
 - **Every animation can be interrupted.** Start from where things are on screen, at the finger's speed. Move with `graphicsLayer` or `offset {}`, never by laying out again.
 - **Only real HDR is called HDR.** Ordinary video and photos open unchanged. The highlight effect is off until chosen and never uses the word.
 - **Raise the helper's version** in its `manifest.json` with every change to it. The engine keeps the installed copy otherwise.

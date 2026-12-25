@@ -15,6 +15,7 @@ class Playable(val title: String, val stream: Stream? = null, val manifest: Stri
 
 /**
  * Asks YouTube for a video's streams the way its headset app does, since the website withholds HDR on phones.
+ * How to ask was learned from yt-dlp (Unlicense) and NewPipe Extractor (GPL 3.0); see CREDITS.md.
  * Signed out: no account details are sent. YouTube can change this at any time.
  */
 object YouTubeClient {

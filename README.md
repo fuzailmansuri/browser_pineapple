@@ -12,7 +12,7 @@ Pineapple runs on GeckoView, the engine of Firefox for Android, so it can carry 
 - **Private tabs are private from each other.** Each has its own cookies, locks when you leave, and can burn with everything it stored.
 - **Spaces.** Sets of tabs with their own color, favorites and, if you like, their own sign-ins.
 - **Search finds what you read.** Every key searches your whole history, and pages can be found by what they said, all on the phone.
-- **Pilot does it for you.** Say what you want, and it works the pages in front of you with ChatGPT, Claude, Gemini or your own model. It asks before anything that counts.
+- **Pilot does it for you.** Say what you want, and it works the pages in front of you with ChatGPT, Claude, Gemini, any OpenAI-compatible provider or your own model. It asks before anything that counts.
 - **Glass, if you like it.** Real refraction of the live page, or calm Material. One switch.
 - **Tor in private tabs**, built in and free.
 - **Nothing about you is collected.** No account, server or analytics. [Privacy](docs/privacy.md) lists every address it contacts.
@@ -64,7 +64,9 @@ YouTube video is fetched signed out, the way its headset app asks. That is outsi
 | [Glossary](GLOSSARY.md) | The words the code and documents use |
 | [AGENTS.md](AGENTS.md) | Rules for changing the code, for people and coding agents |
 
-## Licences
+## Credits and licences
+
+[CREDITS.md](CREDITS.md) names everyone whose code, work or ideas are in here. The main parts:
 
 | Part | Licence |
 | --- | --- |
@@ -73,6 +75,6 @@ YouTube video is fetched signed out, the way its headset app asks. That is outsi
 | AndroidX | Apache 2.0 |
 | Tor, through tor-android | BSD 3-Clause |
 | nextlib, with FFmpeg and dav1d | GPL 3.0, LGPL 2.1 or later, BSD |
-| jni and memchr (Rust) | MIT or Apache 2.0 |
+| jni and memchr (Rust) | jni: MIT or Apache 2.0; memchr: MIT or Unlicense |
 
 Because it bundles uBlock Origin and nextlib, distribute Pineapple under GPL 3.0 terms with its source.

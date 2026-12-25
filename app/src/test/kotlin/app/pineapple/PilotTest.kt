@@ -46,6 +46,20 @@ class PilotTest {
         assertEquals(listOf("gemini-9-flash", "gemini-9-pro"), Brain(Maker.GEMINI, "https://x", "m") { null }.listed(list))
     }
 
+    @Test fun anyProviderFits() {
+        for ((typed, meant) in listOf("127.0.0.1:11434" to "http://127.0.0.1:11434/v1", "mac.local:1234/" to "http://mac.local:1234/v1", "api.together.xyz" to "https://api.together.xyz/v1",
+            "https://api.z.ai/api/paas/v4/" to "https://api.z.ai/api/paas/v4", "https://a.example/v1/chat/completions" to "https://a.example/v1")) assertEquals(meant, Brain.address(typed))
+        fun serve(vararg replies: Pair<Int, String>, look: (Brain) -> Unit) = java.net.ServerSocket(0, 4, java.net.InetAddress.getByName("127.0.0.1")).use { s ->
+            Thread { runCatching { for ((code, text) in replies) s.accept().use { p -> val r = p.getInputStream().bufferedReader(); while (!r.readLine().isNullOrEmpty()) Unit; p.getOutputStream().write("HTTP/1.1 $code X\r\nConnection: close\r\nContent-Length: ${text.length}\r\n\r\n$text".toByteArray()) } } }.start()
+            look(Brain(Maker.OWN, "http://127.0.0.1:${s.localPort}/v1", "") { "k" })
+        }
+        serve(200 to "[{\"id\":\"a/b\"}]") { assertEquals(listOf("a/b"), it.models()) }
+        serve(404 to "") { assertEquals(emptyList<String>(), it.models()) }
+        serve(400 to "{\"error\":\"Incorrect API key\"}") { b -> assertEquals("Incorrect API key", assertThrows(BrainError::class.java) { b.models() }.message) }
+        val list = JSONObject("{\"data\":[{\"id\":\"whisper-9\"},{\"id\":\"llama-instruct\"},{\"id\":\"openai/gpt-oss-9\"}]}")
+        assertEquals(listOf("openai/gpt-oss-9", "llama-instruct"), Brain(Maker.GROQ, "https://x", "m") { null }.listed(list))
+    }
+
     @Test fun keysStayHome() {
         val e = assertThrows(BrainError::class.java) { Brain(Maker.OWN, "http://192.168.1.4:1234/v1", "m") { "key" }.models() }
         assertTrue(e.message!!.contains("not sent"))

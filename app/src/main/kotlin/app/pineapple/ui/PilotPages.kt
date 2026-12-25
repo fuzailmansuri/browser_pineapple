@@ -112,16 +112,17 @@ private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, onDo
     var key by remember { mutableStateOf("") }
     var address by remember { mutableStateOf(pilot.address()) }
     val had = remember { pilot.maker to pilot.model }
-    LaunchedEffect(pilot.maker, pilot.busy) { if (!pilot.busy && pilot.maker != null && pilot.maker == picked && pilot.trouble == null && had.first != pilot.maker) onDone() }
+    LaunchedEffect(pilot.maker, pilot.busy) { if (!pilot.busy && pilot.maker != null && pilot.maker == picked && pilot.trouble == null && had.first != pilot.maker && pilot.ready) onDone() }
     LaunchedEffect(Unit) { pilot.trouble = null; pilot.loadModels() }
     Group {
-        Maker.entries.forEach { m ->
-            Line(m.label, m.detail, { if (m == Maker.CHATGPT && pilot.maker != m) signIn() else { picked = if (picked == m) null else m; key = ""; pilot.trouble = null } }, on = pilot.maker == m) { if (pilot.maker == m) Icon(Icons.Default.Check, "In use", tint = MaterialTheme.colorScheme.primary) }
+        // Once one is picked the rest step aside, so its key field is right there.
+        Maker.entries.filter { picked == null || it == picked }.forEach { m ->
+            Line(m.label, m.detail, { if (m == Maker.CHATGPT) { if (pilot.maker != m) signIn() } else { picked = if (picked == m) null else m; key = ""; pilot.trouble = null } }, on = pilot.maker == m) { if (pilot.maker == m) Icon(Icons.Default.Check, "In use", tint = MaterialTheme.colorScheme.primary) }
         }
     }
     val m = picked
     if (m != null && m != Maker.CHATGPT) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (m == Maker.OWN) OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Address") }, singleLine = true, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
+        if (m == Maker.OWN) OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Address") }, supportingText = { Text("For a provider, what its docs call the base URL") }, singleLine = true, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
         OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text(if (m == Maker.OWN) "Key, if it needs one" else "${m.label.removeSuffix(" key")} API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button({ pilot.useKey(m, key, address) }, enabled = !pilot.busy) { Text("Connect") }
@@ -132,7 +133,11 @@ private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, onDo
         Text("Kept on this phone, locked by its secure hardware.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (pilot.maker != null) {
-        if (pilot.models.isNotEmpty()) Group("Model") { pilot.models.take(12).forEach { id -> Line(id, onClick = { pilot.choose(id) }, on = pilot.model == id) { if (pilot.model == id) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } } }
+        var find by remember(pilot.maker) { mutableStateOf("") }
+        val found = pilot.models.filter { it.contains(find.trim(), true) }
+        if (pilot.models.size > 12 || pilot.models.isEmpty() && !pilot.busy) OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(), label = { Text(if (pilot.models.isEmpty()) "Model name" else "Find one of ${pilot.models.size} models") }, singleLine = true, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
+        val shown = (listOfNotNull(pilot.model) + found).distinct().take(12)
+        if (shown.isNotEmpty() || find.isNotBlank()) Group("Model") { if (found.isEmpty() && find.isNotBlank()) Line("Use “${find.trim()}”", onClick = { pilot.choose(find.trim()); find = "" }); shown.forEach { id -> Line(id, onClick = { pilot.choose(id) }, on = pilot.model == id) { if (pilot.model == id) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } } }
         TextButton({ pilot.disconnect() }) { Text(if (pilot.maker == Maker.CHATGPT) "Sign out of ChatGPT" else "Forget this key", color = MaterialTheme.colorScheme.error) }
     }
 }

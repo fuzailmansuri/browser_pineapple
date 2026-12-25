@@ -22,7 +22,11 @@ enum class Maker(val label: String, val detail: String, val base: String, val ke
     GEMINI("Gemini", "With an API key from Google AI Studio", "https://generativelanguage.googleapis.com/v1beta/openai", "https://aistudio.google.com/apikey"),
     OPENAI("OpenAI key", "Pay as you go, without a ChatGPT plan", "https://api.openai.com/v1", "https://platform.openai.com/api-keys"),
     OPENROUTER("OpenRouter", "One key for many models", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys"),
-    OWN("Your own model", "Ollama, LM Studio or llama.cpp, on this phone or your network", "http://127.0.0.1:11434/v1");
+    GROK("Grok", "With an API key from xAI", "https://api.x.ai/v1", "https://console.x.ai"),
+    DEEPSEEK("DeepSeek", "With an API key from DeepSeek", "https://api.deepseek.com", "https://platform.deepseek.com/api_keys"),
+    MISTRAL("Mistral", "With an API key from Mistral", "https://api.mistral.ai/v1", "https://console.mistral.ai/api-keys"),
+    GROQ("Groq", "With an API key from Groq", "https://api.groq.com/openai/v1", "https://console.groq.com/keys"),
+    OWN("Another provider or your own", "Any OpenAI-compatible address, or Ollama, LM Studio and llama.cpp", "http://127.0.0.1:11434/v1");
 
     val responses get() = this == CHATGPT || this == OPENAI
 }
@@ -106,10 +110,17 @@ class Brain(val maker: Maker, val base: String, val model: String, private val b
         throw BrainError("The connection to ${maker.label} was cut")
     }
 
-    /** Blocking. What can be chosen, the likeliest first. */
+    /** Blocking. What can be chosen, the likeliest first. Empty if the maker has no list. */
     fun models(): List<String> {
+        // OpenRouter shows its list to anyone, so the key is tried on its own.
+        if (maker == Maker.OPENROUTER) { val k = connect("$base/key"); try { check(k) } finally { k.disconnect(); open = null } }
         val c = connect("$base/models")
-        try { check(c); return listed(JSONObject(c.inputStream.bufferedReader().use { it.readText() })) } finally { c.disconnect(); open = null }
+        try {
+            if (maker == Maker.OWN && c.responseCode in setOf(404, 405)) return emptyList()
+            check(c)
+            val said = c.inputStream.bufferedReader().use { it.readText() }.trim()
+            return listed(if (said.startsWith("[")) JSONObject().put("data", JSONArray(said)) else JSONObject(said))
+        } finally { c.disconnect(); open = null }
     }
 
     internal fun listed(r: JSONObject): List<String> {
@@ -117,9 +128,14 @@ class Brain(val maker: Maker, val base: String, val model: String, private val b
         if (maker == Maker.CHATGPT && r.has("models")) return r.optJSONArray("models").all().filter { it.optString("visibility") == "list" }.map { it.optString("slug") }.filter { it.isNotEmpty() }.distinct()
         val ids = r.optJSONArray("data").all().sortedByDescending { it.optLong("created") }.map { it.optString("id").removePrefix("models/") }.filter { it.isNotEmpty() }.distinct()
         val talks = Regex("embed|audio|tts|image|whisper|realtime|live|transcri|moderation|dall|sora|veo|imagen|lyria|aqa|search|codex|instruct|robotics|computer|native", RegexOption.IGNORE_CASE)
-        val chat = if (maker == Maker.OWN || maker == Maker.OPENROUTER) ids else ids.filter { !talks.containsMatchIn(it) && (maker != Maker.OPENAI || it.startsWith("gpt") || it.startsWith("o")) }
+        val silent = Regex("embed|whisper|tts|audio|voxtral|imag|video|ocr|moderation|guard|orpheus", RegexOption.IGNORE_CASE)
+        val chat = when (maker) {
+            Maker.OWN, Maker.OPENROUTER -> ids
+            Maker.GROK, Maker.DEEPSEEK, Maker.MISTRAL, Maker.GROQ -> ids.filter { !silent.containsMatchIn(it) }
+            else -> ids.filter { !talks.containsMatchIn(it) && (maker != Maker.OPENAI || it.startsWith("gpt") || it.startsWith("o")) }
+        }
         // Quick ones first: a flight is many short questions.
-        val quick = when (maker) { Maker.CLAUDE -> "sonnet"; Maker.GEMINI -> "flash"; Maker.OPENAI -> "mini"; else -> return chat }
+        val quick = when (maker) { Maker.CLAUDE -> "sonnet"; Maker.GEMINI -> "flash"; Maker.OPENAI -> "mini"; Maker.DEEPSEEK -> "flash"; Maker.MISTRAL -> "mistral-small"; Maker.GROQ -> "gpt-oss"; else -> return chat }
         return chat.sortedBy { if (quick in it && "lite" !in it) 0 else 1 }
     }
 
@@ -141,7 +157,7 @@ class Brain(val maker: Maker, val base: String, val model: String, private val b
         val code = c.responseCode
         if (code == 200) return
         val said = runCatching { c.errorStream?.bufferedReader()?.use { it.readText().take(20_000) } }.getOrNull().orEmpty()
-        val why = runCatching { JSONObject(said.trim().removeSurrounding("[", "]")).let { o -> o.optJSONObject("error")?.optString("message") ?: o.optString("detail") } }.getOrNull().orEmpty().take(300)
+        val why = runCatching { JSONObject(said.trim().removeSurrounding("[", "]")).let { o -> o.optJSONObject("error")?.optString("message") ?: listOf("error", "message", "detail").firstNotNullOfOrNull { o.opt(it) as? String } } }.getOrNull().orEmpty().take(300)
         throw when (code) {
             401 -> BrainError(if (maker == Maker.CHATGPT) "ChatGPT needs you to sign in again" else "${maker.label} didn't accept the key", true)
             403 -> BrainError(why.ifEmpty { "${maker.label} doesn't allow this" })
@@ -152,5 +168,14 @@ class Brain(val maker: Maker, val base: String, val model: String, private val b
         }
     }
 
-    companion object { fun near(host: String) = host == "127.0.0.1" || host == "localhost" || host == "::1" }
+    companion object {
+        fun near(host: String) = host == "127.0.0.1" || host == "localhost" || host == "::1"
+        /** What someone typed, as an address. Names on the internet get https, a bare server gets the usual /v1. */
+        fun address(typed: String): String {
+            val t = typed.trim().trimEnd('/').removeSuffix("/chat/completions")
+            val host = t.substringBefore('/').substringBefore(':')
+            val url = if ("://" in t) t else if ('.' !in host || host.endsWith(".local") || host.matches(Regex("[\\d.]+"))) "http://$t" else "https://$t"
+            return if ('/' in url.substringAfter("://")) url else "$url/v1"
+        }
+    }
 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -605,6 +606,10 @@ class ScreensTest {
     }
 
     @Test fun pilotSetup() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; shot("pilot-setup"); rule.onNodeWithText("Claude").performClick(); rule.onNodeWithText("Get a key").assertExists(); shot("pilot-key") }
+
+    @Test fun pilotProvider() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; rule.onNodeWithText("Another provider or your own").performScrollTo().performClick(); rule.onNodeWithText("Claude").assertDoesNotExist(); rule.onNodeWithText("Address").assertExists(); shot("pilot-provider") }
+
+    @Test fun credits() { var to = ""; rule.setContent { PineappleTheme(0) { Surface { androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) { app.pineapple.ui.Credits { to = it } } } } }; rule.onNodeWithText("Freedive").performClick(); assertEquals("https://github.com/LarryWg/freedive", to); shot("credits") }
 
     @Test fun pilotBar() {
         val f = app.pineapple.pilot.Flight("Find a kettle", false)

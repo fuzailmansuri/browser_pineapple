@@ -77,6 +77,7 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | Pilot | A page tells the model to do something: the app asks the user | T `anythingThatCountsIsAsked`, `addressesNobodyMentionedAreAsked`; a planted message fooled the test model and was stopped E |
 | | Hidden text, password values | Neither reaches the model E |
 | | The model answers with nonsense, a made-up control, or too many steps | T `whatIsGoneOrMadeUpIsRefused`, `pilotReadsReplies` |
+| | Any OpenAI-compatible provider: typed address, no model list, a refused key, hundreds of models | T `anyProviderFits`; the real services are not tested |
 | | A label changes between the user's yes and the tap | Refused; checked in a desktop browser |
 | | Enter sends a form twice | Found on the engine and fixed E |
 | | Key kept safe; never sent over an open connection | T `keysStayHome` for the second part |

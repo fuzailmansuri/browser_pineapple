@@ -99,9 +99,9 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
 
     fun useKey(m: Maker, key: String, address: String = "") = connect(m) {
         if (m == Maker.OWN) {
-            val url = address.trim().trimEnd('/').let { if ("://" in it) it else "http://$it" }
+            val url = Brain.address(address)
             if (Urls.host(url).isEmpty()) throw BrainError("That isn't an address")
-            safe.put("own", if (Regex("/v\\d").containsMatchIn(url)) url else "$url/v1")
+            safe.put("own", url)
         } else if (key.isBlank()) throw BrainError("Paste a key first")
         withContext(Dispatchers.IO) { safe.keep(m.name, key.trim().ifEmpty { null }) }
     }
@@ -114,10 +114,10 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
             try {
                 prepare()
                 val all = withContext(Dispatchers.IO) { build(m, "").models() }
-                if (all.isEmpty()) throw BrainError("${m.label} has no model to use")
+                if (all.isEmpty() && m != Maker.OWN) throw BrainError("${m.label} has no model to use")
                 models = all
                 maker = m; safe.put("maker", m.name)
-                choose(safe.text("model_${m.name}")?.takeIf { it in all } ?: all.first())
+                choose(safe.text("model_${m.name}")?.takeIf { it in all } ?: all.firstOrNull())
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 trouble = (e as? BrainError)?.message ?: "${m.label} can't be reached"
                 browser.notice = trouble
@@ -125,7 +125,7 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
         }
     }
 
-    fun choose(id: String) { model = id; maker?.let { safe.put("model_${it.name}", id) } }
+    fun choose(id: String?) { model = id; maker?.let { safe.put("model_${it.name}", id) } }
     fun loadModels() { val m = maker ?: return; if (models.isEmpty()) scope.launch { runCatching { withContext(Dispatchers.IO) { build(m, "").models() } }.onSuccess { models = it } } }
 
     fun disconnect() {

@@ -51,8 +51,9 @@ It asks before it buys, sends, publishes, deletes, agrees to something, or opens
 Connect one of these first:
 
 - **ChatGPT:** sign in and use the plan you have.
-- **Claude, Gemini, OpenAI, OpenRouter:** paste an API key. Claude and Google plans can't be used in other apps; their makers don't allow it.
-- **Your own model:** the address of Ollama, LM Studio or llama.cpp, on the phone or your network.
+- **Claude, Gemini, OpenAI, OpenRouter, Grok, DeepSeek, Mistral, Groq:** paste an API key. Claude and Google plans can't be used in other apps; their makers don't allow it.
+- **Another provider:** any service that is OpenAI-compatible. Enter the address its docs call the base URL, and your key. If it has no list of models, type the model's name.
+- **Your own model:** the same place, with the address of Ollama, LM Studio or llama.cpp on the phone or your network. A key is only sent over an encrypted connection or to the phone itself.
 
 ## Glass
 
