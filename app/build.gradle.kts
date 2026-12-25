@@ -134,22 +134,39 @@ val buildBlood = tasks.register<BuildBlood>("buildBlood") {
 }
 val inBlood = providers.gradleProperty("native").orNull == "blood" && phoneAbi.get() == "arm64-v8a"
 
-/** `History.kt` hides a library that won't load, so a missing one has to stop the build. */
-abstract class CheckNative : DefaultTask() {
+/** `History.kt` hides a library that won't load, so a missing or unexpected one has to stop the build. */
+abstract class CheckNative @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
     @get:InputDirectory abstract val apks: DirectoryProperty
     @get:Input abstract val abi: Property<String>
+    @get:Input abstract val language: Property<String>
+    @get:InputFile abstract val script: RegularFileProperty
+    @get:Internal abstract val ndk: DirectoryProperty
 
     @TaskAction
     fun run() = apks.get().asFile.walk().filter { it.extension == "apk" }.toList().also { check(it.isNotEmpty()) { "No APK was built" } }.forEach { apk ->
-        val found = ZipFile(apk).use { zip -> zip.entries().asSequence().map { it.name }.filter { it.endsWith("/libpineapple.so") }.toList() }
-        check(found == listOf("lib/${abi.get()}/libpineapple.so")) { "${apk.name} should hold one libpineapple.so but has $found" }
+        val library = temporaryDir.resolve("libpineapple.so")
+        ZipFile(apk).use { zip ->
+            val found = zip.entries().asSequence().filter { it.name.endsWith("/libpineapple.so") }.toList()
+            check(found.map { it.name } == listOf("lib/${abi.get()}/libpineapple.so")) { "${apk.name} should hold one libpineapple.so but has $found" }
+            zip.getInputStream(found.single()).use { from -> library.outputStream().use { from.copyTo(it) } }
+        }
+        if (abi.get() == "arm64-v8a") exec.exec {
+            environment("ANDROID_NDK_HOME", ndk.get().asFile.path)
+            commandLine(script.get().asFile.path, language.get(), library.path)
+        }
     }
 }
 androidComponents { onVariants { variant ->
     if (inBlood) variant.sources.jniLibs?.addGeneratedSourceDirectory(buildBlood, BuildBlood::out)
     else variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRust, BuildRust::out)
     val name = variant.name.replaceFirstChar { it.uppercase() }
-    val checkNative = tasks.register<CheckNative>("check${name}Native") { apks = variant.artifacts.get(SingleArtifact.APK); abi = phoneAbi }
+    val checkNative = tasks.register<CheckNative>("check${name}Native") {
+        apks = variant.artifacts.get(SingleArtifact.APK)
+        abi = phoneAbi
+        language = if (inBlood) "blood" else "rust"
+        script = rootDir.resolve("native/check.sh")
+        ndk = androidComponents.sdkComponents.ndkDirectory
+    }
     tasks.matching { it.name == "assemble$name" }.configureEach { dependsOn(checkNative) }
 } }
 
