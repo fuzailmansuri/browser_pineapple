@@ -46,7 +46,7 @@ Hold a picture to open it in the display's HDR mode or save it.
 
 ## Sites
 
-Site settings, in the menu, shows what the site may do, deletes what it stored, and can **forget the site** half a minute after you close its last tab. **JavaScript** can be turned off there for one site.
+Site settings, in the menu, shows what the site may do, deletes what it stored, and can **forget the site** half a minute after you close its last tab. **JavaScript** can be turned off there for one site. If you have several spaces, you can also choose which one opens the site's links from other apps.
 
 In Settings, **Hide cookie notices** opens uBlock's list for them: tap Subscribe once. **Private DNS** looks up site addresses through Cloudflare, Quad9 or Mullvad over an encrypted connection.
 

@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity(), Host {
         window.decorView.post { 
             val link = if (state == null) textOf(intent) else null
             browser.start(link != null)
-            link?.let(browser::open)
+            link?.let(browser::openSent)
             if (state == null && intent.action == TransferService.SHOW) browser.showDownloads = true
             if (state == null && intent.action == PRIVATE) goPrivate(intent)
         }
@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     override fun onPause() { browser.capture(); super.onPause() }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == PRIVATE) goPrivate(intent); if (intent.action == TransferService.SHOW) browser.showDownloads = true; textOf(intent)?.let(browser::open) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == PRIVATE) goPrivate(intent); if (intent.action == TransferService.SHOW) browser.showDownloads = true; textOf(intent)?.let(browser::openSent) }
 
     /** The address or search another app sent, if any. */
     private fun textOf(intent: Intent): String? = when (intent.action) {

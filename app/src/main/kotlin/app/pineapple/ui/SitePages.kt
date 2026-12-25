@@ -118,6 +118,11 @@ fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier
             Line("JavaScript", if (host in browser.scriptless) "Off. Many pages won't work." else "Turn off to stop pop-ups and make pages lighter", leading = Symbol(Icons.Default.Settings), trailing = { Switch(host !in browser.scriptless, { browser.chooseScripts(tab, it) }) })
             Line("Forget on close", "Signs you out and deletes its data half a minute after its last tab closes", leading = Symbol(Icons.Default.Close), trailing = { Switch(host in browser.fleeting, { browser.chooseFleeting(host, it) }) })
         }
+        if (!tab.info.private && browser.spaces.size > 1) Group("Links from other apps", "Where links to $host open when another app sends them.") {
+            Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).fillMaxWidth().padding(16.dp)) {
+                app.pineapple.hdr.Chips("Open in", listOf(null) + browser.spaces.map { it.id }, browser.homes[host]?.takeIf { id -> browser.spaces.any { it.id == id } }, { id -> browser.spaces.find { it.id == id }?.name ?: "Current space" }) { browser.chooseHome(host, it) }
+            }
+        }
         Group { Line("Delete this site's data", "Signs you out of it", { browser.forgetSite(tab); onClose() }, Symbol(Icons.Default.Delete)) }
     }
 }

@@ -253,6 +253,20 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         if (started && tabs.count { it.session != null } < maxLive) { wake(tab); tab.session?.setActive(false) }
     }
 
+    /** Which space a site's links open in when another app sends them. Site to space. */
+    var homes by mutableStateOf(prefs.getStringSet("homes", null).orEmpty().associate { it.substringBefore('|') to it.substringAfter('|') })
+        private set
+    fun chooseHome(host: String, to: String?) { homes = if (to == null) homes - host else homes + (host to to); prefs.edit().putStringSet("homes", homes.map { "${it.key}|${it.value}" }.toSet()).apply() }
+
+    /** Moves to the space chosen for the address another app sent, if there is one and it still exists. */
+    fun goHome(input: String): Boolean {
+        val home = spaces.find { it.id == homes[Urls.host(input)] } ?: return false
+        if (home.id != space) { space = home.id; notice = "Opened in ${home.name}" }
+        return true
+    }
+    /** A link or search from another app. */
+    fun openSent(input: String) { goHome(input); open(input) }
+
     /** Searches for words chosen on a page, beside it: going back returns to the page. */
     fun searchFor(words: String, from: Tab) {
         val text = words.trim().replace(Regex("\\s+"), " ").take(300)
@@ -505,6 +519,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         closeAll(tabs.filter { it.info.space == id })
         closed.removeAll { it.first.space == id }
         favorites.remove(id)
+        homes.filterValues { it == id }.keys.forEach { chooseHome(it, null) }
         spaces.remove(gone)
         if (gone.ownLogins) engine.runtime.storageController.clearDataForSessionContext(id)
         save()

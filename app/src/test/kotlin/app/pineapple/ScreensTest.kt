@@ -483,6 +483,14 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Close settings").assertDoesNotExist(); rule.onNodeWithContentDescription("New space").assertDoesNotExist()
     }
 
+    @Test fun sitesHaveAHomeSpace() {
+        val b = browser("3"); b.chooseHome("github.com", "b"); b.chooseHome("example.org", "gone")
+        val again = browser("3")
+        assert(!again.goHome("https://example.org/x")); assert(!again.goHome("pineapple cake")); assertEquals("a", again.space)
+        assert(again.goHome("https://github.com/termux")); assertEquals("b", again.space)
+        again.chooseHome("github.com", null); assert(!browser("3").goHome("https://github.com/termux"))
+    }
+
     @Test fun scriptsAndDnsAreRemembered() {
         val b = browser("3"); val verge = b.tabs.first { it.id == "2" }
         b.chooseScripts(verge, false); b.chooseDns(app.pineapple.browser.PrivateDns.QUAD9)
