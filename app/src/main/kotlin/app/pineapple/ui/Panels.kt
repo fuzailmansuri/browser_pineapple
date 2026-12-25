@@ -197,7 +197,10 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
             Group("Add-ons") { Line("Firefox add-ons", "Dark Reader, Bitwarden and more", onAddons, Symbol(Glyphs.Puzzle)) }
             Group("Search suggestions") { Line("Suggest searches as I type", "Sends what you type to ${browser.searchEngine.label}, without cookies. Never in private tabs.", leading = Symbol(Icons.Default.Search), trailing = { Switch(browser.webSuggestions, browser::chooseWebSuggestions) }) }
             Group("Pages") { Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Text size", listOf(0.85f, 1f, 1.2f, 1.5f), browser.textSize, { "${(it * 100).roundToInt()}%" }, browser::chooseTextSize) } }
-            Group("Ad blocking", "uBlock Origin blocks ads and trackers on every site, including YouTube.") { Line("Filter lists and rules", onClick = { onClose(); browser.blockerSettings() }, leading = Symbol(Icons.Default.Lock)) }
+            Group("Ad blocking", "uBlock Origin blocks ads and trackers on every site, including YouTube.") {
+                Line("Filter lists and rules", onClick = { onClose(); browser.blockerSettings() }, leading = Symbol(Icons.Default.Lock))
+                Line("Hide cookie notices", "Opens the list for it. Tap Subscribe once.", { onClose(); browser.hideCookieNotices() }, Symbol(Icons.Default.Close))
+            }
             Group("Private tabs", "Every private tab is separate from the others. They never appear in history, screenshots or the recent apps view.") { PrivateSettings(browser) }
             Group("Privacy", "Clearing history keeps you signed in to your sites.") {
                 Line("History", onClick = onHistory, leading = Symbol(Icons.Default.DateRange))
@@ -205,6 +208,9 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Secure pages only", "Refuses pages that aren't encrypted", leading = Symbol(Icons.Default.Lock), trailing = { Switch(browser.httpsOnly, browser::chooseHttpsOnly) })
                 Line("Clear history and cache", onClick = browser::clearBrowsingData, leading = Symbol(Icons.Default.Delete))
                 Line("Sign out of all sites", onClick = { sure = true }, leading = Symbol(Icons.AutoMirrored.Default.ExitToApp))
+            }
+            Group("Private DNS", if (browser.dns.address == null) "Site addresses are looked up the way the rest of your phone does it." else "${browser.dns.label} looks up site addresses over an encrypted connection. If it can't be reached, your phone's way is used.") {
+                Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Look up addresses with", app.pineapple.browser.PrivateDns.entries, browser.dns, { it.label }, browser::chooseDns) }
             }
             Group("Your data", "Android doesn't let one browser read another's data, so Chrome's history comes through a file. Get it from Google Takeout, then open the zip here. Chrome's passwords and sign-ins are never in that file.") {
                 Line("Get your Chrome data", "Opens Google Takeout with Chrome selected", { onClose(); browser.open("https://takeout.google.com/settings/takeout/custom/chrome") }, Symbol(Icons.Default.Home))
@@ -217,7 +223,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
             }
             Group("About") {
-                Line("Pineapple 0.7.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
+                Line("Pineapple 0.8.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
                 val new = browser.update
                 Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Icons.Default.Refresh), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }
             }

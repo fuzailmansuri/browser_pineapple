@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -113,6 +114,7 @@ fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier
             all.forEachIndexed { i, p -> Line(name(p.permission)!!, trailing = { Switch(on[i], { on[i] = it; browser.permit(tab, p, it) }) }) }
         }
         val host = Urls.host(tab.info.url)
+        if (!tab.info.private) Group { Line("JavaScript", if (host in browser.scriptless) "Off. Many pages won't work." else "Turn off to stop pop-ups and make pages lighter", leading = Symbol(Icons.Default.Settings), trailing = { Switch(host !in browser.scriptless, { browser.chooseScripts(tab, it) }) }) }
         if (!tab.info.private) Group { Line("Forget this site when I close it", "Signs you out and deletes its data half a minute after its last tab closes", leading = Symbol(Icons.Default.Close), trailing = { Switch(host in browser.fleeting, { browser.chooseFleeting(host, it) }) }) }
         Group { Line("Delete this site's data", "Signs you out of it", { browser.forgetSite(tab); onClose() }, Symbol(Icons.Default.Delete)) }
     }

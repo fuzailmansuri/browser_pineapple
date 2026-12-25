@@ -475,6 +475,14 @@ class ScreensTest {
         b.settle(); assertNull(b.current); assert(b.tabs.all { it.session == null })
     }
 
+    @Test fun scriptsAndDnsAreRemembered() {
+        val b = browser("3"); val verge = b.tabs.first { it.id == "2" }
+        b.chooseScripts(verge, false); b.chooseDns(app.pineapple.browser.PrivateDns.QUAD9)
+        val again = browser("3")
+        assertEquals(setOf("theverge.com"), again.scriptless); assertEquals(app.pineapple.browser.PrivateDns.QUAD9, again.dns)
+        again.chooseScripts(again.tabs.first { it.id == "2" }, true); assertEquals(emptySet<String>(), browser("3").scriptless)
+    }
+
     @Test fun startsWhenAnOldTabsSiteIsToBeForgotten() {
         rule.activity.getSharedPreferences("pineapple", 0).edit().putStringSet("fleeting", setOf("old.example")).commit()
         browser("3")

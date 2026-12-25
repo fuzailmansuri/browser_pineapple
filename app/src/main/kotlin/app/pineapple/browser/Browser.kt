@@ -134,10 +134,19 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         private set
     fun chooseHttpsOnly(on: Boolean) { httpsOnly = on; prefs.edit().putBoolean("https", on).apply(); applySettings() }
 
+    /** Whose name servers look up site addresses. */
+    var dns by mutableStateOf(PrivateDns.entries.firstOrNull { it.name == prefs.getString("dns", null) } ?: PrivateDns.PHONE)
+        private set
+    fun chooseDns(to: PrivateDns) { dns = to; prefs.edit().putString("dns", to.name).apply(); applySettings() }
+
     private fun applySettings() {
         if (!started) return
         engine.runtime.settings.setAutomaticFontSizeAdjustment(false).setFontSizeFactor(context.resources.configuration.fontScale * textSize)
             .setAllowInsecureConnections(if (httpsOnly) GeckoRuntimeSettings.HTTPS_ONLY else GeckoRuntimeSettings.HTTPS_ONLY_PRIVATE)
+        // Falls back to the phone's own look-ups, or hotel and train sign-in pages would never open.
+        // Left alone until chosen, because the address stays set once written.
+        dns.address?.let { engine.runtime.settings.setTrustedRecursiveResolverUri(it) }
+        engine.runtime.settings.setTrustedRecursiveResolverMode(if (dns.address == null) GeckoRuntimeSettings.TRR_MODE_OFF else GeckoRuntimeSettings.TRR_MODE_FIRST)
     }
 
     val privacy = PrivateRules(context, prefs).also { it.watchCopies { current?.info?.private == true } }
@@ -581,6 +590,23 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     // Sites that are forgotten when their last tab closes
 
+    /** Sites that must work without scripts. */
+    var scriptless by mutableStateOf(prefs.getStringSet("scriptless", null).orEmpty().toSet())
+        private set
+    fun chooseScripts(tab: Tab, on: Boolean) {
+        val host = Urls.host(tab.info.url)
+        scriptless = if (on) scriptless - host else scriptless + host
+        prefs.edit().putStringSet("scriptless", scriptless).apply()
+        if (tab.session?.let { allowScripts(it, tab.info.url) } == true) tab.session?.reload()
+    }
+    /** The engine's switch is for a whole tab, so it is set again for each site. True when it changed. */
+    private fun allowScripts(session: GeckoSession, url: String): Boolean {
+        val allow = !url.startsWith("http") || Urls.host(url) !in scriptless
+        if (session.settings.allowJavascript == allow) return false
+        session.settings.allowJavascript = allow
+        return true
+    }
+
     var fleeting by mutableStateOf(prefs.getStringSet("fleeting", null).orEmpty().toSet())
         private set
     fun chooseFleeting(host: String, on: Boolean) { fleeting = if (on) fleeting + host else fleeting - host; prefs.edit().putStringSet("fleeting", fleeting).apply() }
@@ -716,6 +742,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         s.open(engine.runtime)
         // Waiting for uBlock only matters for the very first page after launch.
         engine.ready.accept({
+            if (tab.session == s) allowScripts(s, tab.info.url)
             if (tab.session == s) tab.state?.let(s::restoreState) ?: s.loadUri(tab.info.url)
         }, {})
     }
@@ -861,6 +888,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     fun endFind() { current?.session?.finder?.clear() }
 
+    /** uBlock's own page for adding a list, already pointed at the one for cookie notices. */
+    fun hideCookieNotices() { engine.ublock?.metaData?.baseUrl?.let { select(newTab(it + "asset-viewer.html?url=" + java.net.URLEncoder.encode(COOKIE_LIST, "UTF-8") + "&title=Cookie+notices&subscribe=1", false)) } }
     fun blockerSettings() { engine.ublock?.metaData?.optionsPageUrl?.let { select(newTab(it, false)) } }
 
     fun openPhoto(url: String) {
@@ -927,6 +956,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
                     scope.launch { delay(2500); if (turn != null) tab.release(turn); if (tab.session == session) tab.painted = true }
                 }
                 tab.info = tab.info.copy(url = url)
+                // Going back or forward doesn't ask first.
+                if (allowScripts(session, url)) session.reload()
                 if (!tab.info.private && tab in tabs && url.startsWith("http")) scope.launch(Dispatchers.IO) { store.visit(url, System.currentTimeMillis()) }
                 save()
             }
@@ -934,6 +965,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             override fun onCanGoForward(session: GeckoSession, can: Boolean) { tab.canGoForward = can }
             override fun onLoadRequest(session: GeckoSession, r: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
                 if (!r.isRedirect && r.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT && r.uri.startsWith("http")) hold(tab)
+                if (r.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT && r.uri.startsWith("http")) allowScripts(session, r.uri)
                 if (Regex("^(https?|about|data|blob|javascript|moz-extension|view-source):", RegexOption.IGNORE_CASE).containsMatchIn(r.uri)) return GeckoResult.allow()
                 if (r.hasUserGesture) openExternal(r.uri)
                 return GeckoResult.deny()
@@ -1160,4 +1192,14 @@ private fun java.io.InputStream.readNBytesUpTo(limit: Int): ByteArray {
     val buffer = ByteArray(8192)
     while (out.size() < limit) { val n = read(buffer); if (n < 0) break; out.write(buffer, 0, n) }
     return out.toByteArray()
+}
+
+/** uBlock Origin ships this list but leaves it off. The address is the one in its own catalogue, so it is switched on instead of added twice. */
+private const val COOKIE_LIST = "https://ublockorigin.github.io/uAssets/thirdparties/easylist-cookies.txt"
+
+enum class PrivateDns(val label: String, val address: String?) {
+    PHONE("Same as phone", null),
+    CLOUDFLARE("Cloudflare", "https://cloudflare-dns.com/dns-query"),
+    QUAD9("Quad9", "https://dns.quad9.net/dns-query"),
+    MULLVAD("Mullvad", "https://dns.mullvad.net/dns-query"),
 }

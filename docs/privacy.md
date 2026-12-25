@@ -11,6 +11,7 @@ Pineapple has no server, account or analytics of its own.
 | Mozilla | Safe browsing lists, translation files, add-ons you install | Add-ons you have, when they update | Don't add add-ons |
 | YouTube | You open its video in the player | Which video | Play it in the page |
 | [SponsorBlock](https://sponsor.ajay.app) | The same | Four characters of a hash, not the video | Sponsor skipping, in the player |
+| Cloudflare, Quad9 or Mullvad | Any site's address is looked up, private tabs too, if you chose one | Names of sites you open | Settings, Private DNS (off at first) |
 | GitHub | Once a day, for a new version | That someone looks | Settings |
 
 Private tabs send no search suggestions. Sums and conversions never leave the phone. Pages can't connect ahead to other sites, because uBlock Origin turns that off.
