@@ -170,6 +170,9 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
         val full = browser.fullScreen
         LaunchedEffect(browser.showDownloads) { if (browser.showDownloads) { layer = Layer.Downloads; browser.showDownloads = false } }
         LaunchedEffect(full) { immersive(full) }
+        // A new page must not open behind the tab list or Settings.
+        val seen = remember { intArrayOf(browser.opened) }
+        LaunchedEffect(browser.opened) { if (browser.opened != seen[0]) { seen[0] = browser.opened; layer = Layer.None; if (overview.value > 0f) showOverview(false) } }
         LaunchedEffect(secret) { conceal(secret) }
 
         Box(Modifier.fillMaxSize().drawBehind { if (tab == null) backdrop(frame.value, glow, intro.value) else drawRect(frame.value) }.onSizeChanged { width = it.width; height = it.height }) {

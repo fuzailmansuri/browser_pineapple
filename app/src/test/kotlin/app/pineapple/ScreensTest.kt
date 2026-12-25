@@ -475,6 +475,14 @@ class ScreensTest {
         b.settle(); assertNull(b.current); assert(b.tabs.all { it.session == null })
     }
 
+    @Test fun newPagesComeToTheFront() {
+        val b = browser("3"); show(b)
+        rule.onNodeWithContentDescription("Tabs").performClick(); rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Close settings").assertExists()
+        rule.runOnIdle { b.opened++ }; rule.waitForIdle()
+        rule.onNodeWithContentDescription("Close settings").assertDoesNotExist(); rule.onNodeWithContentDescription("New space").assertDoesNotExist()
+    }
+
     @Test fun scriptsAndDnsAreRemembered() {
         val b = browser("3"); val verge = b.tabs.first { it.id == "2" }
         b.chooseScripts(verge, false); b.chooseDns(app.pineapple.browser.PrivateDns.QUAD9)

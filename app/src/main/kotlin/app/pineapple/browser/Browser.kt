@@ -35,6 +35,7 @@ import android.webkit.URLUtil
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.pineapple.core.Favorite
@@ -193,7 +194,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
                 .filter { (it.name == "photo" || it.name.startsWith("saving-")) && it.lastModified() < born }.forEach { it.deleteRecursively() }
         }
         scope.launch { withContext(Dispatchers.IO) { laterFile.load() }.let { saved -> if (later.isEmpty()) later = saved } }
-        if (engine) scope.launch { delay(2_000); addons = Addons(this@Browser.engine, ::enqueue, { notice = it }) { select(newTab(it, false)) } }
+        if (engine) scope.launch { delay(2_000); addons = Addons(this@Browser.engine, ::enqueue, { notice = it }) { show(newTab(it, false)) } }
         if (engine) scope.launch { delay(15_000); checkForUpdate() }
         scope.launch {
             // Icons seen before, so favourites and tabs never start as bare letters.
@@ -238,10 +239,15 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         private set
 
     /** With [from], a private tab shares that private tab's sign-ins. */
+    /** Counts pages asked for by name, from Settings or another app. The tab list and Settings step aside for each one. */
+    var opened by mutableIntStateOf(0)
+        internal set
+    private fun show(tab: Tab) { opened++; select(tab) }
+
     fun open(input: String, private: Boolean = false, background: Boolean = false, from: Tab? = null) {
         val tab = newTab(Urls.clean(Urls.fromInput(input, searchEngine.template, shortcuts)), private)
         if (private && from?.identity != null) tab.identity = from.identity
-        if (!background) return select(tab)
+        if (!background) return show(tab)
         notice = "Opened in the background"
         // Loads while you keep reading, unless that would push out a page you may go back to.
         if (started && tabs.count { it.session != null } < maxLive) { wake(tab); tab.session?.setActive(false) }
@@ -889,8 +895,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     fun endFind() { current?.session?.finder?.clear() }
 
     /** uBlock's own page for adding a list, already pointed at the one for cookie notices. */
-    fun hideCookieNotices() { engine.ublock?.metaData?.baseUrl?.let { select(newTab(it + "asset-viewer.html?url=" + java.net.URLEncoder.encode(COOKIE_LIST, "UTF-8") + "&title=Cookie+notices&subscribe=1", false)) } }
-    fun blockerSettings() { engine.ublock?.metaData?.optionsPageUrl?.let { select(newTab(it, false)) } }
+    fun hideCookieNotices() { engine.ublock?.metaData?.baseUrl?.let { show(newTab(it + "asset-viewer.html?url=" + java.net.URLEncoder.encode(COOKIE_LIST, "UTF-8") + "&title=Cookie+notices&subscribe=1", false)) } }
+    fun blockerSettings() { engine.ublock?.metaData?.optionsPageUrl?.let { show(newTab(it, false)) } }
 
     fun openPhoto(url: String) {
         val file = File(context.cacheDir, "photo")

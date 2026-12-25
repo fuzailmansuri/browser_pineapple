@@ -53,20 +53,30 @@ The interface itself stays black in the emulator, so `E` covers what the engine 
 | Link preview | Private page's identity shared; not in history until opened; memory freed on close | Tracking code removed, kept as a tab without loading again E; private and memory - |
 | Search chosen words | Password fields have no button; long text cut at 300; private tab opens a private tab | Opens a search E; the rest - |
 | Save as a picture | Page too long: says so and suggests PDF | A page of 8,512 pixels, whole E; too long - |
-| Forget a site on close | Undo within 30 seconds; same site open elsewhere; app closed before the time is up | T `sitesToForgetAreRemembered` for the note; deletion - |
+| Forget a site on close | Undo within 30 seconds; same site open elsewhere; app closed before the time is up | T `sitesToForgetAreRemembered` for the note; cookies gone after half a minute E |
 | Visited links | Never from or for private tabs | T `olderHistoryKeepsWorking` for the lookup; color - |
 | Page error | Try again returns to the address | - |
 | Looking through spaces | Loads only the one you stop at | T `lookingThroughSpacesOpensNothing` |
-| Hide cookie notices | Opens uBlock's own page for the list, so the official build stays as it is; no network leaves the list for later | - |
+| Pages opened from Settings or another app | Tab list or Settings open at that moment: both step aside | T `newPagesComeToTheFront` |
+| Hide cookie notices | Opens uBlock's own page for the list, so the official build stays as it is; no network leaves the list for later | Page and its button E; the list itself, once downloaded - |
 | JavaScript off for one site | Redirects between sites, going back, another site in the same tab; not offered in a private tab, which would save it | T `scriptsAndDnsAreRemembered` for the choice; off for one site, on for another E; redirects between sites and going back - |
 | Private DNS | Hotel sign-in pages and provider down: the phone's own look-up takes over | T `scriptsAndDnsAreRemembered` for the choice; look-ups - |
+
+## Next, already questioned
+
+| Feature | Decided |
+| --- | --- |
+| Links from other apps open in a chosen space | Rule per site, set in site settings. The first address decides, not where a redirect ends. If the space is gone, the current one is used. A line says which space it opened in. |
+| Clear when closing | Off at first. Runs at the next start, because Android can stop the app without a word. Leaves pinned tabs, favorites and downloads alone, and says so. |
+| Select several tabs | Private tabs can be closed together but not saved. One undo brings all back. A tab that closes itself leaves the selection. |
+| Whole pages offline | A PDF, only when asked, never by itself, never from a private tab. Clear history deletes them. A page that fails to load offers the copy with its date. |
+| Floating window for any page video | Closes when private tabs lock. Copy-protected video is left alone. The engine marks this as experimental, so it gets a switch. |
 
 ## Being questioned
 
 | Feature | Open question |
 | --- | --- |
-| Floating window for any page video | The engine can do it, marked experimental. Must a private video ever show over the lock? No. |
-| Whole pages offline | A PDF copy, offered when a load fails. Signed-in pages would then lie on disk: ask each time? |
-| Custom Tabs, for sign-ins in other apps | Which space's sign-ins does another app's page use? |
+| Custom Tabs, for sign-ins in other apps | Which space's sign-ins does another app's page use? The one last used, or always the first? |
+| Bar that hides while scrolling | Needs a phone: every size change makes the engine lay the page out again. |
 | Website notifications | Alerts for closed tabs need a delivery service of our own. Is that worth a server? |
 | Passkeys | Google and 1Password accept only listed browsers. Apply first. |
