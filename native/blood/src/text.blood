@@ -71,6 +71,11 @@ priv fn push_lower(mut out: std.bytes.Bytes, s: [u8]) {
     }
     let i: u64 = 0
     while i < s.len() {
+        if s[i] < 0x80 {
+            out.push_byte(std.text.ascii_lower(s[i]))
+            i += 1
+            continue
+        }
         let c = scalar(s, i)
         // Two characters come out of one, the only case of it: a dotted capital I.
         if c.code == 0x130 { out.push_str("i\u{307}") }

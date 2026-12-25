@@ -9,13 +9,29 @@ mod lower;
 mod operations;
 mod random;
 mod tables;
+mod threads;
+mod timing;
+mod trap;
+
+const HELP: &str = "compare tables
+compare lower LIBRARY SEED
+compare operations LIBRARY SEED HOW_MANY
+compare trap LIBRARY
+compare threads LIBRARY HOW_MANY
+compare timing LIBRARY SEED PAGES BUILDS SEARCHES";
 
 fn main() {
     let arg: Vec<String> = std::env::args().skip(1).collect();
-    match arg.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["tables"] => print!("{}", tables::blood()),
-        ["lower", library, seed] => lower::check(&blood::Blood::open(library), seed.parse().unwrap()),
-        ["operations", library, seed, n] => operations::check(&blood::Blood::open(library), seed.parse().unwrap(), n.parse().unwrap()),
-        _ => { eprintln!("compare tables | lower LIBRARY SEED | operations LIBRARY SEED HOW_MANY"); std::process::exit(2) }
+    if arg == ["tables"] { return print!("{}", tables::blood()) }
+    let (Some(what), Some(library)) = (arg.first(), arg.get(1)) else { eprintln!("{HELP}"); std::process::exit(2) };
+    let number = |i: usize| arg[i].parse::<usize>().expect(HELP);
+    let blood = blood::Blood::open(library);
+    match what.as_str() {
+        "lower" => lower::check(&blood, number(2) as u64),
+        "operations" => operations::check(&blood, number(2) as u64, number(3)),
+        "trap" => trap::check(&blood),
+        "threads" => threads::check(&blood, number(2)),
+        "timing" => timing::run(&blood, number(2) as u64, number(3), number(4), number(5)),
+        _ => panic!("{HELP}"),
     }
 }

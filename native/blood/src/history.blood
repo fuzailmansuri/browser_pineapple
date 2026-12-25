@@ -140,10 +140,13 @@ priv fn rank(mut index: Index, query: [u8], now: i64, limit: u64) needs { Libm }
     for h in best.into_sorted_vec() { index.hits.push(h.id) }
 }
 
+/// Whether a word of `s` begins with `q`, which holds none of the characters that part words.
 priv fn begins_word(s: [u8], q: [u8]) -> bool {
-    if begins(s, q) { return true }
+    let first = q[0]
+    let before: u8 = ' '
     for i in 0..s.len() {
-        if (s[i] == ' ' || s[i] == '-' || s[i] == '|') && begins(s[i + 1..], q) { return true }
+        if s[i] == first && (before == ' ' || before == '-' || before == '|') && begins(s[i..], q) { return true }
+        before = s[i]
     }
     false
 }

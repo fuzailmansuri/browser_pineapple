@@ -10,7 +10,7 @@ pub struct Blood {
     remove: unsafe extern "C" fn(u64, i64) -> bool,
     rank: unsafe extern "C" fn(u64, *const u8, usize, i64, i32) -> u64,
     hits: unsafe extern "C" fn(u64, *mut i64, usize) -> bool,
-    /// Only in builds with `test/lower.blood` added.
+    /// Only in builds with BLOOD_TEST=lower.
     lower: Option<Lower>,
 }
 
@@ -35,10 +35,12 @@ impl Blood {
         String::from_utf8(out).unwrap()
     }
 
-    pub fn index(&self) -> Index<'_> {
+    pub fn index(&self) -> Index<'_> { self.try_index().expect("trapped") }
+
+    /// None after a trap, as for everything called `try` below.
+    pub fn try_index(&self) -> Option<Index<'_>> {
         let at = unsafe { (self.create)() };
-        assert!(at != 0);
-        Index { blood: self, at }
+        (at != 0).then_some(Index { blood: self, at })
     }
 }
 
@@ -47,17 +49,24 @@ pub struct Index<'a> { blood: &'a Blood, at: u64 }
 
 impl Index<'_> {
     pub fn put(&mut self, id: i64, url: &[u8], title: &[u8], count: i32, last: i64) {
-        assert!(unsafe { (self.blood.put)(self.at, id, url.as_ptr(), url.len(), title.as_ptr(), title.len(), count, last) })
+        assert!(self.try_put(id, url, title, count, last), "trapped")
     }
 
-    pub fn remove(&mut self, id: i64) { assert!(unsafe { (self.blood.remove)(self.at, id) }) }
+    pub fn try_put(&mut self, id: i64, url: &[u8], title: &[u8], count: i32, last: i64) -> bool {
+        unsafe { (self.blood.put)(self.at, id, url.as_ptr(), url.len(), title.as_ptr(), title.len(), count, last) }
+    }
 
-    pub fn rank(&mut self, query: &[u8], now: i64, limit: i32) -> Vec<i64> {
+    pub fn remove(&mut self, id: i64) { assert!(self.try_remove(id), "trapped") }
+
+    pub fn try_remove(&mut self, id: i64) -> bool { unsafe { (self.blood.remove)(self.at, id) } }
+
+    pub fn rank(&mut self, query: &[u8], now: i64, limit: i32) -> Vec<i64> { self.try_rank(query, now, limit).expect("trapped") }
+
+    pub fn try_rank(&mut self, query: &[u8], now: i64, limit: i32) -> Option<Vec<i64>> {
         let found = unsafe { (self.blood.rank)(self.at, query.as_ptr(), query.len(), now, limit) };
-        assert!(found > 0, "trapped");
-        let mut out = vec![0; found as usize - 1];
+        let mut out = vec![0; found.checked_sub(1)? as usize];
         assert!(unsafe { (self.blood.hits)(self.at, out.as_mut_ptr(), out.len()) });
-        out
+        Some(out)
     }
 }
 
