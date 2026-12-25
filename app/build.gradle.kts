@@ -47,7 +47,11 @@ android {
     // Compressed in the APK (half the download), extracted at install so startup maps them directly.
     packaging { jniLibs { useLegacyPackaging = true } }
     // The default pattern drops folders starting with "_", which would lose uBlock's _locales.
-    androidResources { ignoreAssetsPattern = "!.git:!.DS_Store" }
+    androidResources {
+        ignoreAssetsPattern = "!.git:!.DS_Store"
+        // The engine reads omni.ja in every process it starts. Compressed, each one first unpacks all of it into memory.
+        noCompress += "ja"
+    }
     testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
