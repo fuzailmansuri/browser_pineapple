@@ -55,6 +55,7 @@ YouTube video is fetched signed out, the way its headset app asks. That is outsi
 | [Using Pineapple](docs/using.md) | Every feature, for people who use it |
 | [Privacy](docs/privacy.md) | What it contacts, what it keeps, how to turn each off |
 | [How it works](docs/how-it-works.md) | The parts, and what happens when a page opens |
+| [Speed](docs/speed.md) | What was measured, what was done, what is not known |
 | [Feature register](docs/features.md) | Edge cases, and how each was checked |
 | [Decisions](docs/adr) | Why the big choices were made |
 | [Glossary](GLOSSARY.md) | The words the code and documents use |
