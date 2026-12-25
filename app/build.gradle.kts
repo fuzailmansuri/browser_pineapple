@@ -17,8 +17,8 @@ android {
         applicationId = "app.pineapple"
         minSdk = 29
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.11.0"
+        versionCode = 18
+        versionName = "0.11.1"
     }
     // One engine binary per APK: -Pabi=x86_64 builds for emulators.
     val abi = providers.gradleProperty("abi").getOrElse("arm64-v8a")

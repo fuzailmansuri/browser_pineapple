@@ -18,14 +18,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -45,8 +43,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -73,18 +72,20 @@ fun OnGlass(content: @Composable () -> Unit) {
     }
 }
 
-/** A sheet from the bottom edge. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Drawer(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun Over(glass: GlassStyle?, content: @Composable () -> Unit) = if (glass == null) CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content) else OnGlass(content)
+
+/** A sheet from the bottom edge. One that is not [open] waits fully drawn far below the screen, where nothing can touch it or read it aloud, so opening it is only a slide. */
+@Composable
+fun Drawer(onClose: () -> Unit, open: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val glass = LocalGlass.current
-    if (glass == null) { ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surface, content = content); return }
     val scope = rememberCoroutineScope()
+    val dp = LocalDensity.current.density
     var height by remember { mutableIntStateOf(0) }
     // 1 is out of sight. It follows the finger, and carries on at the finger's speed when let go.
     val away = remember { Animatable(1f) }
     var leaving by remember { mutableStateOf(false) }
-    LaunchedEffect(height > 0) { if (height > 0) away.animateTo(0f, spring(0.9f, 420f)) }
+    LaunchedEffect(height > 0, open) { if (!open) { leaving = false; away.snapTo(1f) } else if (height > 0) away.animateTo(0f, spring(0.9f, 420f)) }
     fun drag(d: Float) { if (height > 0) scope.launch { away.snapTo((away.value + d / height).let { if (it < 0) it * 0.3f else it }) } }
     fun leave(speed: Float = 0f) { if (!leaving) { leaving = true; scope.launch { away.animateTo(1f, spring(1f, 900f, 0.01f), speed); onClose() } } }
     fun let(v: Float) { if (height > 0) { if (v > 900f || v > -300f && away.value > 0.35f) leave(v / height) else scope.launch { away.animateTo(0f, spring(0.85f, 420f), v / height) } } }
@@ -95,13 +96,13 @@ fun Drawer(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
             override suspend fun onPreFling(available: Velocity): Velocity = if (away.value > 0f) { let(available.y); available } else Velocity.Zero
         }
     }
-    BackHandler { leave() }
+    BackHandler(open) { leave() }
     val scrim = MaterialTheme.colorScheme.scrim
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(scrim.copy(alpha = 0.22f * (1 - away.value).coerceIn(0f, 1f))) }.semantics { contentDescription = "Close sheet" }.clickable(null, null) { leave() }.statusBarsPadding().navigationBarsPadding().imePadding().padding(8.dp), Alignment.BottomCenter) {
-        Box(Modifier.offsetBy { if (height == 0) 100_000f else away.value * (height + 40 * density) }.onSizeChanged { height = it.height }.fillMaxWidth().glass(glass, MaterialTheme.colorScheme.surface, 34f, depth = 20f, thick = true).clip(RoundedCornerShape(34.dp)).clickable(null, null) {}
+    Box(Modifier.graphicsLayer { translationY = if (open) 0f else HIDDEN }.then(if (open) Modifier else Modifier.clearAndSetSemantics {}).fillMaxSize().drawBehind { drawRect(scrim.copy(alpha = (if (glass == null) 0.32f else 0.22f) * (1 - away.value).coerceIn(0f, 1f))) }.semantics { contentDescription = "Close sheet" }.clickable(null, null) { leave() }.statusBarsPadding().then(if (glass == null) Modifier.padding(top = 24.dp) else Modifier.navigationBarsPadding().imePadding().padding(8.dp)), Alignment.BottomCenter) {
+        Box(Modifier.onSizeChanged { height = it.height }.widthIn(max = 640.dp).fillMaxWidth().sheet(glass, MaterialTheme.colorScheme.surface, 34f) { if (height == 0 || !open) HIDDEN else away.value * (height + 40 * dp) }.graphicsLayer { shape = if (glass == null) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(34.dp); clip = true }.clickable(null, null) {}
             .draggable(rememberDraggableState { drag(it) }, Orientation.Vertical, onDragStopped = { let(it) }).nestedScroll(inner)) {
-            OnGlass {
-                Column(Modifier.fillMaxWidth()) {
+            Over(glass) {
+                Column(Modifier.fillMaxWidth().then(if (glass == null) Modifier.navigationBarsPadding().imePadding() else Modifier)) {
                     Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp).size(36.dp, 5.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f), CircleShape))
                     content()
                 }
@@ -109,6 +110,3 @@ fun Drawer(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
         }
     }
 }
-
-/** Moves with layout rather than on the drawing layer, so the glass knows where it is and bends the right part of the page. */
-private fun Modifier.offsetBy(y: androidx.compose.ui.unit.Density.() -> Float) = layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, y().toInt()) } }

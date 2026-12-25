@@ -1,5 +1,6 @@
 package app.pineapple.ui
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.FlowRow
@@ -97,16 +98,21 @@ class MenuActions(val close: () -> Unit, val find: () -> Unit, val history: () -
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PageMenu(browser: Browser, tab: Tab?, go: MenuActions) = Drawer(go.close) { PageMenuContent(browser, tab, go) }
+fun PageMenu(browser: Browser, tab: Tab?, go: MenuActions, open: Boolean = true) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(open) { if (!open) scroll.scrollTo(0) }
+    Drawer(go.close, open) { PageMenuContent(browser, tab, go, scroll) }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions) = Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions, scroll: androidx.compose.foundation.ScrollState = rememberScrollState()) = Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).verticalScroll(scroll), Arrangement.spacedBy(8.dp)) {
     if (tab != null) {
         val starred = browser.isFavorite(tab)
+        val loading by remember(tab) { derivedStateOf { tab.progress < 1f } }
         ButtonGroup({}, Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action("Forward", Icons.AutoMirrored.Default.ArrowForward, tab.canGoForward) { browser.forward(); go.close() }
-            if (tab.progress < 1f) Action("Stop", Icons.Default.Close) { tab.session?.stop(); go.close() } else Action("Reload", Icons.Default.Refresh) { browser.reload(); go.close() }
+            if (loading) Action("Stop", Icons.Default.Close) { tab.session?.stop(); go.close() } else Action("Reload", Icons.Default.Refresh) { browser.reload(); go.close() }
             Action(if (starred) "Starred" else "Favorite", Icons.Default.Star, on = starred) { browser.toggleFavorite(tab) }
             Action("Share", Icons.Default.Share) { go.close(); browser.host?.share(tab.info.url) }
         }
@@ -245,7 +251,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
             }
             Group("About") {
-                Line("Pineapple 0.11.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
+                Line("Pineapple 0.11.1", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
                 Line("Credits", "Everyone whose work is in here", { credits = !credits }, Symbol(Icons.Default.Favorite))
                 val new = browser.update
                 Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Icons.Default.Refresh), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }

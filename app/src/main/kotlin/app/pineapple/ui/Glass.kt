@@ -30,7 +30,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -228,6 +230,53 @@ fun Modifier.glass(style: GlassStyle, tint: Color, touch: Touch? = null, depth: 
     }
 }
 
+/**
+ * What a sheet is made of: a plain surface in Material, or glass. It is moved by [away] pixels on the drawing layer. The page behind is blurred once, in its place on the screen, and the sheet slides over that picture.
+ * Bending it again on every frame for half the screen is what made sheets stutter, and under this much blur and tint the bend can't be seen.
+ */
+@Composable
+fun Modifier.sheet(style: GlassStyle?, tint: Color, radius: Float, away: () -> Float): Modifier {
+    if (style == null) return graphicsLayer { translationY = away() }.drawBehind { val k = CornerRadius(28 * density); drawPath(Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, size.width, size.height + 200 * density), k, k)) }, tint) }
+    val behind = rememberGraphicsLayer()
+    var at by remember { mutableStateOf(Offset.Zero) }
+    val made = remember { arrayOfNulls<Any>(1) }
+    val dark = tint.luminance() < 0.4f
+    return onGloballyPositioned { at = it.positionInRoot().let { p -> if (p.y > HIDDEN / 2) p.copy(y = p.y - HIDDEN) else p } }.graphicsLayer { translationY = away().coerceAtMost(HIDDEN / 4) }.drawBehind {
+        // Out of sight it must not follow the page, or every scroll would blur it again for nobody.
+        if (away() == HIDDEN) return@drawBehind
+        val r = RoundRect(Rect(Offset.Zero, size), CornerRadius(minOf(radius * density, size.height / 2)))
+        shadow(listOf(r), dark)
+        val shape = Path().apply { addRoundRect(r) }
+        val veil = if (dark) 0.84f else if (style.clear) 0.7f else 0.74f
+        if (style.optics == Optics.SOLID || style.ease == 2 || Build.VERSION.SDK_INT < 31) drawPath(shape, tint.copy(alpha = if (style.ease == 2) 1f else 0.97f))
+        else {
+            // A little more than the sheet covers, for when it is pulled past its place or slides out below.
+            val more = 72 * density; val fine = 0.2f
+            val now = listOf(size, at, style.backdrop.at)
+            if (made[0] != now) {
+                made[0] = now
+                behind.record(size = IntSize(ceil(size.width * fine).toInt(), ceil((size.height + more * 2) * fine).toInt())) { scale(fine, fine, Offset.Zero) { translate(style.backdrop.at.x - at.x, style.backdrop.at.y - at.y + more) { drawLayer(style.backdrop.layer) } } }
+                behind.renderEffect = frosted(22 * density * fine)
+                behind.compositingStrategy = CompositingStrategy.Offscreen
+            }
+            clipPath(shape) {
+                drawRect(tint)
+                translate(0f, -away() - more) { scale(1 / fine, 1 / fine, Offset.Zero) { drawLayer(behind) } }
+                drawRect(tint.copy(alpha = veil))
+            }
+        }
+        if (style.ease < 2 && style.optics == Optics.LENS && Build.VERSION.SDK_INT >= 33) Lens.rim(this, listOf(r), style, dark)
+        else drawRoundRect(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Offset.Zero, size, r.topLeftCornerRadius, androidx.compose.ui.graphics.drawscope.Stroke(density))
+    }
+}
+
+/** Blurred, with the color that blurring washes out put back. */
+@RequiresApi(31)
+private fun frosted(radius: Float) = RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(1.45f) }), RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)).asComposeRenderEffect()
+
+/** How far below its place, in pixels, a sheet waits until it is wanted. */
+internal const val HIDDEN = 100_000f
+
 /** One pane that fills its place. */
 @Composable
 fun Modifier.glass(style: GlassStyle, tint: Color, radius: Float, touch: Touch? = null, depth: Float = 14f, thick: Boolean = false) =
@@ -269,7 +318,6 @@ private fun remembered(radius: Float) = RenderEffect.createBlurEffect(radius, ra
 private class Lens {
     private var key: List<Any>? = null
     private var effect: androidx.compose.ui.graphics.RenderEffect? = null
-    private val rim = if (Build.VERSION.SDK_INT >= 33) Paint(Paint.ANTI_ALIAS_FLAG) else null
 
     @RequiresApi(33)
     fun draw(scope: DrawScope, pane: GraphicsLayer, style: GlassStyle, at: Offset, all: List<RoundRect>, tint: Color, dark: Boolean, depth: Float, press: Float, touch: Offset, melt: Float, thick: Boolean) = with(scope) {
@@ -301,20 +349,24 @@ private class Lens {
         fun picture() = translate(left, top) { scale(1 / fine, 1 / fine, Offset.Zero) { drawLayer(pane) } }
         if (flowing) { picture(); return@with }
         clipPath(Path().apply { all.forEach { addRoundRect(it) } }) { picture() }
-        drawIntoCanvas { c ->
+        rim(this, all, style, dark)
+    }
+
+    @RequiresApi(33)
+    companion object {
+        /** The bright outline, at full size. */
+        fun rim(scope: DrawScope, all: List<RoundRect>, style: GlassStyle, dark: Boolean) = with(scope) { drawIntoCanvas { c ->
             val edge = 2.4f * density
             RIM.setFloatUniform("px", density); RIM.setFloatUniform("dark", if (dark) 1f else 0f); RIM.setFloatUniform("light", style.light.x, style.light.y)
             all.forEach { r ->
                 val k = r.topLeftCornerRadius.x
                 RIM.setFloatUniform("box", r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2); RIM.setFloatUniform("rad", k)
-                rim!!.shader = RIM
-                if (r.width > edge * 2.2f && r.height > edge * 2.2f) c.nativeCanvas.drawDoubleRoundRect(RectF(r.left, r.top, r.right, r.bottom), k, k, RectF(r.left + edge, r.top + edge, r.right - edge, r.bottom - edge), maxOf(k - edge, 0f), maxOf(k - edge, 0f), rim)
+                LINE.shader = RIM
+                if (r.width > edge * 2.2f && r.height > edge * 2.2f) c.nativeCanvas.drawDoubleRoundRect(RectF(r.left, r.top, r.right, r.bottom), k, k, RectF(r.left + edge, r.top + edge, r.right - edge, r.bottom - edge), maxOf(k - edge, 0f), maxOf(k - edge, 0f), LINE)
             }
-        }
-    }
+        } }
+        private val LINE = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    @RequiresApi(33)
-    companion object {
         // Built once for the whole app; every pane shares them.
         private val STILL by lazy { RuntimeShader(HEAD + NEAR + BODY.replace("RIM", "")) }
         private val MELTED by lazy { RuntimeShader(HEAD + "uniform float melt; uniform float2 light;\n" + FIELD + BODY.replace("RIM", GLINT)) }

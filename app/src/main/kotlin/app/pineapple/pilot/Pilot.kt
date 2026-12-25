@@ -246,8 +246,9 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
 
     /** Waits for whatever a step set off: a new page, or a change on this one. */
     private suspend fun arrive(from: Tab?, leaves: Boolean, port: Any?): Tab? {
-        if (leaves && from != null) withTimeoutOrNull(4_000) { while (from.progress == 1f && from.port === port && browser.current == from) delay(60) }
-        delay(450)
+        val left = leaves && from != null && withTimeoutOrNull(4_000) { while (from.progress == 1f && from.port === port && browser.current == from) delay(60); true } == true
+        // A page that is already on its way is waited for below. Otherwise the step gets a moment to show what it did.
+        if (!left) delay(450)
         val tab = browser.current.takeIf { from == null || it?.opener == from.info.id } ?: from ?: return null
         withTimeoutOrNull(12_000) { while (tab.progress < 1f || tab.port == null) delay(60) }
         delay(250)

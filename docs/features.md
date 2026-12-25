@@ -99,6 +99,14 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | Waiting out a free plan's limit | Up to 70 seconds, three times, with the time shown. Longer limits are told to the user | T `aShortLimitIsWaitedOut`; a real provider - |
 | Lighter glass | Steps down by itself when frames run late | Smoothness on a phone - |
 
+## New in 0.11.1
+
+| Change | Edge cases | Checked by |
+| --- | --- | --- |
+| The menu is built and drawn before it is asked for, in both looks | Not on phones Android calls low on memory. Hidden, it can't be touched or read aloud, and doesn't follow the page | E: settled, the worst frame of an opening went from about 1.1 s to 0.4 s on the software emulator, one old run against four new ones. Not measured on a phone; its cost in memory - |
+| Sheets slide over one blurred picture | Pulled past their place; dark glass over a white page | E |
+| Pilot doesn't wait 0.45 s once a new page is loading | A step that opens nothing still gets the wait | E: practice flight |
+
 ## Next, already questioned
 
 | Feature | Decided |

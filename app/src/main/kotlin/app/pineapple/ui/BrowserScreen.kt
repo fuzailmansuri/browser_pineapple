@@ -254,9 +254,16 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                 onDragEnd = { v -> showOverview(v < 500f && overview.value > 0.75f, -v / height) },
                 onClose = { showOverview(false) }, onPrivate = { browser.startPrivate(); showOverview(false) }, onNew = { layer = Layer.Command(true); showOverview(false) }, onSettings = { layer = Layer.Settings },
             )
+            // The menu is built while nothing is happening and kept, because building its rows in the frame of the tap is what stuttered.
+            var ready by remember { mutableStateOf(false) }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val roomy = remember { !context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice }
+            LaunchedEffect(tab == null) { if (roomy && tab != null) { delay(2200); snapshotFlow { tab.progress >= 1f }.first { it }; delay(300); ready = true } else ready = false }
+            val actions = remember { MenuActions({ layer = Layer.None }, { layer = Layer.Find }, { layer = Layer.History }, { layer = Layer.Downloads }, { layer = Layer.Settings }, { layer = Layer.Reader }, { layer = Layer.Site }, { layer = Layer.Later }, { layer = Layer.Addons }) }
+            if (layer == Layer.Menu || ready) PageMenu(browser, tab, actions, layer == Layer.Menu)
             when (val l = layer) {
                 is Layer.Command -> CommandBar(browser, l.newTab || tab == null) { layer = Layer.None }
-                Layer.Menu -> PageMenu(browser, tab, MenuActions({ layer = Layer.None }, { layer = Layer.Find }, { layer = Layer.History }, { layer = Layer.Downloads }, { layer = Layer.Settings }, { layer = Layer.Reader }, { layer = Layer.Site }, { layer = Layer.Later }, { layer = Layer.Addons }))
+                Layer.Menu, Layer.Find, Layer.None -> {}
                 is Layer.Pilot -> PilotSheet(browser, l.words) { if (layer is Layer.Pilot) layer = Layer.None }
                 Layer.Later -> LaterPage(browser) { layer = Layer.None }
                 Layer.Addons -> AddonsPage(browser) { layer = Layer.None }
@@ -265,7 +272,6 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                 Layer.Downloads -> DownloadsPage(browser) { layer = Layer.None }
                 Layer.Settings -> SettingsPage(browser, becomeDefault, { layer = Layer.History }, { layer = Layer.Addons }) { layer = Layer.None }
                 Layer.History -> HistoryPage(browser) { layer = Layer.None }
-                Layer.Find, Layer.None -> {}
             }
             if (secret && browser.privacy.locked) Locked(browser)
             Flames(browser)
