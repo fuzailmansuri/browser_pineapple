@@ -31,6 +31,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -89,11 +99,11 @@ internal fun HintPill(h: Hint, modifier: Modifier) = Surface(modifier.safeDrawin
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun BoxScope.Controls(
     title: String, badge: String, playing: Boolean, waiting: Boolean, position: Long, length: Long, buffered: Long,
-    onClose: () -> Unit, onPlay: () -> Unit, onJump: (Long) -> Unit, onSeek: (Long) -> Unit, onLock: () -> Unit, onWindow: () -> Unit, onDownload: (() -> Unit)?, onMore: () -> Unit,
+    onClose: () -> Unit, onPlay: () -> Unit, onJump: (Long) -> Unit, onSeek: (Long) -> Unit, onScrub: () -> Unit, onLock: () -> Unit, onWindow: () -> Unit, onDownload: (() -> Unit)?, onMore: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Shade, Color.Transparent))).safeDrawingPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClose) { Icon(Icons.Default.Close, "Close player", tint = Color.White) }
@@ -115,11 +125,25 @@ internal fun BoxScope.Controls(
     }
     Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Shade))).safeDrawingPadding().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (length > 0) {
-            Text(clock(position), color = Color.White, style = MaterialTheme.typography.labelLarge)
-            Slider(position.toFloat().coerceIn(0f, length.toFloat()), { onSeek(it.toLong()) }, Modifier.weight(1f).semantics { contentDescription = "Position. ${clock(buffered)} loaded" }, valueRange = 0f..length.toFloat())
+            // The video moves once, when the finger lifts. Seeking all the way along would start and drop a download at every step.
+            var held by remember { mutableStateOf<Float?>(null) }
+            val at = (held ?: position.toFloat()).coerceIn(0f, length.toFloat())
+            Text(clock(at.toLong()), color = Color.White, style = MaterialTheme.typography.labelLarge)
+            val state = remember(length) { SliderState(at / length) }
+            SideEffect { state.value = at / length }
+            Slider(state, { held = it * length; onScrub() }, Modifier.weight(1f).semantics { contentDescription = "Position. ${clock(buffered)} loaded" }, onValueChangeFinished = { held?.let { onSeek(it.toLong()) }; held = null },
+                thumb = { Box(Modifier.size(16.dp).background(Color.White, CircleShape)) },
+                track = { SeekTrack(at / length, buffered.toFloat() / length) })
             Text(clock(length), color = Color.White, style = MaterialTheme.typography.labelLarge)
         } else Text("Live", color = Color.White, style = MaterialTheme.typography.labelLarge)
     }
+}
+
+/** One thin line: played in white, loaded in light grey, the rest dim. */
+@Composable
+private fun SeekTrack(played: Float, loaded: Float) = Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+    fun line(to: Float, alpha: Float) = drawRoundRect(Color.White.copy(alpha = alpha), size = Size(size.width * to.coerceIn(0f, 1f), size.height), cornerRadius = CornerRadius(size.height / 2))
+    line(1f, 0.25f); line(loaded, 0.3f); line(played, 1f)
 }
 
 @Composable
@@ -145,7 +169,7 @@ internal fun <T> Chips(title: String, all: List<T>, now: T?, label: (T) -> Strin
 /** The controls over nothing, for the screenshot tests. */
 @Composable
 internal fun PlayerPreview(open: Panel?) = Box(Modifier.fillMaxSize()) {
-    Controls("COSTA RICA IN 4K 60fps HDR", "HDR10  2160p", true, false, 83_000, 313_000, 120_000, {}, {}, {}, {}, {}, {}, {}, {})
+    Controls("COSTA RICA IN 4K 60fps HDR", "HDR10  2160p", true, false, 83_000, 313_000, 120_000, {}, {}, {}, {}, {}, {}, {}, {}, {})
     val o = androidx.compose.runtime.remember { sampleOptions() }
     val act = object : Actions {}
     if (open != null) SidePanel({}, Modifier.align(Alignment.CenterEnd)) {

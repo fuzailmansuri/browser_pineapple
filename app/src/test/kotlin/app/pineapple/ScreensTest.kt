@@ -1,5 +1,6 @@
 package app.pineapple
 
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import android.app.Application
@@ -278,6 +279,30 @@ class ScreensTest {
     @Test fun sponsorMarks() {
         val json = """[{"videoID":"other","segments":[{"segment":[0,9]}]},{"videoID":"LXb3EKWsInQ","segments":[{"segment":[1.5,20.25],"actionType":"skip"},{"segment":[30,30.2]},{"segment":[40,60],"actionType":"mute"}]}]"""
         assertEquals(listOf(1500L..20250L), app.pineapple.hdr.Skips.parse(json, "LXb3EKWsInQ"))
+    }
+
+    /** The engine can hang the app when its surface changes size again just after it was made. */
+    @Test fun pageKeepsItsSizeWhileSystemBarsComeAndGo() {
+        val b = browser("3")
+        b.tabs.forEach { it.painted = true }
+        val sizes = mutableListOf<androidx.compose.ui.unit.IntSize>()
+        rule.setContent { BrowserScreen(b) { tab, m -> FakePage(tab.info.title, m.onSizeChanged { sizes += it }) } }
+        fun bars(top: Int, bottom: Int) {
+            val status = androidx.core.view.WindowInsetsCompat.Type.statusBars(); val nav = androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+            fun insets(t: Int, n: Int) = androidx.core.graphics.Insets.of(0, t, 0, n)
+            val all = androidx.core.view.WindowInsetsCompat.Builder().setInsets(status, insets(top, 0)).setInsets(nav, insets(0, bottom))
+                .setInsetsIgnoringVisibility(status, insets(48, 0)).setInsetsIgnoringVisibility(nav, insets(0, 96)).setVisible(status, top > 0).setVisible(nav, bottom > 0).build()
+            rule.runOnUiThread { androidx.core.view.ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, all) }
+            rule.waitForIdle()
+        }
+        bars(48, 96); sizes.clear()
+        // Hidden by the player, then sliding back in.
+        bars(0, 0); bars(12, 24); bars(30, 60); bars(48, 96)
+        assertEquals(emptyList<Any>(), sizes)
+        b.fullScreen = true; rule.waitForIdle(); bars(0, 0)
+        assertEquals("full screen is one step", 1, sizes.size)
+        b.fullScreen = false; rule.waitForIdle(); bars(20, 40); bars(48, 96)
+        assertEquals("and so is leaving it", 2, sizes.size)
     }
 
     @Test fun startWithTabs() { val b = browser(null); show(b); shot("start-tabs"); rule.onNodeWithContentDescription("Menu").performClick(); rule.onNodeWithText("Downloads").performClick(); rule.onNodeWithContentDescription("Close downloads").assertExists() }

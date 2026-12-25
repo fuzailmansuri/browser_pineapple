@@ -83,6 +83,15 @@ The interface itself stays black in the emulator, so `E` covers what the engine 
 | Whole pages offline | A PDF, only when asked, never by itself, never from a private tab. Clear history deletes them. A page that fails to load offers the copy with its date. |
 | Floating window for any page video | Closes when private tabs lock. Copy-protected video is left alone. The engine marks this as experimental, so it gets a switch. |
 
+## Fixed in 0.9.1
+
+| Problem | Fix | Checked by |
+| --- | --- | --- |
+| The app froze when the player closed | The page has one size however the system bars move; full screen ends before the player opens | T `pageKeepsItsSizeWhileSystemBarsComeAndGo`, which fails on the old layout. The freeze itself was never reproduced here |
+| Android ended the app for too many system calls while cached | Every session rests, and the player's session, the paused playback service and the clipboard listener stop | E: no calls sent or received in 30 seconds after leaving; not compared with 0.9.0 |
+| "Can't play" after skipping | The bar seeks once, when let go. A failed stream is tried three times from the same place, and YouTube's addresses are renewed once | E: two refusals after a skip, then it played on. Renewing YouTube's addresses - |
+| Add to Home screen was hard to find | Near the top of the menu | - |
+
 ## Being questioned
 
 | Feature | Open question |
@@ -105,4 +114,3 @@ In suggested order. Each still has to be questioned before it is built.
 | Plugins anyone can add | Firefox add-ons already install. What should a plugin change that an add-on can't: skins, start page, menu entries? |
 | Assistant that uses the browser by voice, like OpenAI's Skydive | Browser only, never the whole phone. Which pages may it see, and what must it ask before doing? Never private tabs. Does OpenAI allow ChatGPT sign-in in other apps? Local models as the other choice. |
 | Tor | Heard on a call only; to be confirmed. The engine must not leak look-ups or video outside Tor. |
-| Feature video | The interface is black in our emulator, so it needs a phone recording or the rendered screens. |

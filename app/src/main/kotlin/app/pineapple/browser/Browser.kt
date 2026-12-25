@@ -83,7 +83,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     var current by mutableStateOf<Tab?>(null)
         private set
     var fullScreen by mutableStateOf(false)
-        private set
+        internal set
     var ask by mutableStateOf<Ask?>(null)
         private set
     var menu by mutableStateOf<LinkMenu?>(null)
@@ -151,7 +151,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         engine.runtime.settings.setTrustedRecursiveResolverMode(if (dns.address == null) GeckoRuntimeSettings.TRR_MODE_OFF else GeckoRuntimeSettings.TRR_MODE_FIRST)
     }
 
-    val privacy = PrivateRules(context, prefs).also { it.watchCopies { current?.info?.private == true } }
+    val privacy = PrivateRules(context, prefs) { current?.info?.private == true }
 
     private val asks = ArrayDeque<Ask>()
     private val lastTab = HashMap<String, String>()
@@ -807,7 +807,10 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             if (trimmed) { trimmed = false; scope.launch { loadShots(tabs.map { it.id }.filter { it !in previews }.take(24)) } }
         }
         if (privateTabs().isNotEmpty()) { if (!on) privacy.left() else if (privacy.returned()) burn() }
-        current?.session?.takeIf { it.isOpen }?.setActive(on)
+        privacy.watchCopies(on)
+        // Every page, not only the one in front: one still active keeps talking to the system and stops Android from resting the app.
+        if (on) (peeking ?: current)?.session?.takeIf { it.isOpen }?.setActive(true)
+        else (tabs + listOfNotNull(peeking)).forEach { t -> t.session?.takeIf { it.isOpen }?.setActive(false) }
     }
 
     fun find(text: String, back: Boolean = false, done: (Int, Int) -> Unit) {
@@ -952,7 +955,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         return r.uri.startsWith("http") && !header("Content-Disposition").trim().startsWith("attachment", true) && (header("Content-Type").startsWith("video/", true) || isVideoName(r.uri))
     }
 
-    private fun openVideo(request: VideoRequest) = context.startActivity(HdrActivity.video(context, request).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun openVideo(request: VideoRequest) {
+        // Out of full screen first, so the page has its final size before the player closes and its surface is made again.
+        exitFullScreen(); fullScreen = false
+        context.startActivity(HdrActivity.video(context, request).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     private fun connect(tab: Tab, s: GeckoSession) {
         engine.attach(s, tab, { url, title, text -> onText(tab, url, title, text) }) { icon -> loadIcon(tab.info.private, tab.info.url, icon) }

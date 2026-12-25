@@ -36,7 +36,10 @@ internal class Remote(private val activity: ComponentActivity, private val playe
     private val taps = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) { when (i.getIntExtra("do", 0)) { 1 -> jump(-10_000); 2 -> if (player.isPlaying) player.pause() else player.play(); 3 -> jump(10_000) } }
     }
-    private val listener = object : Player.Listener { override fun onEvents(p: Player, e: Player.Events) = update() }
+    private val listener = object : Player.Listener { override fun onEvents(p: Player, e: Player.Events) { if (awake && e.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_TIMELINE_CHANGED)) update() } }
+    private var awake = true
+    /** Behind other apps with nothing playing, the system hears nothing from the player. */
+    fun rest(on: Boolean) { awake = !on; session.isActive = !on; if (awake) update() }
 
     init {
         ContextCompat.registerReceiver(activity, taps, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)

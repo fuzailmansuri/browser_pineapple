@@ -11,7 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** Rules for private tabs: when they lock, when they burn, and what goes with them. */
-class PrivateRules(private val context: Context, private val prefs: SharedPreferences) {
+class PrivateRules(private val context: Context, private val prefs: SharedPreferences, private val inPrivate: () -> Boolean) {
     /** On the private start page. New tabs opened from here are private. */
     var here by mutableStateOf(false)
     /** Private tabs are covered until the owner unlocks the phone's own way. */
@@ -38,8 +38,9 @@ class PrivateRules(private val context: Context, private val prefs: SharedPrefer
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     /** When the last copy from a private tab was made. Only the time is kept, never the text. */
     private var copiedAt = 0L
-    /** Listens while the app runs. Android tells an app about copies only while it is in front. */
-    fun watchCopies(inPrivate: () -> Boolean) = clipboard.addPrimaryClipChangedListener { copiedAt = if (inPrivate()) clipboard.primaryClipDescription?.timestamp ?: 0 else 0 }
+    private val copies = ClipboardManager.OnPrimaryClipChangedListener { copiedAt = if (inPrivate()) clipboard.primaryClipDescription?.timestamp ?: 0 else 0 }
+    /** Listens only while the app is in front, which is also the only time Android would say. */
+    fun watchCopies(on: Boolean) { clipboard.removePrimaryClipChangedListener(copies); if (on) clipboard.addPrimaryClipChangedListener(copies) }
     /** Clears the clipboard only if what is on it came from a private tab. */
     fun wipeCopy(): Boolean {
         val mine = copiedAt > 0 && clipboard.primaryClipDescription?.timestamp == copiedAt

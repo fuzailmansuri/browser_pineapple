@@ -1,5 +1,10 @@
 package app.pineapple.ui
 
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
@@ -29,7 +34,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -52,12 +56,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -182,9 +184,13 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
             val ime = WindowInsets.ime
             val density = LocalDensity.current
             LaunchedEffect(covering) { if (covering) ours = true else { withTimeoutOrNull(600) { snapshotFlow { ime.getBottom(density) }.first { it == 0 } }; ours = false } }
-            // A page's own keyboard moves it once, to where the keyboard will end up.
-            val room = if (covering || ours) Modifier else Modifier.windowInsetsPadding(WindowInsets.imeAnimationTarget)
-            Column(if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().then(room)) {
+            // A page's own keyboard moves it once, to where the keyboard will end up. The dock goes in the same step.
+            val target = WindowInsets.imeAnimationTarget
+            val typing by remember(target, density) { derivedStateOf { target.getBottom(density) > 0 } }
+            val room = if (covering || ours) Modifier else Modifier.windowInsetsPadding(target)
+            // Room for the system bars whether or not they are showing. Following them as they slide back after the player resizes the engine's
+            // surface many times just as it is created, and the main thread can then wait on the engine's graphics process forever.
+            Column(if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).then(room)) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (full) 0.dp else 6.dp)) {
                     if (tab != null) {
                         // A touch lets go of a held page, so what is under the finger is always live.
@@ -198,7 +204,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                 }
                 if (!full) {
                     if (layer == Layer.Find) FindBar(browser) { browser.endFind(); layer = Layer.None }
-                    else if (covering || ours || !WindowInsets.isImeVisible) Dock(
+                    else if (covering || ours || !typing) Dock(
                         browser, tab,
                         onType = { layer = Layer.Command(tab == null) }, onMenu = { layer = Layer.Menu }, onTabs = { showOverview(true) },
                         onSlide = { dx ->
@@ -345,12 +351,21 @@ private fun Pull(browser: Browser, modifier: Modifier) {
     }
 }
 
-/** Present only while loading, so an idle page animates nothing. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** A thin line along the top of the page. It never runs backwards, and fills up before it fades. */
 @Composable
 private fun Loading(tab: Tab) {
     val loading by remember(tab) { derivedStateOf { tab.progress < 1f } }
-    if (loading) LinearWavyProgressIndicator({ tab.progress }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 5.dp), trackColor = Color.Transparent)
+    val at = remember(tab) { Animatable(0f) }
+    val seen = remember(tab) { Animatable(0f) }
+    LaunchedEffect(tab, loading) {
+        if (loading) {
+            at.snapTo(0f); seen.snapTo(1f)
+            snapshotFlow { tab.progress }.collectLatest { if (it < 1f) at.animateTo(maxOf(at.value, it), tween(400, easing = FastOutSlowInEasing)) }
+        } else if (seen.value > 0f) { at.animateTo(1f, tween(160)); seen.animateTo(0f, tween(220)) }
+    }
+    val there by remember(tab) { derivedStateOf { seen.value > 0f } }
+    val color = MaterialTheme.colorScheme.primary
+    if (there) Canvas(Modifier.fillMaxWidth().height(3.dp)) { drawRoundRect(color, size = Size(size.width * at.value, size.height), cornerRadius = CornerRadius(size.height / 2), alpha = seen.value) }
 }
 
 /** A light stand-in for the tab being swiped to; the real page appears when the swipe lands. */

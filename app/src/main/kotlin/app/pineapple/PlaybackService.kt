@@ -23,14 +23,15 @@ class PlaybackService : Service() {
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("playback", "Playback", NotificationManager.IMPORTANCE_LOW))
         startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        if (!playing) stopForeground(STOP_FOREGROUND_DETACH)
-        if (media == null) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+        // Paused, only the notification stays. Its button starts this again.
+        if (media == null) stopForeground(STOP_FOREGROUND_REMOVE) else if (!playing) stopForeground(STOP_FOREGROUND_DETACH)
+        if (!playing) stopSelf()
         return START_NOT_STICKY
     }
 
     private fun notification(): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, screen).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val toggle = PendingIntent.getService(this, 1, Intent(this, PlaybackService::class.java).setAction(if (playing) PAUSE else PLAY), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val toggle = PendingIntent.getForegroundService(this, 1, Intent(this, PlaybackService::class.java).setAction(if (playing) PAUSE else PLAY), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this, "playback").setSmallIcon(R.drawable.ic_note).setContentTitle(title).setContentIntent(open)
             .setOngoing(playing).setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(Notification.Action.Builder(Icon.createWithResource(this, if (playing) R.drawable.ic_pause else R.drawable.ic_note), if (playing) "Pause" else "Play", toggle).build())
@@ -40,9 +41,9 @@ class PlaybackService : Service() {
 
     /** One per session. Private tabs show no title. */
     class Watcher(private val context: Context, private val private: Boolean, private val onPlay: () -> Unit) : MediaSession.Delegate {
-        override fun onMetadata(s: GeckoSession, m: MediaSession, meta: MediaSession.Metadata) { if (media == m || media == null) { title = if (private) "Private tab" else meta.title ?: "Playing"; if (media == m) update() } }
+        override fun onMetadata(s: GeckoSession, m: MediaSession, meta: MediaSession.Metadata) { if (media == m || media == null) { val was = title; title = if (private) "Private tab" else meta.title ?: "Playing"; if (media == m && playing && title != was) update() } }
         override fun onPlay(s: GeckoSession, m: MediaSession) { take(m, m::play, m::pause); source = s; playing = true; update(); onPlay() }
-        override fun onPause(s: GeckoSession, m: MediaSession) { if (media == m) { playing = false; update() } }
+        override fun onPause(s: GeckoSession, m: MediaSession) { if (media == m && playing) { playing = false; update() } }
         override fun onStop(s: GeckoSession, m: MediaSession) = onDeactivated(s, m)
         override fun onDeactivated(s: GeckoSession, m: MediaSession) { if (media == m) { drop(context) } }
 
@@ -60,7 +61,7 @@ class PlaybackService : Service() {
         private var token: android.media.session.MediaSession.Token? = null
         private var screen: Class<*> = MainActivity::class.java
         private fun take(by: Any, play: () -> Unit, pause: () -> Unit) { media = by; playNow = play; pauseNow = pause; token = null; screen = MainActivity::class.java }
-        private fun drop(context: Context) { media = null; playNow = null; pauseNow = null; token = null; source = null; playing = false; context.stopService(Intent(context, PlaybackService::class.java)) }
+        private fun drop(context: Context) { media = null; playNow = null; pauseNow = null; token = null; source = null; playing = false; context.stopService(Intent(context, PlaybackService::class.java)); context.getSystemService(NotificationManager::class.java).cancel(1) }
 
         /** For the player: keeps [by] sounding with the screen off. */
         fun hold(context: Context, by: Any, on: Boolean, name: String, session: android.media.session.MediaSession.Token, opens: Class<*>, play: () -> Unit, pause: () -> Unit) {

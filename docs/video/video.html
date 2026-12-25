@@ -1,0 +1,70 @@
+<!doctype html><meta charset=utf8><style>
+*{margin:0;box-sizing:border-box}body{width:1920px;height:1080px;overflow:hidden;background:#fff8e6;font-family:'Inter Display',Inter,'Noto Color Emoji'}
+.a{position:absolute;will-change:transform}
+.bg{position:absolute;inset:0;overflow:hidden}.bg i{position:absolute;border-radius:50%;filter:blur(90px)}
+.t{position:absolute;font-weight:600;letter-spacing:-.04em;line-height:1.02;white-space:pre-line}.t span{display:inline-block;white-space:pre}
+.s{position:absolute;font-weight:500;font-size:40px;letter-spacing:-.015em;line-height:1.3;white-space:pre-line}
+.big{position:absolute;left:0;width:1920px;text-align:center;font-weight:700;font-size:380px;letter-spacing:-.055em;line-height:1;background:linear-gradient(#ffb300,#ffcf5a 55%,#ffe9b000);-webkit-background-clip:text;color:transparent}
+.ph{position:absolute;width:446px;height:950px;top:70px;border-radius:64px;background:linear-gradient(135deg,#3a3a40,#0c0c0e 30%,#1a1a1e);padding:12px;box-shadow:0 70px 120px -40px #5a3b0070,0 0 0 1.5px #ffffff70,inset 0 0 0 2px #000}
+.ph>div{position:relative;width:100%;height:100%;border-radius:53px;overflow:hidden;background:#FBE29B}.ph img{position:absolute;left:0;top:0;width:100%;height:100%}
+.b{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 32% 25%,#ffffffd0,#ffffff50 45%,#ffffff30 70%,#ffffff90);box-shadow:inset 0 0 0 2px #ffffffc0,0 24px 50px -18px #7a520050}
+.ad{position:absolute;border-radius:24px;padding:26px 30px;font-weight:700;color:#fff;box-shadow:0 30px 60px -20px #0006}.ad b{display:block;font-size:42px;letter-spacing:-.02em}.ad i{font-style:normal;font-size:24px;font-weight:500;opacity:.88}.ad u{position:absolute;right:18px;top:12px;text-decoration:none;font-size:20px;opacity:.7}
+.chip{position:absolute;padding:20px 32px;border-radius:60px;font-weight:600;font-size:34px;background:#ffffffe8;color:#1d1a10;box-shadow:0 18px 40px -14px #0006;white-space:nowrap}
+</style><body><div id=bg></div><div id=st></div><script>
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),P=(t,a,d)=>cl((t-a)/d),out=x=>1-Math.pow(1-x,4),io=x=>x<.5?8*x**4:1-Math.pow(-2*x+2,4)/2,L=(a,b,x)=>a+(b-a)*x
+const spr=(t,a,f=9,z=.62)=>{t-=a;if(t<=0)return 0;const w=f*Math.sqrt(1-z*z);return 1-Math.exp(-z*f*t)*(Math.cos(w*t)+z*f/w*Math.sin(w*t))}
+const st=document.getElementById('st'),el=(h,p=st)=>{const d=document.createElement('div');d.innerHTML=h;const e=d.firstElementChild;p.appendChild(e);return e}
+const T=(e,x=0,y=0,s=1,r=0,o=1)=>{e.style.transform=`translate(${x}px,${y}px) scale(${s}) rotate(${r}deg)`;e.style.opacity=o;e.style.visibility=o<=.002?'hidden':'visible'}
+const spin=[...Array(90)].map((_,i)=>{const m=new Image;m.src=`spin/${String(i).padStart(2,'0')}.png`;return m})
+const cv=(w,p)=>{const c=el(`<canvas class=a width=720 height=720 style="width:${w}px;height:${w}px"></canvas>`,p);c.g=c.getContext('2d');return c}
+const fr=(c,t)=>{c.g.clearRect(0,0,720,720);c.g.drawImage(spin[((Math.floor(t)%90)+90)%90],0,0)}
+
+const INK='#2b2208'
+// soft moving light, one palette for each part
+const pals=[[0,['#ffffff','#e9e4ff','#ffe1d6','#dff1ff','#fff3cf']],[2.5,['#fff6da','#ffd76a','#ffb98a','#bff0d6','#fff']],[9,['#f3fff8','#a9ecce','#ffe08a','#d7f6ff','#fff']],[12,['#fff7e2','#ffd98a','#ffc2a8','#ffe9b8','#fff']],[16.3,['#eaf0ff','#9db8ff','#c9b8ff','#bfe6ff','#fff']],[18,['#1b0d1c','#7a2348','#c2553f','#3a1550','#120914']],[23,['#150d2a','#4c32a0','#8a3fd0','#22144a','#0e0820']],[26.5,['#fff6da','#ffd76a','#ffb98a','#9fe8c8','#fff']]]
+const bgs=pals.map(([a,c])=>{const e=el(`<div class=bg style="background:${c[0]}">${c.slice(1).map((k,i)=>`<i style="width:${[1100,1000,900,700][i]}px;height:${[900,1000,800,700][i]}px;background:${k};left:${[-200,1050,500,1300][i]}px;top:${[350,250,-350,-200][i]}px"></i>`).join('')}</div>`,document.getElementById('bg'));e.a=a;e.q=[...e.children];return e})
+const texts=[];const text=(cls,txt,x,y,w,size,al,col,a,b)=>{const h=el(`<div class=${cls} style="left:${x}px;top:${y}px;width:${w}px;text-align:${al};color:${col};${size?`font-size:${size}px`:''}"></div>`);let k=0;txt.split('\n').forEach((l,i)=>{if(i)h.append('\n');l.split(' ').forEach((q,j)=>{const s=document.createElement('span');s.style.display='inline-block';s.style.whiteSpace='pre';s.textContent=(j?' ':'')+q;s.k=k++;h.append(s)})});texts.push({h,a,b,step:cls=='t'?.07:.025})}
+const phone=(srcs,x)=>{const p=el(`<div class=ph style="left:${x}px"><div>${srcs.map(q=>`<img src="s/${q}.png">`).join('')}</div></div>`);p.i=[...p.querySelectorAll('img')];return p}
+// 1
+const ads=[['YOU WON!!','Tap to claim your prize','#e5383b',90,70,430],['Accept all cookies?','1,482 partners care about you','#3a86ff',1240,60,520],['HOT DEAL −90%','Ends in 00:09','#fb8500',1420,330,430],['Allow notifications','so we can send more ads','#8338ec',60,740,500],['Skip in 29…','Your video starts after 3 ads','#17181c',700,830,480],['Install our app','You really should','#06a77d',640,60,420],['Subscribe to read','or go away','#d00070',1330,760,460],['WAIT! Don’t leave','Here is another popup','#ff006e',40,380,470]].map((a,i)=>{const e=el(`<div class=ad style="left:${a[3]}px;top:${a[4]}px;width:${a[5]}px;background:${a[2]}"><u>Ad ✕</u><b>${a[0]}</b><i>${a[1]}</i></div>`);e.r=(i*37%11)-5;const cx=a[3]+a[5]/2-960,cy=a[4]+60-540,l=Math.hypot(cx,cy);e.dx=cx/l*1500;e.dy=cy/l*1300;return e})
+text('t','You just want\nto read.',360,410,1200,120,'center',INK,.1,2.45)
+// 2, 3: the name behind, the fruit, then the phone in front of it
+const big=el(`<div class=big style="top:30px">Pineapple</div>`)
+const fruit=cv(700)
+text('s','The browser that clears it all away.',360,960,1200,46,'center',INK,3.7,5.95)
+const bub=[['🎬',210,560,170],['🧩',1530,240,150],['🔒',1610,660,190],['⚡',420,250,110],['🌙',330,840,120],['📌',1400,880,110],['🎧',90,330,100],['🔥',1770,460,96],['🗂️',640,80,90],['🌍',1220,70,104]].map(([g,x,y,w],i)=>{const e=el(`<div class=b style="left:${x}px;top:${y}px;width:${w}px;height:${w}px;font-size:${w*.46}px">${g}</div>`);e.w=w;return e})
+const p1=phone(['opening-1','opening-2','opening-3','opening-4','start-tabs'],737);p1.style.top='250px'
+text('t','Opens\nlike a story.',110,600,620,104,'left',INK,6.5,8.95);text('s','Every tab,\nright where you left it.',1300,640,560,0,'left',INK,6.9,8.95)
+const p2=phone(['page','addons'],1180);text('t','Ads?\nGone.',150,300,960,190,'left',INK,9.15,11.95);text('s','uBlock Origin is built in.\nFirefox add-ons work too.',160,730,900,0,'left',INK,9.6,11.95)
+const p3=phone(['overview','choosing','cleared'],300);text('t','Tabs that\ntidy themselves.',900,330,1000,124,'left',INK,12.15,14.95);text('s','Choose several. Clear the rest.\nPinned ones stay.',908,620,900,0,'left',INK,12.6,14.95)
+const p4=phone(['overview','space-work'],1180);text('t','Work here.\nLife there.',150,330,1000,150,'left',INK,15.15,17.95);text('s','Each space keeps its own sign-ins.',160,680,900,0,'left',INK,15.6,17.95)
+// player
+const pl=el(`<div class=a style="left:330px;top:235px;width:1260px;height:582px;border-radius:66px;background:linear-gradient(135deg,#55555c,#0c0c0e 25%,#1a1a1e);padding:12px;box-shadow:0 60px 160px -20px #ff7a5a60,0 0 0 1.5px #ffffff50"><div style="position:relative;width:100%;height:100%;border-radius:55px;overflow:hidden;background:radial-gradient(circle at 50% 60%,#ff8a5c,#d43d6b 45%,#3a1259)"></div></div>`),pi=pl.firstElementChild
+const glow=el(`<div class=a style="left:378px;top:-10px;width:480px;height:480px;border-radius:50%;background:radial-gradient(#ffe9a0,#ffb45c80 45%,#0000 70%)"></div>`,pi),pf=cv(560,pi);pf.style.left='338px';pf.style.top='0'
+el('<img class=a src="s/player-ui.png" style="left:0;top:0;width:100%;height:100%">',pi)
+text('t','A real video player.',210,70,1500,104,'center','#fff',18.15,22.95);text('s','Real HDR, when your phone’s screen has it.',360,985,1200,0,'center','#ffffffc0',19,22.95)
+const chips=[['Sound tracks',70,240],['Caption files',1610,200],['Background listening',60,640],['Picks up where you stopped',1380,690],['Repeat a part',170,850],['Download',1560,480]].map(([c,x,y])=>{const e=el(`<div class=chip>${c}</div>`);e.style.left=x+'px';e.style.top=y+'px';return e})
+const p5=phone(['private','private-burnt'],300);text('t','Private tabs\nthat burn.',900,330,1000,140,'left','#fff',23.15,26.45);text('s','Separate cookies.\nLocked the moment you leave.',908,650,900,0,'left','#ffffffc8',23.6,26.45)
+const burn=el(`<div class=a style="left:0;top:0;width:430px;height:560px;background:linear-gradient(#0000,#ff7a1a 45%,#ffe08a 62%,#ff7a1a00)"></div>`,p5.firstElementChild)
+const f2=cv(600),u2=el(`<div class=chip style="left:510px;width:900px;text-align:center;top:965px;font-size:32px">github.com/fuzailmansuri/browser_pineapple</div>`)
+text('s','For Android. Fast, clean, yours.',360,870,1200,50,'center',INK,27.5,99)
+const show=(p,t,a,b,dir=1,tilt=14)=>{const i=spr(t,a,7,.74),o=io(P(t,b-.4,.4)),f=Math.sin((t-a)*1.1)*6;p.style.transform=`perspective(2200px) translate(${o*-dir*0}px,${L(1100,0,i)+f-o*1250}px) rotateY(${L(dir*48,-dir*tilt+(t-a)*dir*3,i)}deg) rotateX(${L(20,4,i)}deg)`;p.style.visibility=t<a||t>=b?'hidden':'visible'}
+const fade=(im,t,a,d=.3)=>{im.style.opacity=out(P(t,a,d))}
+function render(t){
+ bgs.forEach((e,i)=>{const x=i?io(P(t,e.a-.3,.7)):1;e.style.opacity=x;e.style.visibility=x>0&&!(bgs[i+1]&&t>bgs[i+1].a+.5)?'visible':'hidden';e.q.forEach((q,j)=>q.style.transform=`translate(${Math.sin(t*.55+j*1.9)*130}px,${Math.cos(t*.45+j*2.3)*100}px)`)})
+ texts.forEach(q=>{const o=io(P(t,q.b-.3,.3));q.h.style.visibility=t<q.a||t>q.b?'hidden':'visible';if(t>=q.a&&t<=q.b)[...q.h.children].forEach(s=>{const x=spr(t,q.a+s.k*q.step,9,.85);s.style.transform=`translateY(${(1-x)*50-o*30}px)`;s.style.opacity=cl(x*1.2)*(1-o);s.style.filter=x<.97||o>0?`blur(${cl(1-x+o)*14}px)`:''})})
+ ads.forEach((e,i)=>{const x=spr(t,.35+i*.19,13,.58),g=P(t,2.15+i*.02,.5),y=g*g*g;T(e,e.dx*y+Math.sin(t*2+i)*5,e.dy*y+Math.cos(t*1.7+i)*6,L(.4,1,x),e.r,cl(x*2)*(g>=1?0:1))})
+ {const x=spr(t,2.75,7,.8),o=io(P(t,8.6,.4)),e=spr(t,26.7,7,.8),end=t>20;T(big,0,end?L(180,-10,e):L(180,0,x)-(t>6?0:0),end?L(.9,.82,e):L(.88,1,x),0,end?(t<26.6?0:cl(e)):cl(x)*(1-o));big.style.filter=(end?e:x)<.97?`blur(${cl(1-(end?e:x))*24}px)`:''}
+ {const x=spr(t,2.6,6.5,.62),o=io(P(t,5.7,.45));fr(fruit,L(-80,0,out(P(t,2.6,2.4)))+90+Math.max(0,t-5)*0);T(fruit,610,L(1100,262,x)+Math.sin(t*1.6)*8-o*1150,L(.3,1,x),0,t<2.55||t>6.2?0:1)}
+ bub.forEach((e,i)=>{const end=t>20,a=end?26.9+i*.05:2.95+i*.07,x=spr(t,a,8,.6),o=end?0:io(P(t,8.6,.35));T(e,Math.sin(t*.9+i*1.7)*14*(1+e.w/150),Math.cos(t*.8+i*2.1)*16*(1+e.w/150)-o*200,L(.2,1,x),Math.sin(t*.7+i)*7,cl(x*1.5)*(1-o)*((t>6.35&&t<20&&(i<8&&i!=5&&i!=1||i==1))?1-out(P(t,6.35,.3)):1))})
+ show(p1,t,6.05,9,1,0);[0,6.45,6.75,7.05,7.45].forEach((a,i)=>i&&fade(p1.i[i],t,a,.35))
+ show(p2,t,9.05,12,1);{const x=io(P(t,10.35,.5));p2.i[1].style.transform=`translateY(${(1-x)*100}%)`}
+ show(p3,t,12.05,15,-1);fade(p3.i[1],t,13,.12);fade(p3.i[2],t,13.9,.25)
+ show(p4,t,15.05,18,1);{const x=io(P(t,16.2,.5));p4.i[0].style.transform=`translateX(${-x*100}%)`;p4.i[1].style.transform=`translateX(${(1-x)*100}%)`}
+ {const i=spr(t,18.05,6.5,.72),o=io(P(t,22.6,.4));pl.style.visibility=t<18.05||t>=23?'hidden':'visible';pl.style.transform=`perspective(2400px) translateY(${L(1000,0,i)-o*1150}px) rotateZ(${L(-70,0,i)}deg) rotateX(${L(35,8-(t-18)*2.2,i)}deg) rotateY(${Math.sin((t-18)*.9)*5}deg) scale(${L(.6,1,i)})`;fr(pf,(t-18)*22);glow.style.transform=`scale(${1+.06*Math.sin(t*3)})`
+ chips.forEach((c,k)=>{const x=spr(t,19.4+k*.25,11,.6);T(c,Math.sin(t+k*2)*10,(1-x)*60+Math.cos(t*1.1+k)*10-o*1150,L(.6,1,x),0,cl(x*1.5)*(t>=23?0:1))})}
+ show(p5,t,23.05,26.5,-1);{const x=P(t,24.9,.75);p5.i[1].style.clipPath=`inset(${(1-x)*100}% 0 0 0)`;burn.style.transform=`translateY(${L(930,-560,x)}px)`;burn.style.opacity=x>0&&x<1?1:0}
+ {const x=spr(t,26.65,6.5,.62);fr(f2,L(-70,0,out(P(t,26.65,2.8)))+90);T(f2,660,L(1100,270,x)+Math.sin((t-26.65)*1.6)*8,L(.3,1,x),0,t<26.6?0:1);const u=spr(t,28,11,.65);T(u2,0,(1-u)*60,L(.8,1,u),0,cl(u*1.5))}
+}
+window.ready=Promise.all([document.fonts.ready,...[...document.images,...spin].map(i=>i.decode())])
+</script>

@@ -88,16 +88,24 @@ internal fun Video(request: VideoRequest) {
     var ready by remember { mutableStateOf(request.stream?.let { Playable(request.title, it, hdr = it.hdr) }) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
-    // Set once the phone's own decoder has failed: where to pick up with the built-in one.
-    var softwareFrom by remember { mutableStateOf<Long?>(null) }
+    // Where to pick up after a failure, and whether the phone's own decoder was the reason.
+    var from by remember { mutableStateOf<Long?>(null) }
+    var software by remember { mutableStateOf(false) }
+    // YouTube's addresses run out or get refused mid-video. New ones are asked for once by itself, then only when told to.
+    var renewed by remember { mutableStateOf(false) }
     LaunchedEffect(attempt) {
         if (request.youTube != null) runCatching { withContext(Dispatchers.IO) { YouTubeClient.load(request.youTube) } }
             .onSuccess { ready = it }.onFailure { error = (it as? java.io.IOException)?.takeIf { e -> e.javaClass == java.io.IOException::class.java }?.message ?: "Couldn't reach YouTube" }
     }
     val r = ready
     when {
-        error != null -> Failed(error!!) { ready = request.stream?.let { Playable(request.title, it, hdr = it.hdr) }; error = null; attempt++ }
-        r != null -> key(softwareFrom) { Playback(r, softwareFrom ?: request.startMs, request.youTube, request.private, softwareFrom != null, { softwareFrom = it }) { error = it } }
+        error != null -> Failed(error!!) { ready = request.stream?.let { Playable(request.title, it, hdr = it.hdr) }; error = null; renewed = false; attempt++ }
+        r != null -> key(r, software) {
+            Playback(r, from ?: request.startMs, request.youTube, request.private, software, { from = it; software = true }) { why, at ->
+                from = at
+                if (request.youTube != null && !renewed) { renewed = true; ready = null; attempt++ } else error = why
+            }
+        }
         else -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
     }
 }
@@ -116,7 +124,7 @@ private fun Failed(text: String, retry: () -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun Playback(playable: Playable, startMs: Long, youTube: String?, private: Boolean, software: Boolean, onSoftware: (Long) -> Unit, onError: (String) -> Unit) {
+private fun Playback(playable: Playable, startMs: Long, youTube: String?, private: Boolean, software: Boolean, onSoftware: (Long) -> Unit, onError: (String, Long) -> Unit) {
     val activity = LocalContext.current as ComponentActivity
     @Suppress("DEPRECATION") val screen = remember { screenHdr(activity.windowManager.defaultDisplay) }
     val screenHdr = remember { @Suppress("DEPRECATION") activity.windowManager.defaultDisplay.isHdr }
@@ -151,6 +159,9 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
     // The page's own place wins; a video opened at its start goes on from where it was stopped.
     val start = remember { if (startMs > 5000 || address == null) startMs else Places.get(activity, address)?.also { hint = Hint("Continued from ${clock(it)}") } ?: startMs }
     var skips by remember { mutableStateOf(emptyList<LongRange>()) }
+    // Failures since the video last played well, and when the last one was.
+    val failures = remember { longArrayOf(0, 0) }
+    var again by remember { mutableStateOf(0) }
     val player = remember {
         player(activity, playable, software).apply {
             addListener(object : Player.Listener {
@@ -174,14 +185,18 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
                             ?.let { (g, at) -> preferred = TrackSelectionOverride(g.mediaTrackGroup, at); trackSelectionParameters = trackSelectionParameters.buildUpon().setOverrideForType(preferred!!).build() }
                     }
                 }
-                override fun onPlayerError(e: PlaybackException) = if (e.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED && !software) {
+                override fun onPlayerError(e: PlaybackException) { if (e.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED && !software) {
                     onSoftware(currentPosition)
                 } else if (o.caption != null) {
                     // Captions come from a separate address. Losing them should not stop the video.
                     o.caption = null; cues = emptyList()
                     trackSelectionParameters = trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
                     prepare(); hint = Hint("Captions aren't available")
-                } else onError(if (e.errorCode in 2000..2999) "The site refused or dropped the stream (${e.errorCodeName})" else "The phone couldn't play this format (${e.errorCodeName})")
+                } else if (failures[0] < RETRIES || android.os.SystemClock.elapsedRealtime() - failures[1] > 60_000) {
+                    // A dropped connection or a decoder upset by a jump is usually fine a moment later, from the same place.
+                    failures[0] = if (android.os.SystemClock.elapsedRealtime() - failures[1] > 60_000) 1 else failures[0] + 1
+                    failures[1] = android.os.SystemClock.elapsedRealtime(); again++
+                } else onError(if (e.errorCode in 2000..2999) "The site refused or dropped the stream (${e.errorCodeName})" else "The phone couldn't play this format (${e.errorCodeName})", currentPosition) }
             })
             addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
                 // The decoder's own input is the truth about the stream; the playlist's label only stands in when it says nothing.
@@ -203,6 +218,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
             prepare()
         }
     }
+    LaunchedEffect(again) { if (again > 0) { waiting = true; delay(400L * failures[0] * failures[0]); player.prepare() } }
     var louder by remember { mutableStateOf<android.media.audiofx.LoudnessEnhancer?>(null) }
     val remote = remember { Remote(activity, player, if (private) "Private tab" else playable.title.ifEmpty { "Video" }) }
     fun keepPlace() { if (address != null) Places.put(activity, address, player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET } ?: 0) }
@@ -215,9 +231,9 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
             if (e == Lifecycle.Event.ON_STOP) {
                 keepPlace()
                 // Decoding a picture nobody sees only drains the battery.
-                if (o.listen && player.isPlaying && !activity.isFinishing) { picture(false); player.setWakeMode(C.WAKE_MODE_NETWORK); remote.listen() } else player.pause()
+                if (o.listen && player.isPlaying && !activity.isFinishing) { picture(false); player.setWakeMode(C.WAKE_MODE_NETWORK); remote.listen() } else { player.pause(); remote.rest(true) }
             }
-            if (e == Lifecycle.Event.ON_START) { picture(true); player.setWakeMode(C.WAKE_MODE_NONE); remote.endListening() }
+            if (e == Lifecycle.Event.ON_START) { picture(true); player.setWakeMode(C.WAKE_MODE_NONE); remote.endListening(); remote.rest(false) }
         }
         activity.lifecycle.addObserver(pause)
         val window = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> {
@@ -285,7 +301,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
         val effect = louder ?: if (o.louder == 0 || player.audioSessionId == C.AUDIO_SESSION_ID_UNSET) null else runCatching { android.media.audiofx.LoudnessEnhancer(player.audioSessionId) }.getOrNull()?.also { louder = it }
         if (effect == null) { if (o.louder != 0) { o.louder = 0; hint = Hint("This phone doesn't allow louder sound") } } else runCatching { effect.setTargetGain(o.louder * 600); effect.enabled = o.louder > 0 }
     }
-    LaunchedEffect(panel) { if (panel == Panel.Details) while (true) { o.details = details(player, pictureDecoder, soundDecoder, kind, screen); delay(1000) } }
+    LaunchedEffect(panel) { if (panel == Panel.Details) activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { o.details = details(player, pictureDecoder, soundDecoder, kind, screen); delay(1000) } } }
     LaunchedEffect(o.softer, view, hdr) { if (android.os.Build.VERSION.SDK_INT >= 35 && hdr == true) view?.setDesiredHdrHeadroom(floatArrayOf(0f, 3f, 1.6f)[o.softer]) }
     val levels = remember { Levels(activity, activity.window) }
     BackHandler(locked || panel != null) { if (panel in listOf(Panel.Captions, Panel.Sound, Panel.Details)) panel = Panel.More else if (panel != null) panel = null else { controls = true; touched++; hint = Hint("Controls are locked") } }
@@ -345,6 +361,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
             onPlay = { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); if (player.isPlaying) player.pause() else player.play(); touched++ },
             onJump = ::jump,
             onSeek = { position = it; player.seekTo(it); touched++ },
+            onScrub = { touched++ },
             onLock = { locked = true; panel = null; touched++; hint = Hint("Locked. Tap the lock to unlock") },
             onWindow = {
                 panel = null; controls = false
@@ -408,6 +425,9 @@ private fun PictureCues(cues: List<Cue>, modifier: Modifier) {
 
 /** Ordinary white is about a quarter of what boosted highlights reach. */
 private const val PEAK = 4f
+
+/** How often one bad stretch is tried again before the viewer is told. */
+private const val RETRIES = 3
 
 /** The longest films have captions far below this. */
 private const val MOST_CAPTIONS = 4 shl 20
