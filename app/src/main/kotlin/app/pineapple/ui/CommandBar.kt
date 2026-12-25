@@ -8,6 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,6 +71,7 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
     // Each question to the clipboard is a round trip to another process, so ask once.
     val hasClip = remember { clipboard.hasPrimaryClip() }
     LaunchedEffect(Unit) { if (!warm) { focus.requestFocus(); browser.preconnect(null) } }
+    LaunchedEffect(Unit) { browser.warmSuggestions() }
     fun go(input: String) { if (input.isBlank()) return; onClose(); if (newTab) browser.open(input, private) else browser.navigate(input) }
 
     val query = if (text.text == here) "" else text.text.trim()
@@ -75,19 +79,24 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
     // Ranked off the main thread; typing never waits for it.
     var ranked by remember { mutableStateOf(browser.top) }
     LaunchedEffect(query) { ranked = if (query.isEmpty()) browser.top else browser.suggestions(query).also { if (!private) browser.preconnect(it.firstOrNull()?.url) } }
-    val visits = remember(ranked, open) { ranked.filter { v -> open.none { it.info.url == v.url } }.take(5) }
+    val visits = remember(ranked, open) { ranked.filter { v -> open.none { it.info.url == v.url } }}
 
     var found by remember { mutableStateOf(emptyList<app.pineapple.browser.Found>()) }
-    LaunchedEffect(query) { found = if (query.length < 4) emptyList() else { kotlinx.coroutines.delay(120); browser.searchText(query, 6) } }
-    val said = found.filter { f -> visits.none { it.url == f.url } && open.none { it.info.url == f.url } }.take(2)
+    LaunchedEffect(query) { found = if (query.length < 4) emptyList() else { kotlinx.coroutines.delay(120); browser.searchText(query, 12) } }
+    val said = found.filter { f -> visits.none { it.url == f.url } && open.none { it.info.url == f.url } }.take(4)
+    val list = rememberLazyListState()
+    // New letters bring the best match back into view.
+    LaunchedEffect(query, ranked) { list.scrollToItem(0) }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().imePadding().padding(10.dp), Alignment.BottomCenter) {
         Surface(Modifier.appear().fillMaxWidth().clickable(null, null) {}, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(vertical = 8.dp)) {
-                said.forEach { f -> Line(f.title.ifEmpty { Urls.host(f.url) }, f.snippet, { go(f.url) }, { SiteIcon(f.url, browser.icons) }) }
-                // Best match last, right above the field and the thumb.
-                visits.asReversed().forEach { v -> Line(v.title.ifEmpty { Urls.host(v.url) }, Urls.host(v.url), { go(v.url) }, { SiteIcon(v.url, browser.icons) }) }
-                open.asReversed().forEach { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }
+                // Best match first, right above the field and the thumb. Scroll up for the rest.
+                LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), list, reverseLayout = true) {
+                    items(open, { "tab " + it.id }) { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }
+                    items(visits, { "page " + it.url }) { v -> Line(v.title.ifEmpty { Urls.host(v.url) }, Urls.host(v.url), { go(v.url) }, { SiteIcon(v.url, browser.icons) }) }
+                    items(said, { "text " + it.url }) { f -> Line(f.title.ifEmpty { Urls.host(f.url) }, f.snippet, { go(f.url) }, { SiteIcon(f.url, browser.icons) }) }
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     if (hasClip) AssistChip({ clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.let { go(it.toString()) } }, { Text("Paste and go") })
                     if (newTab) FilterChip(private, { private = !private }, { Text("Private tab") }) else {

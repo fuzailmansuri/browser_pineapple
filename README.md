@@ -12,6 +12,7 @@
 - **One dock.** Tap to type, drag sideways to change tabs, drag up to see everything.
 - **Closing tabs.** Swipe a tab up on the home screen or sideways in the tab list, with undo. Tidy up closes duplicates and tabs you have finished with.
 - **Opening.** The pineapple opens into the home screen in one movement, in the color of your space.
+- **Search bar.** Every key searches your whole history, imported pages included. The search is written in Rust.
 - **HDR player.** The HDR or Play button plays a page's video in Pineapple's own player: YouTube's HDR tracks, or the HLS, DASH or plain file the page itself loads. Only real HDR is labeled HDR. Ordinary video plays as it was made, with an optional effect that brightens highlights.
 - **Player controls.** Drag for brightness, volume and position, hold for 2x, pinch to fill, screen lock, floating window, speed, quality, captions, sleep timer, repeat, sponsor skipping, and one-tap downloads of the quality you are watching, without re-encoding.
 - **Downloads.** Everything saved, with progress, in one list. Downloads keep going when the app is in the background.
@@ -21,7 +22,8 @@
 
 ## Build
 
-    export ANDROID_HOME=/path/to/sdk      # platform 37.2
+    export ANDROID_HOME=/path/to/sdk      # platform 37.2, NDK 29.0.14206865
+    rustup target add aarch64-linux-android x86_64-linux-android
     ./gradlew :app:assembleRelease        # phones (arm64)
     ./gradlew -Pabi=x86_64 :app:assembleRelease   # emulators
 
@@ -58,5 +60,6 @@ Pineapple has no server, account or analytics of its own. Besides the sites you 
 | Mozilla GeckoView | MPL 2.0 |
 | uBlock Origin | GPL 3.0 |
 | AndroidX | Apache 2.0 |
+| jni and memchr (Rust) | MIT or Apache 2.0 |
 
 Because it bundles uBlock Origin, distribute Pineapple under GPL 3.0 terms with its source.

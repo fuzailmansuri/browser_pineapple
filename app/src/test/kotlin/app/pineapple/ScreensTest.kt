@@ -1,5 +1,6 @@
 package app.pineapple
 
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import android.app.Application
 import android.graphics.Bitmap
@@ -152,6 +153,25 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Search or enter address").performTextReplacement("wiki")
         shot("command")
         rule.onNodeWithText("Switch to tab").assertExists()
+    }
+
+    @Test fun suggestionsScrollAndFollowTyping() {
+        val b = browser("3"); val now = System.currentTimeMillis()
+        Store(rule.activity).addVisits(List(30) { app.pineapple.core.Visit("https://fruit$it.example/", "Mango $it", 30 - it, now) })
+        b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.size > 20 }
+        show(b)
+        rule.onNodeWithText("m.youtube.com").performClick()
+        val field = rule.onNodeWithContentDescription("Search or enter address")
+        field.performTextReplacement("mango")
+        rule.waitUntil(5000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Mango 0")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Mango 9")).fetchSemanticsNodes().isNotEmpty() }
+        shot("suggestions")
+        rule.onNodeWithText("Mango 0").performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(0f, 900f), 200) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Mango 0").assertDoesNotExist()
+        field.performTextReplacement("mango 7")
+        rule.waitUntil(5000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Mango 7")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Mango 1").assertDoesNotExist()
     }
 
     @Test fun menu() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { PageMenuContent(b, b.current!!, app.pineapple.ui.MenuActions({}, {}, {}, {}, {})) } } }; shot("menu") }

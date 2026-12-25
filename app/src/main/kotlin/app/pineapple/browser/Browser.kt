@@ -304,7 +304,12 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }
     }
 
-    suspend fun suggestions(query: String) = withContext(Dispatchers.Default) { Suggest.rank(query, visits, System.currentTimeMillis()) }
+    suspend fun suggestions(query: String) = withContext(Dispatchers.Default) {
+        val now = System.currentTimeMillis()
+        store.suggest(query, now, 20) ?: Suggest.rank(query, visits, now, 20)
+    }
+    /** Called as the search bar opens, so the first key typed already finds everything. */
+    suspend fun warmSuggestions() = withContext(Dispatchers.Default) { store.warmSuggestions() }
 
     /** Opens a connection to where the user is probably going, or to the search engine, so the page starts sooner. */
     fun preconnect(url: String?) { if (started) runCatching { GeckoWebExecutor(engine.runtime).speculativeConnect(url ?: searchEngine.template.replace("%s", "")) } }

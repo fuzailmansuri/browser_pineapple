@@ -10,6 +10,7 @@ import app.pineapple.core.Favorite
 import app.pineapple.core.Space
 import app.pineapple.core.TabInfo
 import app.pineapple.core.TextSearch
+import app.pineapple.core.History
 import app.pineapple.core.Visit
 import org.json.JSONArray
 import org.json.JSONObject
@@ -65,11 +66,37 @@ class Store(private val context: Context) {
         }.writableDatabase
     }
 
-    fun visit(url: String, now: Long) {
-        db.execSQL("INSERT INTO visits VALUES(?, '', 1, ?) ON CONFLICT(url) DO UPDATE SET count = count + 1, last = excluded.last", arrayOf<Any>(url, now))
+    /** Built from the whole history the first time it is needed, then kept in step with every change below. */
+    private var index: History? = null
+    private val indexing = Any()
+
+    /** Best matches from all of history for what has been typed so far. Null when the fast search isn't available. */
+    fun suggest(query: String, now: Long, limit: Int): List<Visit>? {
+        val ids = synchronized(indexing) { ready()?.rank(query, now, limit) } ?: return null
+        return ids.toList().mapNotNull { id -> db.rawQuery("SELECT url, title, count, last FROM visits WHERE rowid = $id", null).use { c -> if (c.moveToFirst()) Visit(c.getString(0), c.getString(1), c.getInt(2), c.getLong(3)) else null } }
     }
 
-    fun title(url: String, title: String) { db.update("visits", ContentValues().apply { put("title", title) }, "url = ?", arrayOf(url)) }
+    fun warmSuggestions() { synchronized(indexing) { ready() } }
+
+    private fun ready(): History? = index ?: History.open()?.also { h ->
+        db.rawQuery("SELECT rowid, url, title, count, last FROM visits", null).use { c -> while (c.moveToNext()) h.put(c.getLong(0), Visit(c.getString(1), c.getString(2), c.getInt(3), c.getLong(4))) }
+        index = h
+    }
+
+    /** Copies one row's new state into the index. */
+    private fun reindex(url: String) = synchronized(indexing) {
+        val h = index ?: return@synchronized
+        db.rawQuery("SELECT rowid, url, title, count, last FROM visits WHERE url = ?", arrayOf(url)).use { c -> if (c.moveToFirst()) h.put(c.getLong(0), Visit(c.getString(1), c.getString(2), c.getInt(3), c.getLong(4))) }
+    }
+
+    private fun dropIndex() = synchronized(indexing) { index?.close(); index = null }
+
+    fun visit(url: String, now: Long) {
+        db.execSQL("INSERT INTO visits VALUES(?, '', 1, ?) ON CONFLICT(url) DO UPDATE SET count = count + 1, last = excluded.last", arrayOf<Any>(url, now))
+        reindex(url)
+    }
+
+    fun title(url: String, title: String) { db.update("visits", ContentValues().apply { put("title", title) }, "url = ?", arrayOf(url)); reindex(url) }
 
     fun visits(limit: Int = 3000): List<Visit> = db.rawQuery("SELECT url, title, count, last FROM visits ORDER BY last DESC LIMIT $limit", null).use { c ->
         buildList { while (c.moveToNext()) add(Visit(c.getString(0), c.getString(1), c.getInt(2), c.getLong(3))) }
@@ -83,7 +110,7 @@ class Store(private val context: Context) {
                 all.forEach { v -> s.bindString(1, v.url); s.bindString(2, v.title); s.bindLong(3, v.count.toLong()); s.bindLong(4, v.last); s.executeInsert() }
             }
             db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
+        } finally { db.endTransaction(); dropIndex() }
     }
 
     /** All history whose title or address contains [query], however old. */
@@ -94,9 +121,9 @@ class Store(private val context: Context) {
         }
     }
 
-    fun forget(url: String) { db.delete("visits", "url = ?", arrayOf(url)); dropPages("url = ?", url.substringBefore('#')) }
+    fun forget(url: String) { db.delete("visits", "url = ?", arrayOf(url)); dropIndex(); dropPages("url = ?", url.substringBefore('#')) }
 
-    fun clearHistory() { db.delete("visits", null, null); db.delete("pages", null, null); db.delete("texts", null, null) }
+    fun clearHistory() { db.delete("visits", null, null); dropIndex(); db.delete("pages", null, null); db.delete("texts", null, null) }
 
     private fun dropPages(where: String, vararg args: String) {
         db.execSQL("DELETE FROM texts WHERE docid IN (SELECT id FROM pages WHERE $where)", args)

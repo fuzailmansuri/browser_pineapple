@@ -11,13 +11,14 @@ val gecko = "162.0.20261218144139"
 
 android {
     namespace = "app.pineapple"
+    ndkVersion = "29.0.14206865"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "app.pineapple"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.6.1"
+        versionCode = 9
+        versionName = "0.6.2"
     }
     // One engine binary per APK: -Pabi=x86_64 builds for emulators.
     val abi = providers.gradleProperty("abi").getOrElse("arm64-v8a")
@@ -78,6 +79,38 @@ val fetchUblock = tasks.register<FetchUblock>("fetchUblock") {
     sha256 = "8e2ab7a53250b3543318fe5bf98c5017333296b5d24d6070add67142818d10fe"
 }
 androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(fetchUblock, FetchUblock::out) } }
+
+/** Compiles `native/` for the phone. Needs Rust with the Android target: see the README. */
+abstract class BuildRust @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val source: ConfigurableFileCollection
+    @get:Internal abstract val crate: DirectoryProperty
+    @get:Internal abstract val target: DirectoryProperty
+    @get:Internal abstract val ndk: DirectoryProperty
+    @get:Input abstract val abi: Property<String>
+    @get:Input abstract val api: Property<Int>
+    @get:OutputDirectory abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        val triple = (if (abi.get() == "arm64-v8a") "aarch64" else "x86_64") + "-linux-android"
+        val tools = ndk.get().asFile.resolve("toolchains/llvm/prebuilt").listFiles()!!.first { it.isDirectory }.resolve("bin")
+        exec.exec {
+            workingDir = crate.get().asFile
+            environment("CARGO_TARGET_${triple.uppercase().replace('-', '_')}_LINKER", tools.resolve("$triple${api.get()}-clang").path)
+            commandLine("cargo", "build", "--release", "--locked", "--quiet", "--target", triple, "--target-dir", target.get().asFile.path)
+        }
+        target.get().file("$triple/release/libpineapple.so").asFile.copyTo(out.get().asFile.resolve("${abi.get()}/libpineapple.so"), true)
+    }
+}
+val buildRust = tasks.register<BuildRust>("buildRust") {
+    crate = rootDir.resolve("native")
+    source.from(fileTree(rootDir.resolve("native")) { include("src/**", "Cargo.*") })
+    target = layout.buildDirectory.dir("rust")
+    ndk = androidComponents.sdkComponents.ndkDirectory
+    abi = providers.gradleProperty("abi").orElse("arm64-v8a")
+    api = 29
+}
+androidComponents { onVariants { it.sources.jniLibs?.addGeneratedSourceDirectory(buildRust, BuildRust::out) } }
 
 dependencies {
     implementation(project(":core"))
