@@ -1,5 +1,7 @@
 package app.pineapple.ui
 
+import app.pineapple.core.Urls
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.layout.Spacer
@@ -92,8 +94,8 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions) = Column(Modif
     if (tab != null) {
         val starred = browser.isFavorite(tab)
         ButtonGroup({}, Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action("Forward", Icons.AutoMirrored.Default.ArrowForward, tab.canGoForward) { tab.session?.goForward(); go.close() }
-            if (tab.progress < 1f) Action("Stop", Icons.Default.Close) { tab.session?.stop(); go.close() } else Action("Reload", Icons.Default.Refresh) { tab.session?.reload(); go.close() }
+            Action("Forward", Icons.AutoMirrored.Default.ArrowForward, tab.canGoForward) { browser.forward(); go.close() }
+            if (tab.progress < 1f) Action("Stop", Icons.Default.Close) { tab.session?.stop(); go.close() } else Action("Reload", Icons.Default.Refresh) { browser.reload(); go.close() }
             Action(if (starred) "Starred" else "Favorite", Icons.Default.Star, on = starred) { browser.toggleFavorite(tab) }
             Action("Share", Icons.Default.Share) { go.close(); browser.host?.share(tab.info.url) }
         }
@@ -105,6 +107,7 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions) = Column(Modif
         if (tab != null) Action("Find", Icons.Default.Search, onClick = go.find)
         Action("Settings", Icons.Default.Settings, onClick = go.settings)
     }
+    Reopen(browser, go.close)
     if (tab != null) {
         Spacer(Modifier.height(4.dp))
         Group {
@@ -114,9 +117,18 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions) = Column(Modif
             Line("Desktop site", leading = Symbol(Glyphs.Desktop), trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
             Line("Pin tab", "Other tabs close after a day unused", leading = Symbol(Glyphs.Pin), trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
             Line("Page speed", (tab.speed ?: "Not measured yet") + ". Tap for a full test", { go.close(); browser.open("https://browserbench.org/Speedometer3.1/") }, Symbol(Icons.Default.Info))
+            Line("Save as PDF", "Goes to Downloads", { go.close(); browser.savePdf(tab) }, Symbol(Glyphs.File))
+            Line("Add to home screen", onClick = { go.close(); browser.pinToHome(tab) }, leading = Symbol(Icons.Default.Home))
             Line("Close tab", onClick = { go.close(); browser.dismiss(listOf(tab)) }, leading = Symbol(Icons.Default.Close))
         }
     }
+}
+
+/** Longer than the few seconds Undo lasts. */
+@Composable
+private fun Reopen(browser: Browser, onClose: () -> Unit) {
+    val last = browser.closed.lastOrNull()?.first ?: return
+    Group { Line("Reopen closed tab", last.title.ifEmpty { Urls.host(last.url) }, { onClose(); browser.reopen() }, Symbol(Icons.Default.Refresh)) }
 }
 
 /** The pressed button widens and squares off while its neighbours give way. */
@@ -152,10 +164,12 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                     Line(e.label, onClick = { browser.chooseSearch(e) }, on = browser.searchEngine == e) { if (browser.searchEngine == e) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) }
                 }
             }
+            Group("Pages") { Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Text size", listOf(0.85f, 1f, 1.2f, 1.5f), browser.textSize, { "${(it * 100).roundToInt()}%" }, browser::chooseTextSize) } }
             Group("Ad blocking", "uBlock Origin blocks ads and trackers on every site, including YouTube.") { Line("Filter lists and rules", onClick = { onClose(); browser.blockerSettings() }, leading = Symbol(Icons.Default.Lock)) }
             Group("Privacy", "Clearing history keeps you signed in to your sites.") {
                 Line("History", onClick = onHistory, leading = Symbol(Icons.Default.DateRange))
                 Line("Remember what pages say", "Search by content and see what changed. Stays on this phone; skips private tabs and pages with password or card fields.", leading = Symbol(Icons.Default.Search), trailing = { Switch(browser.remembers, browser::rememberPages) })
+                Line("Secure pages only", "Refuses pages that aren't encrypted", leading = Symbol(Icons.Default.Lock), trailing = { Switch(browser.httpsOnly, browser::chooseHttpsOnly) })
                 Line("Clear history and cache", onClick = browser::clearBrowsingData, leading = Symbol(Icons.Default.Delete))
                 Line("Sign out of all sites", onClick = { sure = true }, leading = Symbol(Icons.AutoMirrored.Default.ExitToApp))
             }
@@ -169,7 +183,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Photos", "HDR photos open in HDR, normal ones as they are", leading = Symbol(Icons.Default.Star))
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
             }
-            Group("About") { Line("Pineapple 0.6.2", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
+            Group("About") { Line("Pineapple 0.6.3", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
         }
     }
     if (sure) AlertDialog({ sure = false }, { TextButton({ sure = false; browser.signOutEverywhere() }) { Text("Sign out") } }, dismissButton = { TextButton({ sure = false }) { Text("Cancel") } }, title = { Text("Sign out of all sites?") }, text = { Text("This deletes cookies and site data in every space.") })

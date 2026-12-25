@@ -82,6 +82,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -171,10 +175,11 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
             Column(if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().then(room)) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (full) 0.dp else 6.dp)) {
                     if (tab != null) {
-                        Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), 0) }) {
+                        // A touch lets go of a held page, so what is under the finger is always live.
+                        Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), 0) }.pointerInput(tab) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.positionChange().getDistance() > 2f }) tab.release() } } }) {
                             page(tab, Modifier.fillMaxSize())
-                            key(tab.id) { Cover(browser, tab) }
-                            if (!full) { Corners(); Loading(tab) }
+                            key(tab.id) { Held(tab); Cover(browser, tab) }
+                            if (!full) { Corners(); Loading(tab); Pull(browser, Modifier.align(Alignment.TopCenter)) }
                         }
                         if (!full) for (step in intArrayOf(-1, 1)) Neighbour(browser, step, Modifier.offset { IntOffset((slide.value + step * width).roundToInt(), 0) })
                     } else Start(browser) { layer = Layer.Command(true) }
@@ -248,6 +253,17 @@ private fun Warm(browser: Browser) {
     if (on) Box(Modifier.fillMaxSize().offset { IntOffset(0, 100_000) }.clearAndSetSemantics {}) { CommandBar(browser, true, warm = true) {} }
 }
 
+/** The page being left, exactly as it was, blending into the next one once that has content. */
+@Composable
+private fun Held(tab: Tab) {
+    val now = tab.held
+    var last by remember { mutableStateOf<ImageBitmap?>(null) }
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(now) { if (now != null) { last = now.asImageBitmap(); alpha.snapTo(1f) } else if (last != null) { alpha.animateTo(0f, tween(110)); last = null } }
+    val picture = last ?: return
+    Canvas(Modifier.fillMaxSize()) { drawImage(picture, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = alpha.value) }
+}
+
 /** What the page looked like last time, until the real one is ready, then a short fade into it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -272,7 +288,9 @@ private fun Cover(browser: Browser, tab: Tab) {
 @Composable
 private fun Page(browser: Browser, tab: Tab, modifier: Modifier) {
     val cover = MaterialTheme.colorScheme.surface.toArgb()
-    AndroidView({ GeckoView(it).also { v -> browser.view = v } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
+    val haptics = LocalHapticFeedback.current
+    val enough = with(LocalDensity.current) { PULL.toPx() }
+    AndroidView({ PageView(it, onPull = { d -> if (d > enough && browser.pull <= enough) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); browser.pull = d }, onLetGo = { done -> if (done && browser.pull > enough) browser.reload(); browser.pull = 0f }).also { v -> browser.view = v } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
         val session = tab.session
         if (view.session !== session) {
             view.releaseSession()
@@ -292,6 +310,20 @@ private fun Corners() {
         path.addRect(androidx.compose.ui.geometry.Rect(Offset.Zero, size))
         path.addRoundRect(RoundRect(androidx.compose.ui.geometry.Rect(Offset.Zero, size), CornerRadius(20.dp.toPx())))
         drawPath(path, frame.value)
+    }
+}
+
+private val PULL = 110.dp
+
+/** Follows a pull at the top of the page and fills up until letting go will reload. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Pull(browser: Browser, modifier: Modifier) {
+    val shown by remember { derivedStateOf { browser.pull > 0f } }
+    if (!shown) return
+    val enough = with(LocalDensity.current) { PULL.toPx() }
+    Surface(modifier.size(52.dp).graphicsLayer { val t = (browser.pull / enough).coerceAtMost(1.3f); translationY = t * 64.dp.toPx() - 40.dp.toPx(); alpha = t.coerceAtMost(1f) }, CircleShape, MaterialTheme.colorScheme.primaryContainer) {
+        LoadingIndicator({ (browser.pull / enough).coerceIn(0f, 1f) }, Modifier.padding(6.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 

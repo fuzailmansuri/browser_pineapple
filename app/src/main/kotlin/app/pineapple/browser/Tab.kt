@@ -16,8 +16,29 @@ class Tab(info: TabInfo) {
     /** Scroll, form and history state, so waking a tab looks like it never slept. */
     var state: GeckoSession.SessionState? = null
 
-    /** False until the engine has drawn this session once; the surface is black before that. */
+    /** The last frame of the page being left, shown until the next page has something to show. */
+    var held by mutableStateOf<android.graphics.Bitmap?>(null)
+        private set
+    private var holding = 0
+    private var committed = false
+
+    /** Starts holding. Hand the frame to what this returns; it is ignored if the next page got there first. */
+    fun hold(): (android.graphics.Bitmap?) -> Unit { val turn = ++holding; committed = false; held = null; return { b -> if (turn == holding && !committed) held = b } }
+    /** The engine has switched pages. Returns a number for [release], or null when nothing is being held. */
+    fun commit(): Int? { committed = true; return holding.takeIf { held != null } }
+    fun release(turn: Int = holding) { if (turn == holding) { holding++; held = null } }
+    /** The next page has drawn something. Before the switch that can only be the old page. */
+    fun drawn() { if (empty) return; painted = true; if (committed) release() }
+
+    /** The load ended. If it was cancelled before the engine switched pages, the old page is still the live one. Returns a number for [release]. */
+    fun ended(): Int { started = false; drawn(); return holding }
+
+    /** False until the engine has drawn something of this session; the surface is black or blank before that. */
     var painted by mutableStateOf(false)
+    /** On the empty page every session starts with. */
+    var empty = false
+    /** Between the start and the end of a load. */
+    var started = false
     var progress by mutableFloatStateOf(1f)
     var canGoBack by mutableStateOf(false)
     var canGoForward by mutableStateOf(false)

@@ -102,7 +102,7 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
                     if (newTab) FilterChip(private, { private = !private }, { Text("Private tab") }) else {
                         AssistChip({ clipboard.setPrimaryClip(ClipData.newPlainText("Address", here)); onClose(); if (Build.VERSION.SDK_INT < 33) browser.notice = "Address copied" }, { Text("Copy address") })
                         AssistChip({ onClose(); browser.host?.share(here) }, { Text("Share") })
-                        AssistChip({ onClose(); browser.current?.session?.reload() }, { Text("Reload") })
+                        AssistChip({ onClose(); browser.reload() }, { Text("Reload") })
                     }
                 }
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

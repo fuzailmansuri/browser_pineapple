@@ -214,7 +214,7 @@ class ScreensTest {
 
     @Test fun wallpaperColors() {
         val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}) } }
-        rule.onNode(androidx.compose.ui.test.isToggleable() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isRoot()) and androidx.compose.ui.test.isOff()).performClick()
+        rule.onAllNodes(androidx.compose.ui.test.isToggleable() and androidx.compose.ui.test.isOff())[0].performClick()
         rule.waitForIdle()
         assertEquals(8, b.spaceOf().color)
         shot("wallpaper-settings")
@@ -289,6 +289,40 @@ class ScreensTest {
         rule.setContent { BrowserScreen(b) { tab, m -> FakePage(tab.info.title, m) } }
         rule.mainClock.advanceTimeBy(64); b.revealed = true
         for (i in 1..4) { rule.mainClock.advanceTimeBy(if (i == 4) 1200 else 144); File("build/screens/opening-$i.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    }
+
+    @Test fun oldPageStaysUntilTheNextHasContent() {
+        val tab = browser("3").current!!
+        val frame = picture(3)
+        tab.hold()(frame); assert(tab.held === frame)
+        tab.drawn(); assert(tab.held === frame) { "the old page drawing must not count" }
+        tab.commit(); assert(tab.held === frame)
+        tab.drawn(); assert(tab.held == null)
+        // A frame that comes back after the next page is already there must never cover it.
+        val late = tab.hold(); tab.commit(); late(frame); assert(tab.held == null)
+        // Nor may an earlier page's time limit end a later hold.
+        tab.hold()(frame); val turn = tab.commit()!!
+        tab.hold()(frame); tab.release(turn); assert(tab.held === frame)
+        // The engine's own empty first page is nothing to show.
+        tab.painted = false; tab.empty = true; tab.ended(); assert(!tab.painted); tab.empty = false; tab.ended(); assert(tab.painted)
+        tab.hold()(frame)
+        // Cancelled before the switch: the number it returns ends the hold.
+        tab.started = true; tab.release(tab.ended()); assert(tab.held == null && !tab.started)
+    }
+
+    @Test fun heldPageShows() { val b = browser("3"); show(b); rule.runOnUiThread { b.current!!.hold()(picture(1)) }; rule.waitForIdle(); shot("held"); rule.runOnUiThread { b.current!!.release() }; rule.waitForIdle(); shot("held-gone") }
+
+    @Test fun pullShows() { val b = browser("3"); show(b); rule.runOnUiThread { b.pull = 300f }; rule.waitForIdle(); shot("pull") }
+
+    @Test fun closedTabsReopenButPrivateOnesNever() {
+        val b = browser("3")
+        val tab = b.tabs.first { it.info.url.startsWith("http") && !it.info.private && it != b.current }
+        val hidden = b.tabs.first { it != tab && it != b.current }.also { it.info = it.info.copy(private = true) }
+        b.dismiss(listOf(tab, hidden))
+        rule.runOnIdle { assert(b.closed.single().first.id == tab.id) }
+        // Waking the tab needs the engine, which tests don't have; the tab is back in the list before that.
+        assert(runCatching { b.reopen() }.exceptionOrNull()?.message == "engine")
+        assert(b.closed.isEmpty() && b.tabs.count { it.info.url == tab.info.url } == 1 && b.tabs.none { it.info.private })
     }
 
     @Test fun swipeClosesAndUndoReturns() {

@@ -1,5 +1,10 @@
 package app.pineapple.browser
 
+import android.graphics.drawable.Icon
+import android.content.pm.ShortcutManager
+import android.content.pm.ShortcutInfo
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import androidx.compose.runtime.mutableFloatStateOf
 import app.pineapple.Transfers
 import app.pineapple.Transfer
 import kotlin.coroutines.resume
@@ -99,6 +104,26 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         private set
     fun chooseSearch(e: SearchEngine) { searchEngine = e; prefs.edit().putString("search", e.name).apply() }
 
+    /** How far the page is pulled down, in pixels. */
+    var pull by mutableFloatStateOf(0f)
+
+    /** Closed since the app started, latest last. In memory only, and never private tabs. */
+    val closed = mutableStateListOf<Pair<TabInfo, GeckoSession.SessionState?>>()
+
+    var textSize by mutableFloatStateOf(prefs.getFloat("text", 1f))
+        private set
+    fun chooseTextSize(size: Float) { textSize = size; prefs.edit().putFloat("text", size).apply(); applySettings() }
+
+    var httpsOnly by mutableStateOf(prefs.getBoolean("https", false))
+        private set
+    fun chooseHttpsOnly(on: Boolean) { httpsOnly = on; prefs.edit().putBoolean("https", on).apply(); applySettings() }
+
+    private fun applySettings() {
+        if (!started) return
+        engine.runtime.settings.setAutomaticFontSizeAdjustment(false).setFontSizeFactor(context.resources.configuration.fontScale * textSize)
+            .setAllowInsecureConnections(if (httpsOnly) GeckoRuntimeSettings.HTTPS_ONLY else GeckoRuntimeSettings.ALLOW_ALL)
+    }
+
     private val asks = ArrayDeque<Ask>()
     private val lastTab = HashMap<String, String>()
     private var saving: Job? = null
@@ -128,7 +153,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     /** Call once the UI is up. Wakes the last tab, unless a link is about to open in its place. */
     fun start(link: Boolean, engine: Boolean = true) {
         if (started) return
-        if (engine) { connectEngine(); started = true }
+        if (engine) { connectEngine(); started = true; applySettings() }
         if (!link) current?.let(::select)
         refreshVisits()
         scope.launch {
@@ -204,6 +229,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         val kept = gone.map { Triple(tabs.indexOf(it), it.info, it.state) }
         closeAll(gone)
         message = ((if (gone.size == 1) "Tab closed" else "${gone.size} tabs closed") + note) to {
+            closed.removeAll { c -> kept.any { it.second.id == c.first.id } }
             kept.sortedBy { it.first }.forEach { (at, info, state) -> tabs.add(at.coerceIn(0, tabs.size), Tab(info).also { it.state = state }) }
             if (current?.id != was?.id) tabs.find { it.id == was?.id }?.let(::select)
             save()
@@ -214,6 +240,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     /** Takes every tab away first and only then opens a neighbour, so closing many never loads any of them. */
     private fun closeAll(gone: List<Tab>) {
+        closed.addAll(gone.filter { !it.info.private && it.info.url.startsWith("http") }.map { it.info to it.state })
+        while (closed.size > 50) closed.removeAt(0)
         val shown = current?.takeIf { it in gone }
         val order = shown?.let { list(it.info.space) }.orEmpty()
         val at = order.indexOf(shown)
@@ -233,6 +261,31 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     fun clutter(): List<Tab> = Tabs.clutter(tabs.map { it.info }, space, current?.id, System.currentTimeMillis()).let { ids -> tabs.filter { it.id in ids } }
 
     fun clearToday(id: String = space) = list(id).let { all -> dismiss(all.filter { !it.info.pinned }, if (all.any { it.info.pinned }) ". Pinned tabs stay" else "") }
+
+    fun reopen() {
+        val (info, state) = closed.removeLastOrNull() ?: return
+        val tab = Tab(info.copy(space = info.space.takeIf { id -> spaces.any { it.id == id } } ?: space)).also { it.state = state }
+        tabs.add(tab)
+        select(tab)
+    }
+
+    fun savePdf(tab: Tab) {
+        val name = tab.info.title.ifEmpty { Urls.host(tab.info.url) }.take(80) + ".pdf"
+        notice = "Making a PDF"
+        tab.session?.saveAsPdf()?.accept({ pdf ->
+            if (pdf != null) Transfers.start(context, Transfer(name) { Transfers.save(context, name, "application/pdf") { uri -> pdf.use { i -> context.contentResolver.openOutputStream(uri)!!.use { i.copyTo(it) } } } })
+        }, { scope.launch { notice = "This page can't be saved as a PDF" } })
+    }
+
+    /** Puts the page on the phone's home screen, if the launcher allows it. */
+    fun pinToHome(tab: Tab) {
+        val manager = context.getSystemService(ShortcutManager::class.java)
+        val open = Intent(Intent.ACTION_VIEW, Uri.parse(tab.info.url)).setClassName(context, "app.pineapple.MainActivity")
+        val icon = icons[Urls.host(tab.info.url)]?.let(Icon::createWithBitmap) ?: Icon.createWithResource(context, app.pineapple.R.mipmap.ic_launcher)
+        val name = tab.info.title.ifEmpty { Urls.host(tab.info.url) }.take(40)
+        val asked = manager.isRequestPinShortcutSupported && runCatching { manager.requestPinShortcut(ShortcutInfo.Builder(context, tab.info.url).setShortLabel(name).setIcon(icon).setIntent(open).build(), null) }.getOrDefault(false)
+        if (!asked) notice = "This launcher doesn't allow it"
+    }
 
     fun home() { current?.session?.setActive(false); current = null; save() }
 
@@ -286,9 +339,13 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     // Page actions
 
+    fun forward() { current?.let { hold(it); it.session?.goForward() } }
+
+    fun reload() { current?.let { hold(it); it.session?.reload() } }
+
     fun back(): Boolean = when {
         fullScreen -> { exitFullScreen(); true }
-        current?.canGoBack == true -> { current?.session?.goBack(); true }
+        current?.canGoBack == true -> { current?.let { hold(it); it.session?.goBack() }; true }
         current?.opener != null -> { current?.let(::close); true }
         else -> false
     }
@@ -317,6 +374,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     fun clearBrowsingData() {
         scope.launch(Dispatchers.IO) { store.clearHistory(); shotDir.listFiles()?.forEach { it.delete() } }
         visits = emptyList()
+        closed.clear()
         // Not SITE_DATA: that would sign the user out everywhere.
         engine.runtime.storageController.clearData(StorageController.ClearFlags.ALL_CACHES)
         notice = "History and cache cleared"
@@ -386,6 +444,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         val s = tab.session ?: return
         tab.session = null
         tab.painted = false
+        tab.release()
         tab.video = null
         if (!keepState) tab.state = null
         engine.detach(s)
@@ -403,6 +462,15 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         val finder = current?.session?.finder ?: return
         finder.displayFlags = GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL
         finder.find(text, if (back) GeckoSession.FINDER_FIND_BACKWARDS else GeckoSession.FINDER_FIND_FORWARD).accept({ r -> if (r != null) done(if (r.found) r.current else 0, r.total) }, {})
+    }
+
+    /** Keeps the page on screen while the next one loads, so moving between pages never flashes. */
+    private fun hold(tab: Tab) {
+        val from = view?.takeIf { tab == current && tab.painted && it.session != null && it.session === tab.session } ?: return
+        val done = tab.hold()
+        runCatching { from.capturePixels() }.getOrNull()?.accept({ done(it) }, { done(null) })
+        // Nothing may come of the load: a download, or a link inside the page.
+        scope.launch { delay(400); if (!tab.started) tab.release() }
     }
 
     /** Refreshes the current tab's preview. The engine copies the pixels in the background. */
@@ -527,15 +595,33 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         s.permissionDelegate = Permissions()
         s.mediaSessionDelegate = PlaybackService.Watcher(context, tab.info.private, ::askNotifications)
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { tab.progress = 0.05f; tab.video = null; tab.speed = null; tab.changes = 0; tab.text = null }
+            override fun onPageStart(session: GeckoSession, url: String) {
+                // The engine opens every tab on an empty page first. That is not something to show.
+                tab.empty = url == "about:blank"
+                tab.progress = 0.05f; tab.video = null; tab.speed = null; tab.changes = 0; tab.text = null; tab.started = true
+            }
             override fun onProgressChange(session: GeckoSession, progress: Int) { tab.progress = progress / 100f }
-            override fun onPageStop(session: GeckoSession, success: Boolean) { tab.progress = 1f; scope.launch { delay(500); if (tab == current) capture() } }
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                tab.progress = 1f
+                val turn = tab.ended()
+                // Some pop-ups are written into the empty page itself.
+                if (tab.empty && tab.opener != null) scope.launch { delay(1500); if (tab.empty && tab.session == session) tab.painted = true }
+                // A cancelled load may be making way for the next one, which starts right after.
+                scope.launch { delay(400); if (!tab.started) tab.release(turn) }
+                scope.launch { delay(500); if (tab == current) capture() }
+            }
             override fun onSecurityChange(session: GeckoSession, info: GeckoSession.ProgressDelegate.SecurityInformation) { tab.secure = info.isSecure }
             override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) { tab.state = state; save() }
         }
         s.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(session: GeckoSession, url: String?, perms: List<GeckoSession.PermissionDelegate.ContentPermission>, gesture: Boolean) {
                 if (url == null || url == "about:blank") return
+                // Moving within a page starts no load, and has nothing to wait for.
+                if (tab.started) {
+                    val turn = tab.commit()
+                    // Very slow pages are shown as they are rather than leaving the old one up.
+                    scope.launch { delay(2500); if (turn != null) tab.release(turn); if (tab.session == session) tab.painted = true }
+                }
                 tab.info = tab.info.copy(url = url)
                 if (!tab.info.private && url.startsWith("http")) scope.launch(Dispatchers.IO) { store.visit(url, System.currentTimeMillis()) }
                 save()
@@ -543,6 +629,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             override fun onCanGoBack(session: GeckoSession, can: Boolean) { tab.canGoBack = can }
             override fun onCanGoForward(session: GeckoSession, can: Boolean) { tab.canGoForward = can }
             override fun onLoadRequest(session: GeckoSession, r: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                if (!r.isRedirect && r.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT && r.uri.startsWith("http")) hold(tab)
                 if (Regex("^(https?|about|data|blob|javascript|moz-extension|view-source):", RegexOption.IGNORE_CASE).containsMatchIn(r.uri)) return GeckoResult.allow()
                 if (r.hasUserGesture) openExternal(r.uri)
                 return GeckoResult.deny()
@@ -562,7 +649,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
                 val url = tab.info.url
                 if (!tab.info.private && !title.isNullOrEmpty()) scope.launch(Dispatchers.IO) { store.title(url, title); refreshVisits() }
             }
-            override fun onFirstComposite(session: GeckoSession) { tab.painted = true }
+            override fun onFirstContentfulPaint(session: GeckoSession) = tab.drawn()
             override fun onFullScreen(session: GeckoSession, on: Boolean) { if (tab == current) fullScreen = on }
             override fun onCloseRequest(session: GeckoSession) = close(tab)
             override fun onContextMenu(session: GeckoSession, x: Int, y: Int, e: GeckoSession.ContentDelegate.ContextElement) {
@@ -689,7 +776,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     }
 
     private fun errorPage(uri: String, e: WebRequestError): String {
-        val (title, text) = when (e.category) {
+        val (title, text) = if (e.code == WebRequestError.ERROR_HTTPS_ONLY) "This site has no secure version" to "Pineapple is set to open only secure (HTTPS) pages. You can change that in Settings, under Privacy." else when (e.category) {
             WebRequestError.ERROR_CATEGORY_SECURITY -> "This connection is not safe" to "The site's certificate is not valid, so someone could be reading what you send. Pineapple did not open it."
             WebRequestError.ERROR_CATEGORY_NETWORK -> "Can't reach this site" to "Check your connection, then try again."
             WebRequestError.ERROR_CATEGORY_URI -> "Can't find this site" to "Check the address for typing mistakes."

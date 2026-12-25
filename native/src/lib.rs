@@ -11,17 +11,22 @@ const WEEK: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 
 struct Page {
     id: i64,
-    /// Lower-case address, a line break, then the lower-case title.
-    text: Box<str>,
+    /// Where this page is in `Index::text`: lower-case address, line break, lower-case title, line break.
+    start: usize,
+    end: usize,
     /// Where the host starts and ends, and where the title starts.
-    host: (u32, u32),
-    title: u32,
+    host: (usize, usize),
+    title: usize,
     count: i32,
     last: i64,
+    /// Replaced or removed; skipped until the next clean-up.
+    gone: bool,
 }
 
+/// All text sits in one block, in the order of `pages`, so a search is a single pass over memory.
 #[derive(Default)]
 struct Index {
+    text: String,
     pages: Vec<Page>,
     at: HashMap<i64, usize>,
 }
@@ -40,17 +45,39 @@ fn host(url: &str) -> (u32, u32) {
 impl Index {
     fn put(&mut self, id: i64, url: &str, title: &str, count: i32, last: i64) {
         let url = url.to_lowercase();
-        let page = Page { id, host: host(&url), title: url.len() as u32 + 1, text: format!("{url}\n{}", title.to_lowercase()).into(), count, last };
-        match self.at.get(&id) {
-            Some(&i) => self.pages[i] = page,
-            None => { self.at.insert(id, self.pages.len()); self.pages.push(page) }
+        let title = title.to_lowercase();
+        // A repeat visit usually changes only the numbers.
+        if let Some(p) = self.at.get(&id).map(|&i| &mut self.pages[i]) {
+            if self.text[p.start..p.title - 1] == *url && self.text[p.title..p.end - 1] == *title { p.count = count; p.last = last; return }
         }
+        self.remove(id);
+        let start = self.text.len();
+        let h = host(&url);
+        self.text.push_str(&url);
+        self.text.push('\n');
+        let from = self.text.len();
+        self.text.push_str(&title);
+        self.text.push('\n');
+        self.at.insert(id, self.pages.len());
+        self.pages.push(Page { id, start, end: self.text.len(), host: (start + h.0 as usize, start + h.1 as usize), title: from, count, last, gone: false });
     }
 
     fn remove(&mut self, id: i64) {
         let Some(i) = self.at.remove(&id) else { return };
-        self.pages.swap_remove(i);
-        if let Some(moved) = self.pages.get(i) { self.at.insert(moved.id, i); }
+        self.pages[i].gone = true;
+        if self.pages.len() > 1000 && self.pages.len() > self.at.len() * 2 { self.tidy() }
+    }
+
+    fn tidy(&mut self) {
+        let mut text = String::new();
+        self.pages.retain(|p| !p.gone);
+        for (i, p) in self.pages.iter_mut().enumerate() {
+            let back = p.start - text.len();
+            text.push_str(&self.text[p.start..p.end]);
+            p.start -= back; p.end -= back; p.title -= back; p.host = (p.host.0 - back, p.host.1 - back);
+            self.at.insert(p.id, i);
+        }
+        self.text = text;
     }
 
     /// Host prefix beats word prefix beats substring, then frequency and recency.
@@ -59,11 +86,15 @@ impl Index {
         if q.is_empty() || q.contains('\n') { return Vec::new() }
         let find = Finder::new(&q);
         let mut hits: Vec<(f64, i64, i64)> = Vec::new();
-        for p in &self.pages {
-            if find.find(p.text.as_bytes()).is_none() { continue }
-            let title = &p.text[p.title as usize..];
-            let kind = if p.text[p.host.0 as usize..p.host.1 as usize].starts_with(&q) { 8.0 }
-                else if title.split([' ', '-', '|']).any(|w| w.starts_with(&q)) { 4.0 }
+        let (mut i, mut from) = (0, 0);
+        while let Some(found) = find.find(&self.text.as_bytes()[from..]) {
+            let at = from + found;
+            while self.pages[i].end <= at { i += 1 }
+            let p = &self.pages[i];
+            from = p.end;
+            if p.gone { continue }
+            let kind = if self.text[p.host.0..p.host.1].starts_with(&q) { 8.0 }
+                else if self.text[p.title..p.end - 1].split([' ', '-', '|']).any(|w| w.starts_with(&q)) { 4.0 }
                 else { 2.0 };
             let age = now.saturating_sub(p.last).max(0) as f64;
             hits.push((kind * (1.0 + (1.0 + p.count as f64).ln() / (1.0 + age / WEEK)), p.last, p.id));
@@ -113,4 +144,35 @@ pub unsafe extern "system" fn Java_app_pineapple_core_History_rank(mut env: JNIE
     let Ok(out) = env.new_long_array(ids.len() as jint) else { return std::ptr::null_mut() };
     let _ = env.set_long_array_region(&out, 0, &ids);
     out.into_raw()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Random edits, each followed by a search checked against a page-by-page one.
+    #[test]
+    fn edits_keep_the_index_right() {
+        let mut seed = 88172645463325252u64;
+        let mut n = |m: u64| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed % m };
+        let words = ["news", "pineapple", "\u{920}\u{940}", "map|city", "rust-lang", "", "line\nbreak"];
+        let mut index = Index::default();
+        let mut real: HashMap<i64, String> = HashMap::new();
+        for _ in 0..60_000 {
+            let id = n(700) as i64;
+            if n(3) == 0 { index.remove(id); real.remove(&id); } else {
+                let (url, title) = (format!("https://www.{}.org/{}", ["a", "news", "b"][n(3) as usize], n(50)), words[n(7) as usize]);
+                index.put(id, &url, title, n(9) as i32, n(1000) as i64);
+                real.insert(id, format!("{url}\n{title}"));
+            }
+            if n(40) != 0 { continue }
+            let q = ["news", "a", "org/4", "lang", "city", "zz", "\u{920}"][n(7) as usize];
+            let mut got = index.rank(q, 2000, 5000);
+            got.sort();
+            let mut want: Vec<i64> = real.iter().filter(|(_, t)| t.contains(q)).map(|(id, _)| *id).collect();
+            want.sort();
+            assert_eq!(got, want, "{q}");
+        }
+        assert!(index.pages.len() <= 1401);
+    }
 }
