@@ -20,6 +20,8 @@ Private tabs send no search suggestions. Sums and conversions never leave the ph
 
 Tabs, history, favorites, saved pages, pictures of open tabs, and what sites store. *Remember what pages say* also keeps the words of pages, except private tabs and pages with password or card fields; it has a switch in Settings.
 
+The player remembers where you stopped in up to 100 long videos, by a hash of the address. Clearing history clears these too.
+
 Private tabs keep nothing on the phone. A file you save from one stays, because you asked for it.
 
 A backup holds your sign-ins, so it is always locked with a password.

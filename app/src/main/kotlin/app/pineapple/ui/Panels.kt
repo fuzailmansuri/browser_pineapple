@@ -298,7 +298,7 @@ fun Dialogs(browser: Browser) {
                 }
                 m.video?.let { video ->
                     Group {
-                        Line("Play in HDR player", onClick = { close(); browser.openVideo(video) })
+                        Line("Play in the player", onClick = { close(); browser.openVideo(video) })
                         Line("Save video", onClick = { close(); browser.download(video) })
                     }
                 }

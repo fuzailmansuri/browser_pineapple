@@ -55,6 +55,9 @@ import app.pineapple.ui.appear
 /** What is open beside the video. */
 internal sealed interface Panel {
     data object More : Panel
+    data object Captions : Panel
+    data object Sound : Panel
+    data object Details : Panel
     data object Finding : Panel
     class Save(val choices: List<Choice>) : Panel
     class Failed(val reason: String) : Panel
@@ -90,7 +93,7 @@ internal fun HintPill(h: Hint, modifier: Modifier) = Surface(modifier.safeDrawin
 @Composable
 internal fun BoxScope.Controls(
     title: String, badge: String, playing: Boolean, waiting: Boolean, position: Long, length: Long, buffered: Long,
-    onClose: () -> Unit, onPlay: () -> Unit, onJump: (Long) -> Unit, onSeek: (Long) -> Unit, onLock: () -> Unit, onWindow: () -> Unit, onDownload: () -> Unit, onMore: () -> Unit,
+    onClose: () -> Unit, onPlay: () -> Unit, onJump: (Long) -> Unit, onSeek: (Long) -> Unit, onLock: () -> Unit, onWindow: () -> Unit, onDownload: (() -> Unit)?, onMore: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Shade, Color.Transparent))).safeDrawingPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClose) { Icon(Icons.Default.Close, "Close player", tint = Color.White) }
@@ -98,7 +101,7 @@ internal fun BoxScope.Controls(
             Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
             Text(badge, color = MaterialTheme.colorScheme.primary, maxLines = 1, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
         }
-        IconButton(onDownload) { val p = Transfers.running.firstOrNull()?.share?.takeIf { it >= 0 }; if (p == null) Icon(Glyphs.Download, "Download", tint = Color.White) else Text("${(p * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+        if (onDownload != null) IconButton(onDownload) { val p = Transfers.running.firstOrNull()?.share?.takeIf { it >= 0 }; if (p == null) Icon(Glyphs.Download, "Download", tint = Color.White) else Text("${(p * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.labelMedium) }
         IconButton(onWindow) { Icon(Glyphs.Window, "Floating window", tint = Color.White) }
         IconButton(onLock) { Icon(Glyphs.Unlock, "Lock controls", tint = Color.White) }
         IconButton(onMore) { Icon(Icons.Default.Settings, "Player settings", tint = Color.White) }
@@ -141,11 +144,11 @@ internal fun <T> Chips(title: String, all: List<T>, now: T?, label: (T) -> Strin
 
 /** The controls over nothing, for the screenshot tests. */
 @Composable
-internal fun PlayerPreview(settings: Boolean) = Box(Modifier.fillMaxSize()) {
-    Controls("COSTA RICA IN 4K 60fps HDR", "HDR  2160p", true, false, 83_000, 313_000, 120_000, {}, {}, {}, {}, {}, {}, {}, {})
-    if (settings) SidePanel({}, Modifier.align(Alignment.CenterEnd)) {
-        Chips("Speed", listOf("0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x", "3x"), "1x", { it }) {}
-        Chips("Quality", listOf("Auto", "2160p60 HDR", "1440p60 HDR", "1080p60 HDR"), "Auto", { it }) {}
-        Chips("Captions", listOf("Off", "English", "Hindi"), "Off", { it }) {}
+internal fun PlayerPreview(open: Panel?) = Box(Modifier.fillMaxSize()) {
+    Controls("COSTA RICA IN 4K 60fps HDR", "HDR10  2160p", true, false, 83_000, 313_000, 120_000, {}, {}, {}, {}, {}, {}, {}, {})
+    val o = androidx.compose.runtime.remember { sampleOptions() }
+    val act = object : Actions {}
+    if (open != null) SidePanel({}, Modifier.align(Alignment.CenterEnd)) {
+        when (open) { Panel.Captions -> CaptionOptions(o, act); Panel.Sound -> SoundOptions(o, act); Panel.Details -> Details(o, act); else -> MainOptions(o, Abilities(softer = true, skips = true, hdr = true), act) }
     } else HintPill(Hint("64%", Glyphs.Sun, 0.64f), Modifier.align(Alignment.TopCenter))
 }

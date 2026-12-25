@@ -50,19 +50,21 @@ class Engine(context: Context) {
     private var action: WebExtension.Action? = null
     private val attached = HashMap<GeckoSession, Tab>()
 
-    /** Completes when blocking is active, so the first page never loads unprotected. */
+    /** Completes when blocking is active, so the first page never loads unprotected, and when its videos can be reported. */
     val ready: GeckoResult<Void> = GeckoResult()
+    private var starting = 2
+    private fun started() { if (--starting == 0) ready.complete(null) }
 
     init {
         val controller = runtime.webExtensionController
-        controller.ensureBuiltIn("resource://android/assets/helper/", "helper@pineapple.app").accept({ helper = it; attached.forEach { (s, t) -> listen(s, t) } }, {})
+        controller.ensureBuiltIn("resource://android/assets/helper/", "helper@pineapple.app").accept({ helper = it; attached.forEach { (s, t) -> listen(s, t) }; started() }, { started() })
         controller.ensureBuiltIn("resource://android/assets/ublock/", "uBlock0@raymondhill.net").accept(
             { ext ->
                 // Changing this restarts the extension, so it happens once, before any page opens.
                 if (ext!!.metaData.allowedInPrivateBrowsing) blockerReady(ext)
                 else controller.setAllowedInPrivateBrowsing(ext, true).accept({ blockerReady(it ?: ext) }, { blockerReady(ext) })
             },
-            { ready.complete(null) },
+            { started() },
         )
     }
 
@@ -74,7 +76,7 @@ class Engine(context: Context) {
             override fun onOpenOptionsPage(source: WebExtension) { onOptions?.invoke() }
         }
         attached.forEach { (s, t) -> listen(s, t) }
-        ready.complete(null)
+        started()
     }
 
     /** Routes extension messages about [session] to its tab. Safe to call before the extensions load. */

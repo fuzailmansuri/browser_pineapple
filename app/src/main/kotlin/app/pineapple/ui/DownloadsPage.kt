@@ -53,7 +53,7 @@ fun DownloadsPage(browser: Browser, onClose: () -> Unit) {
     LaunchedEffect(Transfers.version) { files = withContext(Dispatchers.IO) { runCatching { Transfers.saved(context) }.getOrDefault(emptyList()) } }
     DownloadsContent(
         Transfers.running, files, onClose,
-        onOpen = { f -> runCatching { context.startActivity(Transfers.view(f.uri, f.type)) }.onFailure { browser.notice = "No app on this phone opens this file" } },
+        onOpen = { f -> if (f.type.startsWith("video/") || app.pineapple.core.isVideoName(f.name)) browser.openSaved(f.uri.toString(), f.name) else runCatching { context.startActivity(Transfers.view(f.uri, f.type)) }.onFailure { browser.notice = "No app on this phone opens this file" } },
         onShare = { f -> context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(f.type).putExtra(Intent.EXTRA_STREAM, f.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) },
         onDelete = { f -> files = files?.minus(f); Transfers.delete(context, f) },
     )

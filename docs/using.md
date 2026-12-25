@@ -42,7 +42,22 @@ Each has its own cookies, so signing in on one tells the others nothing. They lo
 
 ## Video and photos
 
-When a page has a video, the HDR or Play button opens it in the player. Only video that is really HDR is labeled HDR; an optional effect brightens the highlights of ordinary video. Drag for brightness, volume and position, hold for double speed, pinch to fill. The player also has a screen lock, floating window, speed, quality, captions, sleep timer, repeat, sponsor skipping and downloads.
+When a page has a video, the HDR or Play button opens it in the player. Links to video files the page can't show, and videos in Downloads, open there too.
+
+| To | Do this |
+| --- | --- |
+| Change brightness, volume or position | Drag on the left, on the right, or sideways |
+| Play faster for a moment | Hold |
+| Fill the screen | Pinch |
+| Repeat a song or a sentence | Settings, Start a part here, then End the part here |
+| Use your own captions | Settings, Captions, Open a caption file |
+| Choose the language you hear, or make it louder | Settings, Sound |
+| Listen with the screen off | Settings, Sound, Play in background |
+| See what is really playing | Settings, Video details |
+
+Only video that is really HDR, played by the phone's own decoder on an HDR screen, is labeled HDR. **HDR highlights** softens it for a dark room on Android 15 and later. An optional effect brightens the highlights of ordinary video. Long videos go on from where you stopped, except in private tabs.
+
+The player also has a screen lock, floating window, speed, quality, sleep timer, sponsor skipping, pictures from the video, and downloads.
 
 Hold a picture to open it in the display's HDR mode or save it.
 

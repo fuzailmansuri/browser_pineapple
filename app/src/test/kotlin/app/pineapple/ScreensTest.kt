@@ -435,14 +435,19 @@ class ScreensTest {
     }
 
     @Test @Config(qualifiers = "w890dp-h411dp-land-night-xhdpi") fun player() {
-        rule.setContent { app.pineapple.hdr.PlayerTheme { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(false) } } }
+        rule.setContent { app.pineapple.hdr.PlayerTheme { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(null) } } }
         shot("player")
     }
 
-    @Test @Config(qualifiers = "w890dp-h411dp-land-night-xhdpi") fun playerSettings() {
-        rule.setContent { app.pineapple.hdr.PlayerTheme { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(true) } } }
-        shot("player-settings")
+    private fun playerPanel(p: app.pineapple.hdr.Panel, name: String, size: String = "w890dp-h1500dp-night-xhdpi") {
+        org.robolectric.RuntimeEnvironment.setQualifiers(size)
+        rule.setContent { app.pineapple.hdr.PlayerTheme { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(p) } } }
+        shot(name)
     }
+    @Test fun playerSettings() { playerPanel(app.pineapple.hdr.Panel.More, "player-settings"); rule.onNodeWithText("End the part here").assertExists() }
+    @Test fun playerCaptions() { playerPanel(app.pineapple.hdr.Panel.Captions, "player-captions"); rule.onNodeWithText("Now 0.5 seconds earlier").assertExists() }
+    @Test fun playerSound() { playerPanel(app.pineapple.hdr.Panel.Sound, "player-sound"); rule.onNodeWithText("Hindi, AAC stereo").assertExists() }
+    @Test fun playerDetails() { playerPanel(app.pineapple.hdr.Panel.Details, "player-details"); rule.onNodeWithText("Built-in software decoder").assertExists() }
 
     @Test fun answersAndShortcutsWhileTyping() {
         show(browser("3"))

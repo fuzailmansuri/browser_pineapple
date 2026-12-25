@@ -68,6 +68,7 @@ YouTube video is fetched signed out, the way its headset app asks. That is outsi
 | Mozilla GeckoView | MPL 2.0 |
 | uBlock Origin | GPL 3.0 |
 | AndroidX | Apache 2.0 |
+| nextlib, with FFmpeg and dav1d | GPL 3.0, LGPL 2.1 or later, BSD |
 | jni and memchr (Rust) | MIT or Apache 2.0 |
 
-Because it bundles uBlock Origin, distribute Pineapple under GPL 3.0 terms with its source.
+Because it bundles uBlock Origin and nextlib, distribute Pineapple under GPL 3.0 terms with its source.

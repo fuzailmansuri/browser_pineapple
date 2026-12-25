@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
 import app.pineapple.hdr.VideoRequest
 import app.pineapple.core.YouTube
+import app.pineapple.core.isVideoName
 import app.pineapple.core.Stream
 import android.Manifest
 import android.app.ActivityManager
@@ -697,7 +698,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     fun preconnect(url: String?) { if (started) runCatching { GeckoWebExecutor(engine.runtime).speculativeConnect(url ?: searchEngine.template.replace("%s", "")) } }
 
     fun clearBrowsingData() {
-        scope.launch(Dispatchers.IO) { store.clearHistory(); shotDir.listFiles()?.forEach { it.delete() } }
+        scope.launch(Dispatchers.IO) { store.clearHistory(); shotDir.listFiles()?.forEach { it.delete() }; app.pineapple.hdr.Places.clear(context) }
         visits = emptyList()
         closed.clear()
         // Not SITE_DATA: that would sign the user out everywhere.
@@ -942,6 +943,15 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         openVideo(VideoRequest(null, Stream(url, Stream.Kind.FILE, headers = page?.let { mapOf("Referer" to it.url) }.orEmpty()), page?.title.orEmpty(), 0, page?.private == true))
     }
 
+    /** Plays a video already saved on the phone. */
+    fun openSaved(uri: String, name: String) { PlaybackService.pause(); openVideo(VideoRequest(null, Stream(uri, Stream.Kind.FILE), name.substringBeforeLast('.'), 0)) }
+
+    /** A link straight to a video the engine can't show. One the site means to be downloaded stays a download. */
+    private fun isFilm(r: WebResponse): Boolean {
+        fun header(n: String) = r.headers.entries.firstOrNull { it.key.equals(n, true) }?.value.orEmpty()
+        return r.uri.startsWith("http") && !header("Content-Disposition").trim().startsWith("attachment", true) && (header("Content-Type").startsWith("video/", true) || isVideoName(r.uri))
+    }
+
     private fun openVideo(request: VideoRequest) = context.startActivity(HdrActivity.video(context, request).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     private fun connect(tab: Tab, s: GeckoSession) {
@@ -1039,6 +1049,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 val store = addons
                 if (store != null && !tab.info.private && Addons.isAddon(response.uri, response.headers)) { response.body?.close(); scope.launch { store.installFrom(response.uri) } }
+                else if (isFilm(response)) { response.body?.close(); scope.launch { menu = LinkMenu(null, null, response.uri) } }
                 else scope.launch { save(response) }
             }
             override fun onCrash(session: GeckoSession) = revive(tab)

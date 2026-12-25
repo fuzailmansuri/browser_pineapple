@@ -12,6 +12,8 @@ document.addEventListener("playing", e => {
   const src = e.target.currentSrc;
   if (e.target instanceof HTMLVideoElement && src?.startsWith("http")) browser.runtime.sendMessage({ type: "file", url: src }).then(send);
 }, true);
+// A link straight to a video file. The engine opens it even when it can't decode what is inside.
+if (/^video\//.test(document.contentType)) browser.runtime.sendMessage({ type: "file", url: location.href }).then(send);
 browser.runtime.onMessage.addListener(m => { if (m.type === "video") send(m); });
 browser.runtime.sendMessage({ type: "found" }).then(m => { if (m) send(m); }).catch(() => {});
 

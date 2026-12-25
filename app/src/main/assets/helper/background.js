@@ -40,7 +40,7 @@ browser.webRequest.onResponseStarted.addListener(d => {
   const kind = kindOf(d), headers = headersFor(d.requestId, d.url);
   if (kind) inspect(d.tabId, d.url, kind, headers);
   // Plain files are caught here too, because the page's own script can't see into frames.
-  else if (d.type === "media" && d.responseHeaders?.some(h => h.name.toLowerCase() === "content-type" && /^video\//i.test(h.value ?? "")))
+  else if (d.type === "media" && (/\.(mp4|m4v|mkv|webm|mov|avi|ts|flv)$/i.test(d.url.split(/[?#]/)[0]) || d.responseHeaders?.some(h => h.name.toLowerCase() === "content-type" && /^video\//i.test(h.value ?? ""))))
     offer(d.tabId, { type: "video", url: d.url, kind: "file", hdr: false, headers });
 }, all, ["responseHeaders"]);
 const done = d => { sent.delete(d.requestId); };

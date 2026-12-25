@@ -45,6 +45,17 @@ The interface itself stays black in the emulator, so `E` covers what the engine 
 | Save as PDF | Short page | E |
 | | Very long page, storage full | - |
 | HDR player | Which formats count as HDR | T `manifestKeepsHdrOnly`, `tenBit`; brightness P |
+| Every common video format | Phone's own decoder first; built-in software one when it has none or it fails; a stream only software can play is never labeled HDR, and never picked over one the phone can show in HDR; slow phone is told to lower the quality | T `labelsTellTheTruth`; formats - |
+| Sound tracks and louder sound | One track: nothing to choose; two with the same name; loudness ends with the video | - |
+| Captions from a file | SRT, WebVTT, ASS; old encodings; file too big or not captions; earlier or later by half a second; picture captions inside a video | T `readsCaptionFiles`; picture captions - |
+| Continue where you stopped | Private: never saved. Short videos and the last minute: not kept. Addresses are stored as a hash. Cleared with history | T `placesWorthKeeping`; the rest - |
+| Repeat a part | End before start; seeking away returns to the part; a new part replaces the old | - |
+| Listen with the screen off | Off at first; picture is not decoded meanwhile; private: no title outside the app; notification refused | - |
+| Controls outside the player | Headset, lock screen and floating window can pause and seek | - |
+| Save the picture on screen | HDR is saved in ordinary color, and says so; brightened effect on: not offered | - |
+| Video details | Real decoder, color and format, not what the site claims | - |
+| Softer HDR | Only for real HDR on Android 15 and later | P |
+| Saved and unknown video files | Downloads open in the Player; a page linking to a format the engine can't show offers Play or Save; a real download button still downloads | T `videoFileNames`; the rest - |
 | Updates | Version order; offline; no release published yet | T `answersFromTheWeb` for order; rest - |
 | Switching to an awake tab | Last picture covers it until the engine draws; gives up after half a second; a drag lets go at once | Switch without loading again E; the look of it P |
 | Sums and conversions | Dates, phone numbers, addresses and versions are not sums; division by zero; decimal commas, lakhs, other scripts' digits | T `answersSums`, `answersUnits`, `answersAndShortcutsWhileTyping` |

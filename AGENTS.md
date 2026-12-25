@@ -19,7 +19,7 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
 | `core/` | Plain Kotlin with no Android: addresses, ranking, stream manifests, backup encryption. Put logic here when it can be tested without a phone. |
 | `native/` | Rust: the history search behind the suggestions. `History.kt` is its Kotlin side. Must order results exactly as `Suggest.rank` does. |
 | `app/.../browser/` | `Browser` (all state), `Engine` (GeckoView and extensions), `Store` (tabs file, history database), `ChromeData` (import) |
-| `app/.../hdr/` | Player, its controls and gestures, downloads, YouTube client, the optional highlight effect |
+| `app/.../hdr/` | Player, its decoders, options, controls and gestures, downloads, YouTube client, the optional highlight effect |
 | `app/.../ui/` | Browser screens. `Parts.kt` and `Expressive.kt` hold the shared pieces. |
 | `app/.../Transfers.kt` | All downloads and the service that keeps them running. `DownloadsPage` shows them. |
 | `app/.../Backup.kt`, `MoveActivity.kt` | Backup and restore |
@@ -34,6 +34,7 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
 - **Launch in one movement.** The opening screen stays until the engine has started, then fades into the saved picture of the last page. Never show an empty page or a loader first. `SPACE_HUES` has a copy in `res/values*/splash_colors.xml`.
 - **Every animation can be interrupted.** Start from where things are on screen, at the finger's speed. Move with `graphicsLayer` or `offset {}`, never by laying out again.
 - **Only real HDR is called HDR.** Ordinary video and photos open unchanged. The highlight effect is off until chosen and never uses the word.
+- **Raise the helper's version** in its `manifest.json` with every change to it. The engine keeps the installed copy otherwise.
 - **Keep the main thread free.** Files, database and ranking go to a background dispatcher.
 - **Cookies go only to the host they came from.** Always build headers with `Stream.headersFor(host)`.
 - **Backups contain sign-ins.** Never write one unencrypted, and never touch the profile while the browser process runs. `MoveActivity` has its own process for that reason; `PineappleApp` must not start the browser in it.
