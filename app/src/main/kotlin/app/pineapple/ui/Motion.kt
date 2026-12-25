@@ -1,8 +1,8 @@
 package app.pineapple.ui
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -11,6 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -27,11 +30,13 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -70,28 +75,34 @@ fun DrawScope.backdrop(frame: Color, glow: Color, intro: Float) {
     }
 }
 
-/** Follows the finger and closes when flung or dragged far enough. */
+/** Follows the finger and closes when flung or dragged far enough. Once let go, nothing can cancel the close. */
 fun Modifier.swipeAway(orientation: Orientation, onGone: () -> Unit): Modifier = composed {
-    val at = remember { Animatable(0f) }
+    val at = remember { mutableFloatStateOf(0f) }
     val length = remember { mutableIntStateOf(1) }
+    var closing by remember { mutableStateOf(false) }
+    var settling by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val gone by rememberUpdatedState(onGone)
     val across = orientation == Orientation.Horizontal
+    val fling = with(LocalDensity.current) { 350.dp.toPx() }
     onSizeChanged { length.intValue = maxOf(1, if (across) it.width else it.height) }
         .graphicsLayer {
-            if (across) translationX = at.value else translationY = at.value
-            alpha = 1f - (abs(at.value) / length.intValue).coerceIn(0f, 1f) * 0.8f
+            if (across) translationX = at.floatValue else translationY = at.floatValue
+            alpha = 1f - (abs(at.floatValue) / length.intValue).coerceIn(0f, 1f)
         }
-        .draggable(rememberDraggableState { d -> scope.launch { at.snapTo(at.value + d) } }, orientation, onDragStopped = { v ->
-            val far = abs(at.value) > length.intValue * 0.35f
-            val flung = abs(v) > 1400f && (v < 0) == (at.value < 0)
-            if (far || flung) {
-                haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
-                at.animateTo(if (at.value < 0) -length.intValue * 1.3f else length.intValue * 1.3f, spring(Spring.DampingRatioNoBouncy, 1400f), v)
-                gone()
-            } else at.animateTo(0f, spring(0.8f, 700f), v)
+        .draggable(rememberDraggableState { d -> if (!closing) at.floatValue += d }, orientation, onDragStarted = { settling?.cancel() }, onDragStopped = { v ->
+            if (!closing) {
+                val from = at.floatValue
+                val far = abs(from) > length.intValue * 0.3f && (abs(v) < fling || (v < 0) == (from < 0))
+                val flung = abs(v) > fling && (v < 0) == (from < 0)
+                if (far || flung) {
+                    closing = true
+                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                    // The tab closes even if this leaves the screen before the slide ends.
+                    scope.launch { try { animate(from, if (from < 0) -length.intValue.toFloat() else length.intValue.toFloat(), animationSpec = tween(120)) { x, _ -> at.floatValue = x } } finally { gone() } }
+                } else settling = scope.launch { animate(from, 0f, v, spring(0.8f, 700f)) { x, _ -> at.floatValue = x } }
+            }
         })
         .semantics { customActions = listOf(CustomAccessibilityAction("Close tab") { gone(); true }) }
 }
-private operator fun <T> State<T>.getValue(o: Any?, p: kotlin.reflect.KProperty<*>): T = value

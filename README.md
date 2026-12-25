@@ -12,10 +12,10 @@
 - **One dock.** Tap to type, drag sideways to change tabs, drag up to see everything.
 - **Closing tabs.** Swipe a tab up on the home screen or sideways in the tab list, with undo. Tidy up closes duplicates and tabs you have finished with.
 - **Opening.** The pineapple opens into the home screen in one movement, in the color of your space.
-- **HDR player.** The HDR button plays a page's video in Pineapple's own player: YouTube's HDR tracks, or the HLS, DASH or plain file the page itself loads. Ordinary video gets HDR Boost, which raises highlights in real time.
+- **HDR player.** The HDR or Play button plays a page's video in Pineapple's own player: YouTube's HDR tracks, or the HLS, DASH or plain file the page itself loads. Only real HDR is labeled HDR. Ordinary video plays as it was made, with an optional effect that brightens highlights.
 - **Player controls.** Drag for brightness, volume and position, hold for 2x, pinch to fill, screen lock, floating window, speed, quality, captions, sleep timer, repeat, sponsor skipping, and one-tap downloads of the quality you are watching, without re-encoding.
 - **Downloads.** Everything saved, with progress, in one list. Downloads keep going when the app is in the background.
-- **HDR photos.** Pictures open in the display's HDR mode. HDR Boost adds highlights to normal photos.
+- **HDR photos.** Pictures open in the display's HDR mode. Normal photos open as they are, with the same optional effect.
 - **Moving in.** Imports Chrome history and bookmarks from a Google Takeout zip, a bookmarks page or a computer's `History` file.
 - **Moving out.** One password-locked file (AES-256-GCM) holds tabs, history, settings and sign-ins, and restores them on another phone.
 

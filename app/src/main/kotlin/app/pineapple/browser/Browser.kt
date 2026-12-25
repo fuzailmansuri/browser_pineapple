@@ -90,9 +90,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     var top by mutableStateOf<List<Visit>>(emptyList())
         private set
     var host: Host? = null
-    /** Set when a notification asks for the downloads list. */
     /** False only while the opening screen is up, so the opening starts when it can be seen. */
     var revealed by mutableStateOf(true)
+    /** Set when a notification asks for the downloads list. */
     var showDownloads by mutableStateOf(false)
 
     var searchEngine by mutableStateOf(SearchEngine.entries.find { it.name == prefs.getString("search", null) } ?: SearchEngine.GOOGLE)
@@ -197,28 +197,33 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     }
 
     /** Closes on the user's request, with a way back. */
-    fun dismiss(gone: List<Tab>) {
+    fun dismiss(closing: List<Tab>, note: String = "") {
+        val gone = closing.filter { it in tabs }
         if (gone.isEmpty()) return
         val was = current
         val kept = gone.map { Triple(tabs.indexOf(it), it.info, it.state) }
-        gone.forEach(::close)
-        message = (if (gone.size == 1) "Tab closed" else "${gone.size} tabs closed") to {
+        closeAll(gone)
+        message = ((if (gone.size == 1) "Tab closed" else "${gone.size} tabs closed") + note) to {
             kept.sortedBy { it.first }.forEach { (at, info, state) -> tabs.add(at.coerceIn(0, tabs.size), Tab(info).also { it.state = state }) }
             if (current?.id != was?.id) tabs.find { it.id == was?.id }?.let(::select)
             save()
         }
     }
 
-    fun close(tab: Tab) {
-        val order = list(tab.info.space)
-        val at = order.indexOf(tab)
-        tabs.remove(tab)
-        previews.remove(tab.id)
-        scope.launch(Dispatchers.IO) { shot(tab.id).delete() }
-        sleep(tab, keepState = false)
-        if (current == tab) {
-            current = null
-            val next = tabs.find { it.id == tab.opener } ?: order.getOrNull(at + 1) ?: order.getOrNull(at - 1)
+    fun close(tab: Tab) = closeAll(listOf(tab))
+
+    /** Takes every tab away first and only then opens a neighbour, so closing many never loads any of them. */
+    private fun closeAll(gone: List<Tab>) {
+        val shown = current?.takeIf { it in gone }
+        val order = shown?.let { list(it.info.space) }.orEmpty()
+        val at = order.indexOf(shown)
+        if (shown != null) { exitFullScreen(); fullScreen = false; current = null }
+        tabs.removeAll(gone)
+        gone.forEach { previews.remove(it.id); sleep(it, keepState = false) }
+        scope.launch(Dispatchers.IO) { gone.forEach { shot(it.id).delete() } }
+        if (shown != null) {
+            // After closing several, go home. After closing one, go to the page it came from or the one beside it.
+            val next = if (gone.size > 1) null else tabs.find { it.id == shown.opener } ?: order.getOrNull(at + 1) ?: order.getOrNull(at - 1)
             if (next != null) select(next)
         }
         save()
@@ -227,7 +232,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     /** Tabs in this space that look finished. */
     fun clutter(): List<Tab> = Tabs.clutter(tabs.map { it.info }, space, current?.id, System.currentTimeMillis()).let { ids -> tabs.filter { it.id in ids } }
 
-    fun clearToday() = dismiss(list().filter { !it.info.pinned })
+    fun clearToday(id: String = space) = list(id).let { all -> dismiss(all.filter { !it.info.pinned }, if (all.any { it.info.pinned }) ". Pinned tabs stay" else "") }
 
     fun home() { current?.session?.setActive(false); current = null; save() }
 
@@ -666,13 +671,16 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         saving = scope.launch { delay(800); flush() }
     }
 
+    /** One write at a time and in order, or an older list could bring closed tabs back. */
+    private val writing = Dispatchers.IO.limitedParallelism(1)
+
     fun flush() {
         val keep = tabs.filter { !it.info.private }
         val infos = keep.map { it.info }
         val states = keep.mapNotNull { t -> t.state?.let { t.id to it } }
         val now = Saved(spaces.toList(), infos, favorites.toMap(), space, current?.takeIf { !it.info.private }?.id, emptyMap())
         // Turning page states into text is the slow part, so it stays off the main thread.
-        scope.launch(Dispatchers.IO) { store.save(Saved(now.spaces, now.tabs, now.favorites, now.space, now.current, states.associate { (id, s) -> id to s.toString() })) }
+        scope.launch(writing) { store.save(Saved(now.spaces, now.tabs, now.favorites, now.space, now.current, states.associate { (id, s) -> id to s.toString() })) }
     }
 
     private fun errorPage(uri: String, e: WebRequestError): String {

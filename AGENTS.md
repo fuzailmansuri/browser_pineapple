@@ -18,7 +18,7 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
 | --- | --- |
 | `core/` | Plain Kotlin with no Android: addresses, ranking, stream manifests, backup encryption. Put logic here when it can be tested without a phone. |
 | `app/.../browser/` | `Browser` (all state), `Engine` (GeckoView and extensions), `Store` (tabs file, history database), `ChromeData` (import) |
-| `app/.../hdr/` | Player, its controls and gestures, downloads, YouTube client, HDR Boost surface |
+| `app/.../hdr/` | Player, its controls and gestures, downloads, YouTube client, the optional highlight effect |
 | `app/.../ui/` | Browser screens. `Parts.kt` and `Expressive.kt` hold the shared pieces. |
 | `app/.../Transfers.kt` | All downloads and the service that keeps them running. `DownloadsPage` shows them. |
 | `app/.../Backup.kt`, `MoveActivity.kt` | Backup and restore |
@@ -28,6 +28,7 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
 
 - **Never resize the page during an animation.** Every size change makes the engine lay the page out again. The search bar covers the page instead of pushing it.
 - **Launch in one movement.** The opening screen stays until the engine has started, then fades into the saved picture of the last page. Never show an empty page or a loader first. `SPACE_HUES` has a copy in `res/values*/splash_colors.xml`.
+- **Only real HDR is called HDR.** Ordinary video and photos open unchanged. The highlight effect is off until chosen and never uses the word.
 - **Keep the main thread free.** Files, database and ranking go to a background dispatcher.
 - **Cookies go only to the host they came from.** Always build headers with `Stream.headersFor(host)`.
 - **Backups contain sign-ins.** Never write one unencrypted, and never touch the profile while the browser process runs. `MoveActivity` has its own process for that reason; `PineappleApp` must not start the browser in it.

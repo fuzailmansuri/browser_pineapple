@@ -42,7 +42,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import app.pineapple.core.HdrBoost
-import app.pineapple.ui.PineappleTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -59,7 +58,7 @@ class HdrActivity : ComponentActivity() {
         val video = pending
         if (photo == null && video == null) return finish()
         setContent {
-            PineappleTheme(0, dark = true) {
+            PlayerTheme {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     if (photo != null) Photo(File(photo)) else if (video != null) Video(video)
                 }
@@ -80,7 +79,7 @@ private class Loaded(val original: Bitmap, val boosted: Bitmap?, val native: Boo
 private fun Photo(file: File) {
     var image by remember { mutableStateOf<Loaded?>(null) }
     var failed by remember { mutableStateOf(false) }
-    var boost by remember { mutableStateOf(true) }
+    var boost by remember { mutableStateOf(false) }
     LaunchedEffect(file) { image = withContext(Dispatchers.Default) { runCatching { load(file) }.getOrNull() }; failed = image == null }
     if (failed) Message("This picture can't be opened")
     val it = image ?: return
@@ -97,7 +96,7 @@ private fun Photo(file: File) {
         Row(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)) {
             when {
                 it.native -> Text("HDR", color = Color.White)
-                it.boosted != null -> Button({ boost = !boost }) { Text(if (boost) "HDR Boost on" else "HDR Boost off") }
+                it.boosted != null -> Button({ boost = !boost }) { Text(if (boost) "Show original" else "Brighten highlights") }
                 else -> Text("This phone or Android version can't show HDR photos", color = Color.White)
             }
         }

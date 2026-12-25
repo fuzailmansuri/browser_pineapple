@@ -108,7 +108,7 @@ class ScreensTest {
     }
 
     @Test fun page() { show(browser("3")); shot("page"); 
-        rule.onNodeWithContentDescription("Play in HDR").performClick()
+        rule.onNodeWithContentDescription("Open in the player").performClick()
         rule.mainClock.advanceTimeBy(1000); rule.waitUntil(5000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)); org.robolectric.Shadows.shadowOf(rule.activity).peekNextStartedActivity() != null }
         assertEquals("app.pineapple.hdr.HdrActivity", org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity.component?.className)
     }
@@ -279,6 +279,30 @@ class ScreensTest {
         assertEquals(setOf("1", "2", "3", "4"), b.tabs.mapTo(HashSet()) { it.id })
     }
 
+    @Test fun clearAllKeepsPinnedAndGoesHome() {
+        // The engine throws here, so this also fails if clearing wakes any tab on the way.
+        val b = browser("3"); show(b)
+        rule.onNodeWithContentDescription("Tabs").performClick()
+        rule.onNodeWithText("Clear all").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("4"), b.tabs.map { it.id }); assertNull(b.current)
+        shot("cleared")
+    }
+
+    @Test fun swipeInTheTabListSurvivesAnotherTouch() {
+        val b = browser(null); show(b)
+        rule.onNodeWithContentDescription("Tabs").performClick()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        val card = rule.onAllNodes(androidx.compose.ui.test.hasText("The Verge") and androidx.compose.ui.test.hasClickAction()).let { all -> all[all.fetchSemanticsNodes().lastIndex] }
+        card.performTouchInput { swipeRight(startX = left + 10f, endX = right, durationMillis = 120) }
+        rule.mainClock.advanceTimeBy(48)
+        rule.onRoot().performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(-80f, 0f)); up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitUntil(5000) { b.tabs.none { it.id == "2" } }
+        assertEquals(setOf("1", "3", "4"), b.tabs.mapTo(HashSet()) { it.id })
+    }
+
     @Test fun downloads() {
         val t = Transfer("ubuntu.iso") { android.net.Uri.EMPTY }.apply { share = 0.43f }
         val now = System.currentTimeMillis()
@@ -299,12 +323,12 @@ class ScreensTest {
     }
 
     @Test @Config(qualifiers = "w890dp-h411dp-land-night-xhdpi") fun player() {
-        rule.setContent { app.pineapple.ui.PineappleTheme(0, dark = true) { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(false) } } }
+        rule.setContent { app.pineapple.hdr.PlayerTheme { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(false) } } }
         shot("player")
     }
 
     @Test @Config(qualifiers = "w890dp-h411dp-land-night-xhdpi") fun playerSettings() {
-        rule.setContent { app.pineapple.ui.PineappleTheme(0, dark = true) { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(true) } } }
+        rule.setContent { app.pineapple.hdr.PlayerTheme { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(true) } } }
         shot("player-settings")
     }
 }

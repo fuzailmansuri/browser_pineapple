@@ -106,7 +106,7 @@ internal fun Video(request: VideoRequest) {
 private fun Failed(text: String, retry: () -> Unit) {
     val activity = LocalContext.current as ComponentActivity
     Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Text("This video can't open in the HDR player", color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text("This video can't open in the player", color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Text(text, color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center)
         TextButton(retry) { Text("Try again") }
         TextButton(activity::finish) { Text("Back to the page") }
@@ -135,7 +135,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, onErro
     var size by remember { mutableStateOf(0) }
     // Null until the stream says what it is, so the picture never starts on the wrong kind of surface.
     var hdr by remember { mutableStateOf(if (playable.hdr) true else null) }
-    var boost by remember { mutableStateOf(true) }
+    var boost by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(true) }
     var waiting by remember { mutableStateOf(true) }
     var controls by remember { mutableStateOf(true) }
@@ -190,9 +190,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, onErro
             addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
                 // The decoder's own input is the truth about the stream; the playlist's label only stands in when it says nothing.
                 override fun onVideoInputFormatChanged(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, f: Format, d: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
-                    val known = f.colorInfo?.colorTransfer.let { it != null && it != Format.NO_VALUE }
-                    val now = f.isHdr() || playable.hdr && !known
-                    // Boosting swaps the decoder to another surface, which a mislabelled HDR stream must never reach.
+                    val now = f.isHdr(playable.hdr)
                     if (hdr != now) hdr = now
                 }
             })
@@ -271,7 +269,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, onErro
         if (controls && locked) FilledIconButton({ locked = false; touched++ }, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(24.dp)) { Icon(Icons.Default.Lock, "Unlock controls") }
         if (controls && !locked) Controls(
             title = playable.title,
-            badge = when { hdr == null -> ""; hdr == true && screenHdr -> "HDR"; hdr == true -> "HDR video, SDR screen"; boosting -> "HDR Boost"; else -> "SDR" } + if (size > 0) "  ${size}p" else "",
+            badge = when { hdr == null -> ""; hdr == true && screenHdr -> "HDR"; hdr == true -> "HDR video, SDR screen"; boosting -> "SDR, brightened"; else -> "SDR" } + if (size > 0) "  ${size}p" else "",
             playing, waiting, position, length, player.bufferedPosition,
             onClose = activity::finish,
             onPlay = { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); if (player.isPlaying) player.pause() else player.play(); touched++ },
@@ -318,7 +316,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, onErro
                                 panel = Panel.Finding
                                 scope.launch { panel = runCatching { withContext(Dispatchers.IO) { Saving.choices(playable) } }.fold({ Panel.Save(it) }, { Panel.Failed((it as? java.io.IOException)?.message ?: "This video can't be downloaded") }) }
                             })
-                            if (hdr == false && canBoost) Line("HDR Boost", "Raises highlights in ordinary video", trailing = { Switch(boost, { boost = it }) })
+                            if (hdr == false && canBoost) Line("Brighten highlights", "An effect for ordinary video, not real HDR", trailing = { Switch(boost, { boost = it }) })
                             Line("Fill screen", "Or pinch the video", trailing = { Switch(fill, { fill = it }) })
                             Line("Repeat", trailing = { Switch(repeat, { repeat = it; player.repeatMode = if (it) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }) })
                             if (youTube != null) Line("Skip sponsors", "Uses SponsorBlock's community marks. It gets a short code shared by many videos, not the video itself.", trailing = { Switch(skipping, { skipping = it; prefs.edit().putBoolean("skipSponsors", it).apply() }) })
@@ -335,10 +333,14 @@ private const val PEAK = 4f
 
 private fun label(f: Format, hdr: Boolean) = when {
     f.height <= 0 -> "${maxOf(1, f.bitrate / 1000)} kbps"
-    else -> "${minOf(f.height, f.width.takeIf { it > 0 } ?: f.height)}p" + (if (f.frameRate > 31) "${f.frameRate.toInt()}" else "") + if (hdr || f.isHdr()) " HDR" else if (isTenBit(f.codecs)) " 10-bit" else ""
+    else -> "${minOf(f.height, f.width.takeIf { it > 0 } ?: f.height)}p" + (if (f.frameRate > 31) "${f.frameRate.toInt()}" else "") + if (f.isHdr(hdr)) " HDR" else if (isTenBit(f.codecs)) " 10-bit" else ""
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
 private fun Format.isHdr() = colorInfo?.colorTransfer.let { it == C.COLOR_TRANSFER_ST2084 || it == C.COLOR_TRANSFER_HLG }
+
+/** A site saying it has HDR counts only for versions that could be: ten bits a color, with nothing in the video saying otherwise. */
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun Format.isHdr(claimed: Boolean) = isHdr() || claimed && colorInfo?.colorTransfer.let { it == null || it == Format.NO_VALUE } && isTenBit(codecs)
 
 internal fun clock(ms: Long) = (ms / 1000).let { if (it >= 3600) "%d:%02d:%02d".format(it / 3600, it / 60 % 60, it % 60) else "%d:%02d".format(it / 60, it % 60) }

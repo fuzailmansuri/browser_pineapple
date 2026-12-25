@@ -49,6 +49,7 @@ import app.pineapple.ui.Glyphs
 import app.pineapple.Transfers
 import app.pineapple.ui.Header
 import app.pineapple.ui.IconButton
+import app.pineapple.ui.PineappleTheme
 import app.pineapple.ui.appear
 
 /** What is open beside the video. */
@@ -61,6 +62,18 @@ internal sealed interface Panel {
 
 /** A passing message, with a level when something is being adjusted. */
 internal class Hint(val text: String, val icon: ImageVector? = null, val level: Float? = null)
+
+/** Black, white and grey, so nothing competes with the picture. */
+@Composable
+internal fun PlayerTheme(content: @Composable () -> Unit) = PineappleTheme(0, dark = true) {
+    val line = Color(0xFF55555A)
+    MaterialTheme(MaterialTheme.colorScheme.copy(
+        primary = Color.White, onPrimary = Color.Black, primaryContainer = Color(0xFF3A3A3E), onPrimaryContainer = Color.White,
+        secondary = Color.White, onSecondary = Color.Black, secondaryContainer = line, onSecondaryContainer = Color.White,
+        background = Color(0xFF161618), surface = Color(0xFF1C1C1F), surfaceContainerLow = Color(0xFF252528), surfaceContainer = Color(0xFF252528),
+        surfaceContainerHigh = Color(0xFF2E2E32), surfaceContainerHighest = Color(0xFF38383C), onSurfaceVariant = Color(0xFFB8B8BD), outline = Color(0xFF8A8A90), outlineVariant = line,
+    ), content = content)
+}
 
 private val Shade = Color.Black.copy(alpha = 0.72f)
 

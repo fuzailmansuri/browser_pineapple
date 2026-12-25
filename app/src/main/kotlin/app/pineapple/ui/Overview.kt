@@ -1,6 +1,5 @@
 package app.pineapple.ui
 
-import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -26,8 +25,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -121,8 +122,8 @@ private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, onClos
     val pinned = tabs.filter { it.info.pinned }
     val today = tabs.filter { !it.info.pinned }
     // Short lists sit at the bottom, near the thumb.
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.Bottom) {
-        item("title") {
+    LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        item("title", { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(space.name, Modifier.semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground)
@@ -131,23 +132,18 @@ private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, onClos
                 IconButton(onEdit) { Icon(Icons.Default.Edit, "Edit ${space.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
-        item("favorites") { FavoriteGrid(browser, space.id, onClose) }
-        if (tabs.isEmpty()) item("empty") { Text("No open tabs. Tap + to start one.", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (pinned.isNotEmpty()) item("pinned") { Header("Pinned", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 6.dp)) }
-        items(pinned, { it.id }) { TabRow(browser, it, Modifier.animateItem().swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(it)) }, onClose) }
-        if (today.isNotEmpty()) item("today") {
+        item("favorites", { GridItemSpan(maxLineSpan) }) { FavoriteGrid(browser, space.id, onClose) }
+        if (tabs.isEmpty()) item("empty", { GridItemSpan(maxLineSpan) }) { Text("No open tabs. Tap + to start one.", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (pinned.isNotEmpty()) item("pinned", { GridItemSpan(maxLineSpan) }) { Header("Pinned", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 6.dp)) }
+        items(pinned, { it.id }, { GridItemSpan(maxLineSpan) }) { TabRow(browser, it, Modifier.animateItem().swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(it)) }, onClose) }
+        if (today.isNotEmpty()) item("today", { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Header("Today", Modifier.weight(1f))
                 if (space.id == browser.space) TidyButton(browser)
-                TextButton(browser::clearToday) { Text("Clear all") }
+                TextButton({ browser.clearToday(space.id) }) { Text("Clear all") }
             }
         }
-        items(today.chunked(2), { it.first().id }) { pair ->
-            Row(Modifier.animateItem().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
-                pair.forEach { t -> key(t.id) { TabCard(browser, t, Modifier.weight(1f).swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(t)) }, onClose) } }
-                if (pair.size == 1) Box(Modifier.weight(1f))
-            }
-        }
+        items(today, { it.id }) { t -> TabCard(browser, t, Modifier.animateItem().padding(bottom = 10.dp).swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(t)) }, onClose) }
     }
 }
 

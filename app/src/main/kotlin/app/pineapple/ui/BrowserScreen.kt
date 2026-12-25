@@ -336,7 +336,7 @@ private fun Start(browser: Browser, onType: () -> Unit) = Column(Modifier.fillMa
         Row(Modifier.enter(1).fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Header("Open tabs", Modifier.weight(1f))
             TidyButton(browser)
-            if (open.any { !it.info.pinned }) TextButton(browser::clearToday) { Text("Clear all") }
+            if (open.any { !it.info.pinned }) TextButton({ browser.clearToday() }) { Text("Clear all") }
         }
         LazyRow(Modifier.enter(2).padding(bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(open, { it.id }) { t ->
@@ -459,7 +459,8 @@ private fun Dock(
 /** Appears once the page has a video the native player can open. It always plays inside the browser. */
 @Composable
 private fun HdrButton(browser: Browser, tab: Tab) {
-    if (tab.video != null || HdrSite.forUrl(tab.info.url) != null) Chip("HDR", "Play in HDR") { browser.playHdr(tab) }
+    // Says HDR only when the page's own stream does. YouTube doesn't tell until the player asks.
+    if (tab.video != null || HdrSite.forUrl(tab.info.url) != null) Chip(if (tab.video?.hdr == true) "HDR" else "Play", "Open in the player") { browser.playHdr(tab) }
 }
 
 @Composable

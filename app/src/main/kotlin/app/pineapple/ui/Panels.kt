@@ -108,7 +108,7 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions) = Column(Modif
     if (tab != null) {
         Spacer(Modifier.height(4.dp))
         Group {
-            if (tab.video != null || app.pineapple.core.HdrSite.forUrl(tab.info.url) != null) Line("Play or download video", "HDR when the site has it, HDR Boost when it doesn't", { go.close(); browser.playHdr(tab) }, Symbol(Icons.Default.PlayArrow))
+            if (tab.video != null || app.pineapple.core.HdrSite.forUrl(tab.info.url) != null) Line("Play or download video", "In HDR when the site has it", { go.close(); browser.playHdr(tab) }, Symbol(Icons.Default.PlayArrow))
             Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { go.close(); browser.engine.showPanel() }, Symbol(Icons.Default.Lock))
             Line("Ask Coconut about this page", "Your own AI, offline on this phone", { go.close(); browser.askCoconut(tab) }, Symbol(Icons.Default.Face))
             Line("Desktop site", leading = Symbol(Glyphs.Desktop), trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
@@ -165,11 +165,11 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Back up everything", "One locked file, saved where you choose", { browser.move(false) }, Symbol(app.pineapple.ui.Glyphs.Download))
                 Line("Restore a backup", "Move to a new phone with your sign-ins", { browser.move(true) }, Symbol(Icons.Default.Refresh))
             }
-            Group("HDR", "The HDR player opens a page's video outside the page. The label in its corner says HDR for real HDR video, or HDR Boost for ordinary video with raised highlights. Copy-protected video, as on Netflix, only plays in its own page or app.") {
-                Line("Photos", "Real HDR photos, or HDR Boost for normal ones", leading = Symbol(Icons.Default.Star))
-                Line("Videos", "Tap the HDR button beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
+            Group("HDR", "The HDR player opens a page's video outside the page. The label in its corner says HDR only for real HDR video. Everything else plays exactly as the site made it. Copy-protected video, as on Netflix, only plays in its own page or app.") {
+                Line("Photos", "HDR photos open in HDR, normal ones as they are", leading = Symbol(Icons.Default.Star))
+                Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
             }
-            Group("About") { Line("Pineapple 0.6.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
+            Group("About") { Line("Pineapple 0.6.1", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
         }
     }
     if (sure) AlertDialog({ sure = false }, { TextButton({ sure = false; browser.signOutEverywhere() }) { Text("Sign out") } }, dismissButton = { TextButton({ sure = false }) { Text("Cancel") } }, title = { Text("Sign out of all sites?") }, text = { Text("This deletes cookies and site data in every space.") })
