@@ -17,7 +17,7 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
 | Path | What is there |
 | --- | --- |
 | `core/` | Plain Kotlin with no Android: addresses, ranking, stream manifests, backup encryption. Put logic here when it can be tested without a phone. |
-| `native/` | Rust: the history search behind the suggestions. `History.kt` is its Kotlin side. Must order results exactly as `Suggest.rank` does. |
+| `native/` | Rust: the history search behind the suggestions. `History.kt` is its Kotlin side. `native/blood/` is the same in Blood, used only with `-Pnative=blood`; see `docs/specs/blood-search-results.md`. Must order results exactly as `Suggest.rank` does. |
 | `app/.../browser/` | `Browser` (all state), `Engine` (GeckoView and extensions), `Store` (tabs file, history database), `ChromeData` (import) |
 | `app/.../hdr/` | Player, its controls and gestures, downloads, YouTube client, the optional highlight effect |
 | `app/.../ui/` | Browser screens. `Parts.kt` and `Expressive.kt` hold the shared pieces. |
