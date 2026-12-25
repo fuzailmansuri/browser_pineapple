@@ -27,6 +27,7 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
 
 ## Rules
 
+- **Private tabs leave nothing on disk.** Every new thing that is saved, fetched or shown in a list must check `info.private`. Fetches made for a private page use `cookies()`; its site and title appear only on its own page and the private start page.
 - **Never show a blank page between two pages.** `Tab.hold` keeps the last frame until the engine reports content for the next page. Every hold must end by itself: at the page's end, after a time limit, or on a drag.
 - **Never resize the page during an animation.** Every size change makes the engine lay the page out again. The search bar covers the page instead of pushing it.
 - **Launch in one movement.** The opening screen stays until the engine has started, then fades into the saved picture of the last page. Never show an empty page or a loader first. `SPACE_HUES` has a copy in `res/values*/splash_colors.xml`.

@@ -46,15 +46,25 @@ private fun wallpaperScheme(context: Context, dark: Boolean): ColorScheme =
 /** The frame colour, animated between spaces. Read it while drawing so a change repaints without recomposing. */
 val LocalFrame = staticCompositionLocalOf<State<Color>> { error("No theme") }
 
+/** Private tabs look the same in every space and at any hour, so there is never a doubt. */
+private val Night = darkColorScheme(
+    primary = Color(0xFFB9A2FF), onPrimary = Color(0xFF1E1140), primaryContainer = Color(0xFF3B2A6E), onPrimaryContainer = Color(0xFFE7DEFF),
+    secondary = Color(0xFFC8C2DC), onSecondary = Color(0xFF1D1A2A), secondaryContainer = Color(0xFF2C283D), onSecondaryContainer = Color(0xFFE9E4F8),
+    tertiary = Color(0xFFFFB38A), onTertiary = Color(0xFF3A1500), tertiaryContainer = Color(0xFF332A52), onTertiaryContainer = Color(0xFFD8C9FF),
+    background = Color(0xFF0D0B13), onBackground = Color(0xFFF0EDF7), surface = Color(0xFF13111C), onSurface = Color(0xFFF0EDF7),
+    surfaceContainerLow = Color(0xFF1C1928), surfaceContainer = Color(0xFF1C1928), surfaceContainerHigh = Color(0xFF262235), surfaceContainerHighest = Color(0xFF302B42),
+    onSurfaceVariant = Color(0xFFADA6C0), outline = Color(0xFF7F7894), outlineVariant = Color(0xFF353048), error = Color(0xFFFF8F86),
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PineappleTheme(space: Int, dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun PineappleTheme(space: Int, dark: Boolean = isSystemInDarkTheme(), private: Boolean = false, content: @Composable () -> Unit) {
     val h = SPACE_HUES[space.mod(SPACE_HUES.size)]
     val t = (h + 70f) % 360f
     val context = LocalContext.current
     val configuration = LocalConfiguration.current // Changes when the wallpaper colours do.
-    val scheme = remember(space, dark, configuration) {
-        if (space == WALLPAPER && Build.VERSION.SDK_INT >= 31) wallpaperScheme(context, dark) else if (dark) darkColorScheme(
+    val scheme = remember(space, dark, private, configuration) {
+        if (private) Night else if (space == WALLPAPER && Build.VERSION.SDK_INT >= 31) wallpaperScheme(context, dark) else if (dark) darkColorScheme(
             secondary = Color.hsl(h, 0.35f, 0.75f), onSecondary = Color.hsl(h, 0.4f, 0.14f), tertiary = Color.hsl(t, 0.5f, 0.75f), onTertiary = Color.hsl(t, 0.5f, 0.12f),
             tertiaryContainer = Color.hsl(t, 0.35f, 0.24f), onTertiaryContainer = Color.hsl(t, 0.6f, 0.9f), outline = Color.hsl(h, 0.12f, 0.55f),
             primary = Color.hsl(h, 0.72f, 0.72f), onPrimary = Color.hsl(h, 0.6f, 0.12f), primaryContainer = Color.hsl(h, 0.42f, 0.24f), onPrimaryContainer = Color.hsl(h, 0.8f, 0.9f),

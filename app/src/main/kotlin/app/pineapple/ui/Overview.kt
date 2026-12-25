@@ -72,7 +72,7 @@ import app.pineapple.core.Urls
 
 /** Spaces side by side, each with favourites, pinned tabs and today's tabs. */
 @Composable
-fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDragEnd: (Float) -> Unit, onClose: () -> Unit, onNew: () -> Unit, onSettings: () -> Unit) {
+fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDragEnd: (Float) -> Unit, onClose: () -> Unit, onPrivate: () -> Unit, onNew: () -> Unit, onSettings: () -> Unit) {
     val frame = LocalFrame.current
     val pager = rememberPagerState(browser.spaces.indexOfFirst { it.id == browser.space }.coerceAtLeast(0)) { browser.spaces.size }
     LaunchedEffect(pager.settledPage) { browser.spaces.getOrNull(pager.settledPage)?.let { browser.switchSpace(it.id) } }
@@ -98,6 +98,8 @@ fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDr
                 }
                 IconButton({ adding = true }) { Icon(Icons.Default.Add, "New space", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+            if (browser.privateTabs().isNotEmpty()) IconButton({ browser.burn() }) { Icon(Glyphs.Fire, "Burn private tabs", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            IconButton(onPrivate) { Icon(Glyphs.Hidden, "Private tab", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             FilledIconButton(onNew, Modifier.size(56.dp)) { Icon(Icons.Default.Add, "New tab") }
         }
     }
@@ -161,9 +163,9 @@ private fun TabCard(browser: Browser, tab: Tab, modifier: Modifier, onClose: () 
     val shape = morph(source, 24.dp, 14.dp)
     Surface({ browser.select(tab); onClose() }, modifier.semantics { selected = on }, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null, interactionSource = source) {
         Column {
-            Preview(tab.info.url, browser.previews[tab.id].takeIf { !tab.info.private }, browser.icons, Modifier.fillMaxWidth().height(124.dp), 40.dp)
+            if (tab.info.private) Veil(Modifier.fillMaxWidth().height(124.dp)) else Preview(tab.info.url, browser.previews[tab.id], browser.icons, Modifier.fillMaxWidth().height(124.dp), 40.dp)
             Row(Modifier.padding(start = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                SiteIcon(tab.info.url, browser.icons, 20.dp)
+                TabIcon(tab.info, browser.icons, 20.dp)
                 Text(if (tab.info.private) "Private tab" else tab.info.title.ifEmpty { Urls.host(tab.info.url) }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton({ browser.dismiss(listOf(tab)) }) { Icon(Icons.Default.Close, "Close tab", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -179,10 +181,9 @@ private fun TabRow(browser: Browser, tab: Tab, modifier: Modifier, onClose: () -
             .clickable { browser.select(tab); onClose() }.semantics { selected = on }.padding(start = 10.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        SiteIcon(tab.info.url, browser.icons)
+        TabIcon(tab.info, browser.icons)
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(tab.info.title.ifEmpty { Urls.host(tab.info.url) }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (tab.info.private) Text("Private", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (tab.info.private) "Private tab" else tab.info.title.ifEmpty { Urls.host(tab.info.url) }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton({ browser.dismiss(listOf(tab)) }) { Icon(Icons.Default.Close, "Close tab", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }

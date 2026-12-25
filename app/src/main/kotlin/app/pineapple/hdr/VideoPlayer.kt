@@ -79,7 +79,7 @@ import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.GeckoSession
 
 /** What to play. Held in memory rather than sent through the system, since it can carry a site's cookies. */
-class VideoRequest(val youTube: String?, val stream: Stream?, val title: String, val startMs: Long)
+class VideoRequest(val youTube: String?, val stream: Stream?, val title: String, val startMs: Long, val private: Boolean = false)
 
 /** One selectable picture quality. */
 private class Quality(val label: String, val override: TrackSelectionOverride)

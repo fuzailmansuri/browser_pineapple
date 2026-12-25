@@ -13,6 +13,12 @@
 - **Closing tabs.** Swipe a tab up on the home screen or sideways in the tab list, with undo. Tidy up closes duplicates and tabs you have finished with.
 - **Opening.** The pineapple opens into the home screen in one movement, in the color of your space.
 - **Smooth page changes.** The page you leave stays on screen until the next one has something to show.
+- **Private tabs.** Each one has its own cookies, so signing in on one tells the others nothing. They lock when you leave, stay out of screenshots, open secure pages only, and can burn by themselves after a time away. Burning also clears anything you copied from them. Any open page can be made private and taken out of your history.
+- **Reading.** Translation on the phone, and a reader view that can read the page aloud.
+- **Firefox add-ons.** Nine open source picks (Dark Reader, SponsorBlock, Bitwarden and more), anything on Mozilla's site, and signed `.xpi` files from GitHub. They stay out of private tabs.
+- **Read later.** Saves a page's words for reading offline.
+- **Site settings.** What each site may do, and a button to delete what it stored.
+- **Updates.** Checks GitHub once a day for a new version. Engine security fixes arrive that way.
 - **Everyday tools.** Pull down to reload, reopen closed tabs, text size, save as PDF, add to home screen, secure pages only.
 - **Search bar.** Every key searches your whole history, imported pages included. The search is written in Rust.
 - **HDR player.** The HDR or Play button plays a page's video in Pineapple's own player: YouTube's HDR tracks, or the HLS, DASH or plain file the page itself loads. Only real HDR is labeled HDR. Ordinary video plays as it was made, with an optional effect that brightens highlights.
@@ -54,6 +60,8 @@ uBlock Origin's version and checksum sit in the same file. Its filter lists upda
 ## Privacy
 
 Pineapple has no server, account or analytics of its own. Besides the sites you open, it contacts: your search engine (a connection is opened when the search bar opens), uBlock Origin's filter list hosts, YouTube when you open its video in the player, and [SponsorBlock](https://sponsor.ajay.app) for those videos, which gets four characters of a hash and not the video. Sponsor skipping can be turned off in the player.
+
+Two more can be turned off in Settings: search suggestions, which send what you type to your search engine (never from a private tab), and a daily look at this project's GitHub releases for a newer version. If you add Firefox add-ons, they are downloaded from and updated through Mozilla.
 
 ## Third-party code
 

@@ -1,5 +1,6 @@
 package app.pineapple.ui
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
@@ -131,6 +132,10 @@ sealed interface Layer {
     data object Settings : Layer
     data object History : Layer
     data object Downloads : Layer
+    data object Reader : Layer
+    data object Later : Layer
+    data object Addons : Layer
+    data object Site : Layer
 }
 
 /** Stiff and critically damped: settles in about 150 ms and never wobbles under a page. */
@@ -139,10 +144,11 @@ private val Card = RoundedCornerShape(20.dp)
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDefault: () -> Unit = {}, page: @Composable (Tab, Modifier) -> Unit = { t, m -> Page(browser, t, m) }) {
+fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: (Boolean) -> Unit = {}, becomeDefault: () -> Unit = {}, page: @Composable (Tab, Modifier) -> Unit = { t, m -> Page(browser, t, m) }) {
     val played = remember { Animatable(if (browser.revealed) 1f else 0f) }
     LaunchedEffect(browser.revealed) { if (browser.revealed) played.animateTo(1f, tween(INTRO_MS, easing = LinearEasing)) }
-    PineappleTheme(browser.spaceOf().color) { CompositionLocalProvider(LocalIntro provides played.asState()) {
+    val secret = browser.current?.info?.private == true || browser.privacy.here
+    PineappleTheme(browser.spaceOf().color, private = secret) { Untaught(secret) { CompositionLocalProvider(LocalIntro provides played.asState()) {
         val intro = LocalIntro.current
         val frame = LocalFrame.current
         val scope = rememberCoroutineScope()
@@ -162,6 +168,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
         val full = browser.fullScreen
         LaunchedEffect(browser.showDownloads) { if (browser.showDownloads) { layer = Layer.Downloads; browser.showDownloads = false } }
         LaunchedEffect(full) { immersive(full) }
+        LaunchedEffect(secret) { conceal(secret) }
 
         Box(Modifier.fillMaxSize().drawBehind { if (tab == null) backdrop(frame.value, glow, intro.value) else drawRect(frame.value) }.onSizeChanged { width = it.width; height = it.height }) {
             // The keyboard for our own search covers the page. Making room for it would lay the whole page out again on every frame.
@@ -182,7 +189,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
                             if (!full) { Corners(); Loading(tab); Pull(browser, Modifier.align(Alignment.TopCenter)) }
                         }
                         if (!full) for (step in intArrayOf(-1, 1)) Neighbour(browser, step, Modifier.offset { IntOffset((slide.value + step * width).roundToInt(), 0) })
-                    } else Start(browser) { layer = Layer.Command(true) }
+                    } else if (browser.privacy.here) PrivateStart(browser) { layer = Layer.Command(true) } else Start(browser) { layer = Layer.Command(true) }
                 }
                 if (!full) {
                     if (layer == Layer.Find) FindBar(browser) { browser.endFind(); layer = Layer.None }
@@ -219,30 +226,37 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, becomeDef
                 browser, Modifier.offset { IntOffset(0, ((1 - overview.value) * height).roundToInt()) },
                 onDrag = { dy -> scope.launch { overview.snapTo((overview.value - dy / height).coerceIn(0f, 1f)) } },
                 onDragEnd = { v -> showOverview(v < 500f && overview.value > 0.75f) },
-                onClose = { showOverview(false) }, onNew = { layer = Layer.Command(true); showOverview(false) }, onSettings = { layer = Layer.Settings },
+                onClose = { showOverview(false) }, onPrivate = { browser.startPrivate(); showOverview(false) }, onNew = { layer = Layer.Command(true); showOverview(false) }, onSettings = { layer = Layer.Settings },
             )
             when (val l = layer) {
                 is Layer.Command -> CommandBar(browser, l.newTab || tab == null) { layer = Layer.None }
-                Layer.Menu -> PageMenu(browser, tab, MenuActions({ layer = Layer.None }, { layer = Layer.Find }, { layer = Layer.History }, { layer = Layer.Downloads }, { layer = Layer.Settings }))
+                Layer.Menu -> PageMenu(browser, tab, MenuActions({ layer = Layer.None }, { layer = Layer.Find }, { layer = Layer.History }, { layer = Layer.Downloads }, { layer = Layer.Settings }, { layer = Layer.Reader }, { layer = Layer.Site }, { layer = Layer.Later }, { layer = Layer.Addons }))
+                Layer.Later -> LaterPage(browser) { layer = Layer.None }
+                Layer.Addons -> AddonsPage(browser) { layer = Layer.None }
+                Layer.Reader -> if (tab != null) ReaderPage(browser, tab.info.url, tab.info.title, tab.text.orEmpty()) { layer = Layer.None }
+                Layer.Site -> if (tab != null) SitePage(browser, tab) { layer = Layer.None }
                 Layer.Downloads -> DownloadsPage(browser) { layer = Layer.None }
-                Layer.Settings -> SettingsPage(browser, becomeDefault, { layer = Layer.History }) { layer = Layer.None }
+                Layer.Settings -> SettingsPage(browser, becomeDefault, { layer = Layer.History }, { layer = Layer.Addons }) { layer = Layer.None }
                 Layer.History -> HistoryPage(browser) { layer = Layer.None }
                 Layer.Find, Layer.None -> {}
             }
+            if (secret && browser.privacy.locked) Locked(browser)
+            Flames(browser)
             Warm(browser)
             Dialogs(browser)
             Notice(browser, Modifier.align(Alignment.BottomCenter))
         }
 
         // The innermost open thing closes first.
-        BackHandler(tab != null || overviewShown || layer != Layer.None) {
+        BackHandler(tab != null || browser.privacy.here || overviewShown || layer != Layer.None) {
             when {
+                secret && browser.privacy.locked -> browser.home()
                 layer != Layer.None -> { if (layer == Layer.Find) browser.endFind(); layer = Layer.None }
                 overviewShown -> showOverview(false)
                 !browser.back() -> browser.home()
             }
         }
-    } }
+    } } }
 }
 
 /** Builds the search bar once, off screen, while nothing is happening, so the first real opening is as quick as the rest. */
@@ -341,10 +355,10 @@ private fun Neighbour(browser: Browser, step: Int, modifier: Modifier) {
     val id = Tabs.neighbour(browser.tabs.map { it.info }, browser.space, browser.current?.id, step)?.id ?: return
     val info = browser.tabs.firstOrNull { it.id == id }?.info ?: return
     Surface(modifier.fillMaxSize(), shape = Card, color = MaterialTheme.colorScheme.surface) {
-        val preview = browser.previews[id]
+        val preview = browser.previews[id].takeIf { !info.private }
         if (preview != null) Preview(info.url, preview, browser.icons, Modifier.fillMaxSize(), 64.dp) else Column(Modifier.fillMaxSize().padding(40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            SiteIcon(info.url, browser.icons, 64.dp)
-            Text(info.title.ifEmpty { Urls.host(info.url) }, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            TabIcon(info, browser.icons, 64.dp)
+            Text(if (info.private) "Private tab" else info.title.ifEmpty { Urls.host(info.url) }, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -375,9 +389,9 @@ private fun Start(browser: Browser, onType: () -> Unit) = Column(Modifier.fillMa
                 val source = remember { MutableInteractionSource() }
                 Surface({ browser.select(t) }, Modifier.animateItem().size(132.dp, 176.dp).swipeAway(Orientation.Vertical) { browser.dismiss(listOf(t)) }, shape = morph(source, 24.dp, 12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, interactionSource = source) {
                     Column {
-                        Preview(t.info.url, browser.previews[t.id].takeIf { !t.info.private }, browser.icons, Modifier.fillMaxWidth().weight(1f), 44.dp)
+                        if (t.info.private) Veil(Modifier.fillMaxWidth().weight(1f)) else Preview(t.info.url, browser.previews[t.id], browser.icons, Modifier.fillMaxWidth().weight(1f), 44.dp)
                         Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                            SiteIcon(t.info.url, browser.icons, 18.dp)
+                            TabIcon(t.info, browser.icons, 18.dp)
                             Text(if (t.info.private) "Private tab" else t.info.title.ifEmpty { Urls.host(t.info.url) }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (t.info.pinned) Icon(Glyphs.Pin, "Pinned", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -399,9 +413,10 @@ private fun Start(browser: Browser, onType: () -> Unit) = Column(Modifier.fillMa
     }
     Box(Modifier.enter(4)) { FavoriteGrid(browser) {} }
     Surface(onType, Modifier.enter(5).fillMaxWidth().padding(top = 20.dp, bottom = 14.dp).height(60.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 20.dp, end = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Search or enter address", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Search or enter address", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton({ browser.startPrivate() }) { Icon(Glyphs.Hidden, "Private tab", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
@@ -416,10 +431,10 @@ fun FavoriteGrid(browser: Browser, space: String = browser.space, onOpen: () -> 
     val shown = if (expanded || all.size <= 12) all else all.take(12)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (shown.size > 12) LazyVerticalGrid(GridCells.Fixed(4), Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(shown) { FavoriteTile(browser, it, Modifier, onOpen) }
+            items(shown) { FavoriteTile(browser, space, it, Modifier, onOpen) }
         } else shown.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { FavoriteTile(browser, it, Modifier.weight(1f), onOpen) }
+                row.forEach { FavoriteTile(browser, space, it, Modifier.weight(1f), onOpen) }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -428,9 +443,12 @@ fun FavoriteGrid(browser: Browser, space: String = browser.space, onOpen: () -> 
 }
 
 @Composable
-private fun FavoriteTile(browser: Browser, f: Favorite, modifier: Modifier, onOpen: () -> Unit) {
+private fun FavoriteTile(browser: Browser, space: String, f: Favorite, modifier: Modifier, onOpen: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    Surface({ browser.openFavorite(f); onOpen() }, modifier, shape = morph(source, 24.dp, 12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, interactionSource = source) {
+    var editing by remember { mutableStateOf(false) }
+    if (editing) FavoriteDialog(browser, space, f) { editing = false }
+    val shape = morph(source, 24.dp, 12.dp)
+    Surface(modifier.clip(shape).combinedClickable(source, androidx.compose.foundation.LocalIndication.current, onLongClickLabel = "Edit", onLongClick = { editing = true }) { browser.openFavorite(f); onOpen() }, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(vertical = 12.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             SiteIcon(f.url, browser.icons, 34.dp)
             Text(f.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -476,9 +494,10 @@ private fun Dock(
             IconButton({ browser.back() }, enabled = tab.canGoBack || tab.opener != null) { Icon(Icons.AutoMirrored.Default.ArrowBack, "Back") }
             Surface(onType, Modifier.weight(1f).height(44.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Row(Modifier.padding(start = 10.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    if (tab.secure || tab.progress < 1f) SiteIcon(tab.info.url, browser.icons, 24.dp) else Icon(Icons.Default.Warning, "Not secure", tint = MaterialTheme.colorScheme.error)
+                    if (tab.secure || tab.progress < 1f) TabIcon(tab.info, browser.icons, 24.dp) else Icon(Icons.Default.Warning, "Not secure", tint = MaterialTheme.colorScheme.error)
                     Text(Urls.host(tab.info.url).ifEmpty { tab.info.title }, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (tab.changes > 0) Chip("${tab.changes} new", "${tab.changes} new since your last visit. Show next") { browser.nextChange(tab) }
+                    if (tab.offered && tab.language != null && !tab.translated) Chip("Translate", "Translate this page") { browser.translate(tab) }
                     HdrButton(browser, tab)
                 }
             }

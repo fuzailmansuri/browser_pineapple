@@ -59,6 +59,13 @@ fun SiteIcon(url: String, icons: Map<String, Bitmap>, size: Dp = 28.dp) {
     }
 }
 
+/** A private tab never shows which site it is on outside its own page. */
+@Composable
+fun TabIcon(tab: app.pineapple.core.TabInfo, icons: Map<String, Bitmap>, size: Dp = 28.dp) = if (tab.private) Icon(Glyphs.Hidden, null, Modifier.size(size), tint = MaterialTheme.colorScheme.primary) else SiteIcon(tab.url, icons, size)
+
+@Composable
+fun Veil(modifier: Modifier) = Box(modifier.background(Color(0xFF0D0B13)), Alignment.Center) { Icon(Glyphs.Hidden, null, Modifier.size(40.dp), tint = Color(0xFFB9A2FF)) }
+
 /** Slides up a little while fading in, on the drawing layer only. */
 @Composable
 fun Modifier.appear(): Modifier {

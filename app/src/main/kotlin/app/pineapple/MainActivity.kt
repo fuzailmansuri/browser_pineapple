@@ -3,6 +3,10 @@ package app.pineapple
 import android.view.ViewTreeObserver
 import android.os.SystemClock
 import android.os.Build
+import android.os.CancellationSignal
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.view.WindowManager
 import android.app.SearchManager
 import android.app.role.RoleManager
 import android.content.Intent
@@ -29,6 +33,8 @@ import java.io.File
 import java.util.UUID
 
 private val SPLASH = intArrayOf(R.style.Theme_Pineapple_S0, R.style.Theme_Pineapple_S1, R.style.Theme_Pineapple_S2, R.style.Theme_Pineapple_S3, R.style.Theme_Pineapple_S4, R.style.Theme_Pineapple_S5, R.style.Theme_Pineapple_S6, R.style.Theme_Pineapple_S7, R.style.Theme_Pineapple_S8)
+
+private const val PRIVATE = "app.pineapple.PRIVATE"
 
 class MainActivity : ComponentActivity(), Host {
     private val browser get() = (application as PineappleApp).browser
@@ -57,13 +63,14 @@ class MainActivity : ComponentActivity(), Host {
             v.iconView?.animate()?.scaleX(1.6f)?.scaleY(1.6f)?.alpha(0f)?.setDuration(240)
             v.animate().alpha(0f).setDuration(200).withEndAction(v::remove)
         }
-        setContent { BrowserScreen(browser, ::hideBars, ::becomeDefault) }
+        setContent { BrowserScreen(browser, ::hideBars, ::conceal, ::becomeDefault) }
         // After the first frame, so the interface is on screen while the engine starts.
         window.decorView.post { 
             val link = if (state == null) textOf(intent) else null
             browser.start(link != null)
             link?.let(browser::open)
             if (state == null && intent.action == TransferService.SHOW) browser.showDownloads = true
+            if (state == null && intent.action == PRIVATE) goPrivate(intent)
         }
     }
 
@@ -91,7 +98,7 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     override fun onPause() { browser.capture(); super.onPause() }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == TransferService.SHOW) browser.showDownloads = true; textOf(intent)?.let(browser::open) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == PRIVATE) goPrivate(intent); if (intent.action == TransferService.SHOW) browser.showDownloads = true; textOf(intent)?.let(browser::open) }
 
     /** The address or search another app sent, if any. */
     private fun textOf(intent: Intent): String? = when (intent.action) {
@@ -109,6 +116,24 @@ class MainActivity : ComponentActivity(), Host {
     private fun hideBars(on: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
         systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (on) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+    }
+
+    /** With a link, opens it privately; without one, shows the private start page. */
+    private fun goPrivate(intent: Intent) { val link = intent.dataString?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }; if (link != null) browser.open(link, true) else browser.startPrivate() }
+
+    /** Keeps private tabs out of screenshots and the recent apps view. */
+    private fun conceal(on: Boolean) = if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+
+    override fun unlock(done: (Boolean) -> Unit) {
+        val prompt = BiometricPrompt.Builder(this).setTitle("Unlock private tabs").apply {
+            if (Build.VERSION.SDK_INT >= 30) setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            else @Suppress("DEPRECATION") setDeviceCredentialAllowed(true)
+        }.build()
+        prompt.authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = done(true)
+            // Without a screen lock there is nothing to check against, and the tabs must not be lost.
+            override fun onAuthenticationError(code: Int, message: CharSequence) = done(code == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL)
+        })
     }
 
     private fun becomeDefault() {

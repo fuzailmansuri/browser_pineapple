@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="private" android:enabled="true" android:icon="@drawable/ic_private" android:shortcutShortLabel="@string/private_tab">
+        <intent android:action="app.pineapple.PRIVATE" android:targetPackage="app.pineapple" android:targetClass="app.pineapple.MainActivity" />
+    </shortcut>
+</shortcuts>

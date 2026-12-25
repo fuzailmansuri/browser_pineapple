@@ -82,7 +82,7 @@ import java.time.LocalTime
 import java.time.temporal.IsoFields
 
 /** What the menu can lead to. */
-class MenuActions(val close: () -> Unit, val find: () -> Unit, val history: () -> Unit, val downloads: () -> Unit, val settings: () -> Unit)
+class MenuActions(val close: () -> Unit, val find: () -> Unit, val history: () -> Unit, val downloads: () -> Unit, val settings: () -> Unit, val reader: () -> Unit = {}, val site: () -> Unit = {}, val later: () -> Unit = {}, val addons: () -> Unit = {})
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,10 +108,25 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions) = Column(Modif
         Action("Settings", Icons.Default.Settings, onClick = go.settings)
     }
     Reopen(browser, go.close)
+    Group {
+        if (browser.later.isNotEmpty()) Line("Read later", "${browser.later.size} saved", go.later, Symbol(Glyphs.Page))
+        Line("Add-ons", "Dark mode for every site, password managers and more", go.addons, Symbol(Glyphs.Puzzle))
+        Line("New private tab", "Locks, burns, and never remembers", { go.close(); browser.startPrivate() }, Symbol(Glyphs.Hidden))
+        if (tab?.info?.private == true) {
+            Line("Burn private tabs", "All of them, with everything they stored", { go.close(); browser.burn() }, Symbol(Glyphs.Fire))
+            Line("Keep this page", "Moves it to a normal tab", { go.close(); browser.keep(tab) }, Symbol(Icons.Default.Star))
+        } else if (tab != null) Line("Make this page private", "Moves it and takes it out of your history", { go.close(); browser.makePrivate(tab) }, Symbol(Glyphs.Hidden))
+    }
     if (tab != null) {
         Spacer(Modifier.height(4.dp))
         Group {
             if (tab.video != null || app.pineapple.core.HdrSite.forUrl(tab.info.url) != null) Line("Play or download video", "In HDR when the site has it", { go.close(); browser.playHdr(tab) }, Symbol(Icons.Default.PlayArrow))
+            app.pineapple.browser.Addons.slug(tab.info.url)?.let { slug -> Line("Add to Pineapple", "Installs this add-on", { go.close(); browser.addons?.install(slug) }, Symbol(Glyphs.Puzzle)) }
+            if (!tab.text.isNullOrBlank() && !tab.info.private) Line("Save for later", "Keeps the words, for reading offline", { go.close(); browser.saveLater(tab) }, Symbol(Icons.Default.Star))
+            if (!tab.text.isNullOrBlank()) Line("Reader", "Just the words. Can read them aloud", go.reader, Symbol(Glyphs.Page))
+            if (tab.translated) Line("Show original", "Undo the translation", { go.close(); browser.showOriginal(tab) }, Symbol(Glyphs.Language))
+            else tab.language?.let { l -> Line("Translate from ${java.util.Locale.forLanguageTag(l).displayLanguage}", "Done on this phone. The page is not sent anywhere", { go.close(); browser.translate(tab) }, Symbol(Glyphs.Language)) }
+            Line("Site settings", "Permissions and stored data", go.site, Symbol(Icons.Default.Settings))
             Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { go.close(); browser.engine.showPanel() }, Symbol(Icons.Default.Lock))
             Line("Ask Coconut about this page", "Your own AI, offline on this phone", { go.close(); browser.askCoconut(tab) }, Symbol(Icons.Default.Face))
             Line("Desktop site", leading = Symbol(Glyphs.Desktop), trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
@@ -146,7 +161,7 @@ private fun ButtonGroupScope.Action(label: String, icon: ImageVector, enabled: B
 }) {}
 
 @Composable
-fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> Unit, onClose: () -> Unit) {
+fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> Unit, onAddons: () -> Unit = {}, onClose: () -> Unit) {
     var sure by remember { mutableStateOf(false) }
     Surface(Modifier.appear().fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
@@ -164,8 +179,11 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                     Line(e.label, onClick = { browser.chooseSearch(e) }, on = browser.searchEngine == e) { if (browser.searchEngine == e) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) }
                 }
             }
+            Group("Add-ons") { Line("Firefox add-ons", "Dark Reader, Bitwarden and more", onAddons, Symbol(Glyphs.Puzzle)) }
+            Group("Search suggestions") { Line("Suggest searches as I type", "Sends what you type to ${browser.searchEngine.label}, without cookies. Never in private tabs.", leading = Symbol(Icons.Default.Search), trailing = { Switch(browser.webSuggestions, browser::chooseWebSuggestions) }) }
             Group("Pages") { Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Text size", listOf(0.85f, 1f, 1.2f, 1.5f), browser.textSize, { "${(it * 100).roundToInt()}%" }, browser::chooseTextSize) } }
             Group("Ad blocking", "uBlock Origin blocks ads and trackers on every site, including YouTube.") { Line("Filter lists and rules", onClick = { onClose(); browser.blockerSettings() }, leading = Symbol(Icons.Default.Lock)) }
+            Group("Private tabs", "Every private tab is separate from the others. They never appear in history, screenshots or the recent apps view.") { PrivateSettings(browser) }
             Group("Privacy", "Clearing history keeps you signed in to your sites.") {
                 Line("History", onClick = onHistory, leading = Symbol(Icons.Default.DateRange))
                 Line("Remember what pages say", "Search by content and see what changed. Stays on this phone; skips private tabs and pages with password or card fields.", leading = Symbol(Icons.Default.Search), trailing = { Switch(browser.remembers, browser::rememberPages) })
@@ -183,7 +201,11 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Photos", "HDR photos open in HDR, normal ones as they are", leading = Symbol(Icons.Default.Star))
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
             }
-            Group("About") { Line("Pineapple 0.6.3", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info)) }
+            Group("About") {
+                Line("Pineapple 0.7.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
+                val new = browser.update
+                Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Icons.Default.Refresh), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }
+            }
         }
     }
     if (sure) AlertDialog({ sure = false }, { TextButton({ sure = false; browser.signOutEverywhere() }) { Text("Sign out") } }, dismissButton = { TextButton({ sure = false }) { Text("Cancel") } }, title = { Text("Sign out of all sites?") }, text = { Text("This deletes cookies and site data in every space.") })
@@ -240,7 +262,7 @@ fun Dialogs(browser: Browser) {
                 (m.link ?: m.image ?: m.video)?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) }
                 m.link?.let { link ->
                     Group {
-                        Line("Open in background", onClick = { close(); browser.open(link, browser.current?.info?.private == true, background = true) })
+                        Line("Open in background", onClick = { close(); browser.open(link, browser.current?.info?.private == true, background = true, from = browser.current) })
                         Line("Open in private tab", onClick = { close(); browser.open(link, true) })
                         Line("Share link", onClick = { close(); browser.host?.share(link) })
                     }

@@ -176,7 +176,7 @@ class ScreensTest {
 
     @Test fun menu() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { PageMenuContent(b, b.current!!, app.pineapple.ui.MenuActions({}, {}, {}, {}, {})) } } }; shot("menu") }
 
-    @Test fun settings() { val b = browser("3"); rule.setContent { PineappleTheme(0) { SettingsPage(b, {}, {}, {}) } }; shot("settings") }
+    @Test fun settings() { val b = browser("3"); rule.setContent { PineappleTheme(0) { SettingsPage(b, {}, {}, {}, {}) } }; shot("settings") }
 
     @Test fun history() { val b = browser("3"); b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.isNotEmpty() }; rule.setContent { PineappleTheme(0) { HistoryPage(b) {} } }
         rule.onNodeWithText("GitLab").assertExists()
@@ -213,7 +213,7 @@ class ScreensTest {
     @Test fun changesChip() { val b = browser("2"); b.tabs.first { it.id == "2" }.changes = 3; show(b); shot("changes"); rule.onNodeWithText("3 new").assertExists() }
 
     @Test fun wallpaperColors() {
-        val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}) } }
+        val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}, {}) } }
         rule.onAllNodes(androidx.compose.ui.test.isToggleable() and androidx.compose.ui.test.isOff())[0].performClick()
         rule.waitForIdle()
         assertEquals(8, b.spaceOf().color)
@@ -308,6 +308,62 @@ class ScreensTest {
         tab.hold()(frame)
         // Cancelled before the switch: the number it returns ends the hold.
         tab.started = true; tab.release(tab.ended()); assert(tab.held == null && !tab.started)
+    }
+
+    private fun withPrivate(b: Browser) = listOf("1", "2").forEach { id -> val i = b.tabs.indexOfFirst { it.id == id }; b.tabs[i] = app.pineapple.browser.Tab(b.tabs[i].info.copy(private = true)).also { it.painted = true; it.blocked = "4" } }
+
+    @Test fun privateStart() {
+        val b = browser(null); show(b); withPrivate(b); rule.runOnUiThread { b.startPrivate() }; rule.waitForIdle(); shot("private")
+        rule.onNodeWithText("Burn all").performClick(); rule.waitForIdle()
+        assert(b.privateTabs().isEmpty() && b.closed.isEmpty() && b.undo == null) { "burnt tabs must not come back" }
+        assertEquals("2 private tabs erased. 8 ads and trackers blocked", b.notice)
+        assertEquals(2, b.tabs.size); shot("private-burnt")
+    }
+
+    @Test fun privateLockHidesEverything() {
+        val b = browser(null); show(b); withPrivate(b); rule.runOnUiThread { b.startPrivate(); b.privacy.locked = true }; rule.waitForIdle(); shot("private-locked")
+        rule.onNodeWithText("Unlock").assertExists()
+        rule.onNodeWithText("Leave private").performClick(); rule.onNodeWithText("Unlock").assertDoesNotExist(); shot("private-left")
+        rule.onNodeWithText("Pineapple - Wikipedia").assertDoesNotExist()
+    }
+
+    @Test fun privateTabsAreSeparate() {
+        val b = browser("3"); withPrivate(b)
+        val (one, two) = b.privateTabs()
+        assert(one.identity != null && one.identity != two.identity && b.current!!.identity == null)
+        assert(app.pineapple.browser.PrivateRules.late(1, 60_000) && !app.pineapple.browser.PrivateRules.late(1, 59_000) && !app.pineapple.browser.PrivateRules.late(0, Long.MAX_VALUE))
+    }
+
+    @Test fun reader() { val b = browser("3"); b.current!!.text = "The first paragraph of a page, long enough to wrap onto a second line on a phone.\nA second one.\nA third."; rule.setContent { PineappleTheme(0) { app.pineapple.ui.ReaderPage(b, "https://a.example/x", "A page", b.current!!.text!!) {} } }; rule.onNodeWithText("A third.").assertExists(); shot("reader") }
+
+    @Test fun addonsAndLater() {
+        val a = app.pineapple.browser.Addons
+        assertEquals("darkreader", a.slug("https://addons.mozilla.org/en-US/android/addon/darkreader/?src=x"))
+        assertEquals("ublock-origin", a.slug("https://addons.mozilla.org/firefox/addon/ublock-origin/"))
+        assertEquals(null, a.slug("https://addons.mozilla.org.evil.example/firefox/addon/x/")); assertEquals(null, a.slug("https://addons.mozilla.org/firefox/addon/x/reviews/"))
+        assert(a.isAddon("https://release-assets.githubusercontent.com/x/y?sp=r", mapOf("Content-Type" to "application/x-xpinstall")))
+        assert(!a.isAddon("https://a.example/file.zip", mapOf("content-type" to "application/zip"))); assert(!a.isAddon("http://a.example/a.xpi", emptyMap()))
+        assert("all sites" in a.explain(arrayOf("cookies"), arrayOf("<all_urls>"), emptyArray()))
+        val f = temp().resolve("later.json"); val file = app.pineapple.browser.LaterFile(f)
+        assert(file.load().isEmpty()); file.save(listOf(app.pineapple.browser.Later("https://a.example", "Ä", "one\ntwo"))); assertEquals("one\ntwo", file.load().single().text)
+        val b = browser("3"); val tab = b.current!!; tab.text = "Words"; b.saveLater(tab); b.saveLater(tab); assertEquals(1, b.later.size)
+        rule.setContent { PineappleTheme(0) { app.pineapple.ui.AddonsPage(b) {} } }; shot("addons")
+    }
+
+    @Test fun later() { val b = browser("3"); b.current!!.text = "Words"; b.saveLater(b.current!!); rule.setContent { PineappleTheme(0) { app.pineapple.ui.LaterPage(b) {} } }; shot("later"); rule.onNodeWithText("Costa Rica in 4K HDR").performClick(); rule.onNodeWithText("Words").assertExists(); rule.onNodeWithText("Open page").assertExists() }
+
+    @Test fun favoriteEdits() {
+        val b = browser(null); val f = b.favorites["a"]!![1]
+        b.editFavorite("a", f, "Mail", f.url); b.firstFavorite("a", b.favorites["a"]!![1]); assertEquals("Mail", b.favorites["a"]!![0].title)
+        b.editFavorite("a", b.favorites["a"]!![0], null, ""); assertEquals(3, b.favorites["a"]!!.size)
+    }
+
+    @Test fun site() { val b = browser("3"); rule.setContent { PineappleTheme(0) { app.pineapple.ui.SitePage(b, b.current!!) {} } }; shot("site") }
+
+    @Test fun answersFromTheWeb() {
+        assertEquals(listOf("pineapple cake", "ананас"), app.pineapple.browser.parseSuggestions("""["pine",["pineapple cake","ананас"],[],{"a":1}]"""))
+        assertEquals(emptyList<String>(), app.pineapple.browser.parseSuggestions("<html>"))
+        assert(app.pineapple.browser.newer("v0.10.0", "0.9.9") && !app.pineapple.browser.newer("v0.7.0", "0.7.0") && !app.pineapple.browser.newer("0.6.9", "0.7"))
     }
 
     @Test fun heldPageShows() { val b = browser("3"); show(b); rule.runOnUiThread { b.current!!.hold()(picture(1)) }; rule.waitForIdle(); shot("held"); rule.runOnUiThread { b.current!!.release() }; rule.waitForIdle(); shot("held-gone") }

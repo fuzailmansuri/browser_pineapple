@@ -145,7 +145,7 @@ class Engine(context: Context) {
 
     fun closePanel() { panel?.close(); panel = null }
 
-    private fun openPanel(): GeckoResult<GeckoSession> {
+    fun openPanel(): GeckoResult<GeckoSession> {
         closePanel()
         val s = GeckoSession()
         s.contentDelegate = object : GeckoSession.ContentDelegate { override fun onCloseRequest(session: GeckoSession) = closePanel() }

@@ -12,6 +12,9 @@ class Tab(info: TabInfo) {
     var info by mutableStateOf(info)
     val id get() = info.id
 
+    /** Private tabs each get their own cookies. Pop-ups and links opened from one stay with it, so sign-ins work. */
+    var identity: String? = if (info.private) "private-${info.id}" else null
+
     var session: GeckoSession? by mutableStateOf(null)
     /** Scroll, form and history state, so waking a tab looks like it never slept. */
     var state: GeckoSession.SessionState? = null
@@ -55,6 +58,11 @@ class Tab(info: TabInfo) {
     /** The page's text, for handing to the assistant. In memory only. */
     var text: String? by mutableStateOf(null)
     var port: org.mozilla.geckoview.WebExtension.Port? = null
+    /** The page's language, when it isn't the user's and can be translated. */
+    var language by mutableStateOf<String?>(null)
+    var myLanguage by mutableStateOf(java.util.Locale.getDefault().language)
+    var offered by mutableStateOf(false)
+    var translated by mutableStateOf(false)
     var blocked by mutableStateOf("")
     /** The tab that opened this one, to return to when it closes. */
     var opener: String? = null

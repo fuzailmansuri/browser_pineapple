@@ -64,23 +64,28 @@ import app.pineapple.core.Urls
 fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose: () -> Unit) {
     val here = if (newTab) "" else browser.current?.info?.url.orEmpty()
     var text by remember { mutableStateOf(TextFieldValue(here, TextRange(0, here.length))) }
-    var private by remember { mutableStateOf(false) }
+    val secret = browser.privacy.here || browser.current?.info?.private == true
+    var private by remember { mutableStateOf(secret) }
     val focus = remember { FocusRequester() }
     val context = LocalContext.current
     val clipboard = remember { context.getSystemService(ClipboardManager::class.java) }
     // Each question to the clipboard is a round trip to another process, so ask once.
     val hasClip = remember { clipboard.hasPrimaryClip() }
-    LaunchedEffect(Unit) { if (!warm) { focus.requestFocus(); browser.preconnect(null) } }
+    LaunchedEffect(Unit) { if (!warm) { focus.requestFocus(); if (!secret) browser.preconnect(null) } }
     LaunchedEffect(Unit) { browser.warmSuggestions() }
-    fun go(input: String) { if (input.isBlank()) return; onClose(); if (newTab) browser.open(input, private) else browser.navigate(input) }
+    fun go(input: String) { if (input.isBlank()) return; onClose(); if (newTab) browser.open(input, private, from = browser.current) else browser.navigate(input) }
 
     val query = if (text.text == here) "" else text.text.trim()
-    val open = remember(query) { if (query.isEmpty()) emptyList() else browser.tabs.filter { it != browser.current && (it.info.title.contains(query, true) || Urls.host(it.info.url).contains(query, true)) }.take(2) }
+    val open = remember(query) { if (query.isEmpty()) emptyList() else browser.tabs.filter { it != browser.current && !it.info.private && (it.info.title.contains(query, true) || Urls.host(it.info.url).contains(query, true)) }.take(2) }
     // Ranked off the main thread; typing never waits for it.
     var ranked by remember { mutableStateOf(browser.top) }
-    LaunchedEffect(query) { ranked = if (query.isEmpty()) browser.top else browser.suggestions(query).also { if (!private) browser.preconnect(it.firstOrNull()?.url) } }
+    LaunchedEffect(query) { ranked = if (query.isEmpty()) browser.top else browser.suggestions(query).also { if (!private && !secret) browser.preconnect(it.firstOrNull()?.url) } }
     val visits = remember(ranked, open) { ranked.filter { v -> open.none { it.info.url == v.url } }}
 
+    var web by remember { mutableStateOf(emptyList<String>()) }
+    // The old answers stay until new ones come, so the list doesn't jump.
+    LaunchedEffect(query) { if (query.length < 2 || secret || private) web = emptyList() else { kotlinx.coroutines.delay(90); web = browser.webSuggestions(query) } }
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { go(it) } }
     var found by remember { mutableStateOf(emptyList<app.pineapple.browser.Found>()) }
     LaunchedEffect(query) { found = if (query.length < 4) emptyList() else { kotlinx.coroutines.delay(120); browser.searchText(query, 12) } }
     val said = found.filter { f -> visits.none { it.url == f.url } && open.none { it.info.url == f.url } }.take(4)
@@ -94,6 +99,7 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
                 // Best match first, right above the field and the thumb. Scroll up for the rest.
                 LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), list, reverseLayout = true) {
                     items(open, { "tab " + it.id }) { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }
+                    items(web, { "web $it" }) { w -> Line(w, null, { go(w) }, { Icon(Icons.Default.Search, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }) }
                     items(visits, { "page " + it.url }) { v -> Line(v.title.ifEmpty { Urls.host(v.url) }, Urls.host(v.url), { go(v.url) }, { SiteIcon(v.url, browser.icons) }) }
                     items(said, { "text " + it.url }) { f -> Line(f.title.ifEmpty { Urls.host(f.url) }, f.snippet, { go(f.url) }, { SiteIcon(f.url, browser.icons) }) }
                 }
@@ -116,6 +122,10 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
                             keyboardActions = KeyboardActions(onGo = { go(text.text) }),
                         )
                     }
+                    // Speech goes to the phone's own speech service, so it is not offered in private.
+                    if (text.text.isEmpty() && !secret && !private) IconButton({
+                        runCatching { voice.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }.onFailure { onClose(); browser.notice = "This phone has no voice search" }
+                    }) { Icon(Glyphs.Mic, "Search by voice") }
                     if (text.text.isNotEmpty()) IconButton({ text = TextFieldValue("") }) { Icon(Icons.Default.Close, "Clear") }
                 }
             }

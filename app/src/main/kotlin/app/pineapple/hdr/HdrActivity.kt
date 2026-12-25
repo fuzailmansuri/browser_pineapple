@@ -56,6 +56,7 @@ class HdrActivity : ComponentActivity() {
         val photo = intent.getStringExtra("photo")
         // Gone if Android restarted the app: there is nothing to resume, so go back to the page.
         val video = pending
+        if (video?.private == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         if (photo == null && video == null) return finish()
         setContent {
             PlayerTheme {

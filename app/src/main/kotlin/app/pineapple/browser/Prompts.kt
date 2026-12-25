@@ -24,6 +24,8 @@ interface Host {
     fun pickFiles(mimeTypes: Array<String>, multiple: Boolean, done: (List<android.net.Uri>) -> Unit)
     fun requestPermissions(permissions: Array<String>, done: (Boolean) -> Unit)
     fun share(text: String)
+    /** Asks the phone's owner to prove it is them. */
+    fun unlock(done: (Boolean) -> Unit)
     fun fileContext(): android.content.Context
 }
 

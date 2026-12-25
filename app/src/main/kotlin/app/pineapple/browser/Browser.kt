@@ -1,5 +1,6 @@
 package app.pineapple.browser
 
+import org.mozilla.geckoview.TranslationsController
 import android.graphics.drawable.Icon
 import android.content.pm.ShortcutManager
 import android.content.pm.ShortcutInfo
@@ -121,8 +122,10 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     private fun applySettings() {
         if (!started) return
         engine.runtime.settings.setAutomaticFontSizeAdjustment(false).setFontSizeFactor(context.resources.configuration.fontScale * textSize)
-            .setAllowInsecureConnections(if (httpsOnly) GeckoRuntimeSettings.HTTPS_ONLY else GeckoRuntimeSettings.ALLOW_ALL)
+            .setAllowInsecureConnections(if (httpsOnly) GeckoRuntimeSettings.HTTPS_ONLY else GeckoRuntimeSettings.HTTPS_ONLY_PRIVATE)
     }
+
+    val privacy = PrivateRules(context, prefs).also { it.watchCopies { current?.info?.private == true } }
 
     private val asks = ArrayDeque<Ask>()
     private val lastTab = HashMap<String, String>()
@@ -156,6 +159,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         if (engine) { connectEngine(); started = true; applySettings() }
         if (!link) current?.let(::select)
         refreshVisits()
+        scope.launch { withContext(Dispatchers.IO) { laterFile.load() }.let { saved -> if (later.isEmpty()) later = saved } }
+        if (engine) scope.launch { delay(2_000); addons = Addons(this@Browser.engine, ::enqueue, { notice = it }) { select(newTab(it, false)) } }
+        if (engine) scope.launch { delay(15_000); checkForUpdate() }
         scope.launch {
             // Icons seen before, so favourites and tabs never start as bare letters.
             val known = withContext(Dispatchers.IO) { iconDir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.take(80).mapNotNull { f -> BitmapFactory.decodeFile(f.path)?.let { f.name to it } } }
@@ -192,8 +198,10 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     var started by mutableStateOf(false)
         private set
 
-    fun open(input: String, private: Boolean = false, background: Boolean = false) {
+    /** With [from], a private tab shares that private tab's sign-ins. */
+    fun open(input: String, private: Boolean = false, background: Boolean = false, from: Tab? = null) {
         val tab = newTab(Urls.clean(Urls.fromInput(input, searchEngine.template)), private)
+        if (private && from?.identity != null) tab.identity = from.identity
         if (background) notice = "Opened in the background" else select(tab)
     }
 
@@ -203,6 +211,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     }
 
     fun select(tab: Tab) {
+        privacy.here = false
         exitFullScreen()
         current?.takeIf { it != tab }?.session?.let { it.setActive(false); engine.setCurrent(it, false) }
         tab.info = tab.info.copy(lastUsed = System.currentTimeMillis())
@@ -226,8 +235,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         val gone = closing.filter { it in tabs }
         if (gone.isEmpty()) return
         val was = current
-        val kept = gone.map { Triple(tabs.indexOf(it), it.info, it.state) }
+        val kept = gone.filter { !it.info.private }.map { Triple(tabs.indexOf(it), it.info, it.state) }
+        val stopped = gone.filter { it.info.private }.sumOf { it.blocked.toIntOrNull() ?: 0 }
         closeAll(gone)
+        // Private tabs are gone for good: a way back would mean something was kept.
+        if (kept.isEmpty()) { notice = (if (gone.size == 1) "Private tab erased" else "${gone.size} private tabs erased") + if (stopped > 0) ". $stopped ads and trackers blocked" else ""; return }
         message = ((if (gone.size == 1) "Tab closed" else "${gone.size} tabs closed") + note) to {
             closed.removeAll { c -> kept.any { it.second.id == c.first.id } }
             kept.sortedBy { it.first }.forEach { (at, info, state) -> tabs.add(at.coerceIn(0, tabs.size), Tab(info).also { it.state = state }) }
@@ -247,7 +259,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         val at = order.indexOf(shown)
         if (shown != null) { exitFullScreen(); fullScreen = false; current = null }
         tabs.removeAll(gone)
+        val ended = gone.mapNotNull { it.identity }.toSet() - tabs.mapNotNull { it.identity }.toSet()
         gone.forEach { previews.remove(it.id); sleep(it, keepState = false) }
+        if (privateTabs().isEmpty()) privacy.locked = false
+        if (started) ended.forEach(engine.runtime.storageController::clearDataForSessionContext)
+        if (ended.isNotEmpty()) scope.launch(Dispatchers.IO) { File(context.cacheDir, "photo").delete() }
         scope.launch(Dispatchers.IO) { gone.forEach { shot(it.id).delete() } }
         if (shown != null) {
             // After closing several, go home. After closing one, go to the page it came from or the one beside it.
@@ -255,6 +271,40 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             if (next != null) select(next)
         }
         save()
+    }
+
+    fun privateTabs() = tabs.filter { it.info.private }
+
+    fun startPrivate() { home(); privacy.here = true }
+
+    /** Closes every private tab, in every space, with everything it stored and anything copied from it. */
+    fun burn() {
+        val all = privateTabs()
+        if (current?.info?.private == true) home()
+        val copied = privacy.wipeCopy()
+        privacy.locked = false
+        if (all.isEmpty()) { privacy.here = false; return }
+        privacy.burns++
+        dismiss(all)
+        if (copied) notice += ". Clipboard cleared"
+        privacy.here = false
+    }
+
+    /** Moves a normal page to a private tab and takes it out of history. Its sign-in, if any, stays behind in the normal tab's cookies. */
+    fun makePrivate(tab: Tab) {
+        val url = tab.info.url
+        closeAll(listOf(tab))
+        closed.removeAll { it.first.id == tab.id }
+        scope.launch { withContext(Dispatchers.IO) { store.forget(url) }; refreshVisits() }
+        open(url, true)
+        notice = "Now private, and out of your history"
+    }
+
+    /** Opens a private page as a normal one, on request. */
+    fun keep(tab: Tab) {
+        val url = tab.info.url
+        closeAll(listOf(tab))
+        open(url)
     }
 
     /** Tabs in this space that look finished. */
@@ -287,7 +337,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         if (!asked) notice = "This launcher doesn't allow it"
     }
 
-    fun home() { current?.session?.setActive(false); current = null; save() }
+    fun home() { privacy.here = false; current?.session?.setActive(false); current = null; save() }
 
     fun togglePin(tab: Tab) { tab.info = tab.info.copy(pinned = !tab.info.pinned); save() }
 
@@ -365,6 +415,103 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         val now = System.currentTimeMillis()
         store.suggest(query, now, 20) ?: Suggest.rank(query, visits, now, 20)
     }
+    var webSuggestions by mutableStateOf(prefs.getBoolean("webSuggest", true))
+        private set
+    fun chooseWebSuggestions(on: Boolean) { webSuggestions = on; prefs.edit().putBoolean("webSuggest", on).apply() }
+
+    /** What the search engine suggests. Sent without cookies, and never for an address. The caller must not ask from a private tab. */
+    suspend fun webSuggestions(query: String): List<String> {
+        if (!webSuggestions || !started || Urls.fromInput(query, "").isNotEmpty()) return emptyList()
+        val text = ask(searchEngine.suggest.replace("%s", java.net.URLEncoder.encode(query, "UTF-8"))) ?: return emptyList()
+        return parseSuggestions(text).filter { !it.equals(query, true) }.take(5)
+    }
+
+    /** A small anonymous request. Null on any failure. */
+    private suspend fun ask(url: String): String? = withTimeoutOrNull(4000) {
+        val r = suspendCancellableCoroutine { c ->
+            GeckoWebExecutor(engine.runtime).fetch(WebRequest(url), GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS).accept({ if (c.isActive) c.resume(it) }, { if (c.isActive) c.resume(null) })
+        }
+        withContext(Dispatchers.IO) { runCatching { r?.body?.use { b -> b.readNBytesUpTo(200_000).takeIf { r.statusCode == 200 }?.toString(Charsets.UTF_8) } }.getOrNull() }
+    }
+
+    /** A newer version than this one, once found. */
+    var update by mutableStateOf<String?>(null)
+        private set
+    val version: String get() = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+
+    /** Asks GitHub once a day. Security fixes in the engine arrive only with a new version, so this matters. */
+    var looksForUpdates by mutableStateOf(prefs.getBoolean("looksForUpdates", true))
+        private set
+    fun chooseUpdates(on: Boolean) { looksForUpdates = on; prefs.edit().putBoolean("looksForUpdates", on).apply() }
+
+    fun checkForUpdate(asked: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!asked && !looksForUpdates) return
+        if (!asked && now - prefs.getLong("updateCheck", 0) < 24 * 60 * 60 * 1000L) return
+        prefs.edit().putLong("updateCheck", now).apply()
+        scope.launch {
+            val tag = ask("https://api.github.com/repos/$REPO/releases/latest")?.let { runCatching { JSONObject(it).getString("tag_name") }.getOrNull() }
+            when {
+                tag != null && newer(tag, version) -> { update = tag; notice = "Pineapple ${tag.removePrefix("v")} is out. Get it in Settings" }
+                asked -> notice = if (tag == null) "No published version found" else "You have the latest version"
+            }
+        }
+    }
+    fun openUpdate() = open("https://github.com/$REPO/releases/latest")
+
+    // One site
+
+    fun permissions(tab: Tab, done: (List<GeckoSession.PermissionDelegate.ContentPermission>) -> Unit) {
+        if (!started) return
+        engine.runtime.storageController.getPermissions(tab.info.url, tab.identity ?: tab.info.space.takeIf { spaceOf(it).ownLogins }, tab.info.private).accept({ done(it.orEmpty()) }, {})
+    }
+
+    fun permit(tab: Tab, p: GeckoSession.PermissionDelegate.ContentPermission, on: Boolean) {
+        engine.runtime.storageController.setPermission(p, if (on) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+        tab.session?.reload()
+    }
+
+    fun forgetSite(tab: Tab) {
+        val host = Urls.host(tab.info.url)
+        engine.runtime.storageController.clearDataFromBaseDomain(host, StorageController.ClearFlags.ALL).accept({ scope.launch { notice = "Data for $host deleted"; reload() } }, { scope.launch { notice = "The data could not be deleted" } })
+    }
+
+    var addons by mutableStateOf<Addons?>(null)
+        private set
+
+    private val laterFile = LaterFile(File(context.filesDir, "later.json"))
+    var later by mutableStateOf<List<Later>>(emptyList())
+        private set
+
+    fun saveLater(tab: Tab) {
+        val text = tab.text
+        if (tab.info.private || text.isNullOrBlank()) return
+        keepLater(listOf(Later(tab.info.url, tab.info.title, text)) + later.filter { it.url != tab.info.url })
+        notice = "Saved to read later, offline too"
+    }
+    fun removeLater(l: Later) = keepLater(later - l)
+    private fun keepLater(all: List<Later>) { later = all; scope.launch(writing) { laterFile.save(all) } }
+
+    /** Without a [title], removes it. */
+    fun editFavorite(space: String, f: Favorite, title: String?, url: String) {
+        favorites[space] = favorites[space].orEmpty().mapNotNull { if (it != f) it else title?.let { t -> Favorite(Urls.fromInput(url, "").ifEmpty { f.url }, t.ifBlank { Urls.host(f.url) }) } }
+        save()
+    }
+    fun firstFavorite(space: String, f: Favorite) { favorites[space] = listOf(f) + (favorites[space].orEmpty() - f); save() }
+
+    // Translation happens on the phone. Only the language files are downloaded, once each.
+
+    fun translate(tab: Tab) {
+        val t = tab.session?.sessionTranslation ?: return
+        val from = tab.language ?: return
+        notice = "Translating on this phone. A new language takes a moment to download"
+        tab.offered = false
+        t.translate(from, tab.myLanguage, TranslationsController.SessionTranslation.TranslationOptions.Builder().downloadModel(true).build())
+            .accept({ tab.translated = true }, { scope.launch { notice = "This page could not be translated" } })
+    }
+
+    fun showOriginal(tab: Tab) { tab.session?.sessionTranslation?.restoreOriginalPage()?.accept({ tab.translated = false }, {}) }
+
     /** Called as the search bar opens, so the first key typed already finds everything. */
     suspend fun warmSuggestions() = withContext(Dispatchers.Default) { store.warmSuggestions() }
 
@@ -389,7 +536,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     /** Fetches with the engine's cookies, so images behind a sign-in still work. */
     fun fetch(url: String, to: File, done: (Boolean) -> Unit) {
         val request = WebRequest.Builder(url).apply { current?.info?.url?.let(::referrer) }.build()
-        GeckoWebExecutor(engine.runtime).fetch(request).accept({ r ->
+        GeckoWebExecutor(engine.runtime).fetch(request, cookies()).accept({ r ->
             scope.launch {
                 val ok = withContext(Dispatchers.IO) { runCatching { check(r!!.statusCode in 200..299); r.body!!.use { i -> to.outputStream().use { i.copyTo(it) } } }.isSuccess }
                 done(ok)
@@ -397,8 +544,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }, { scope.launch { done(false) } })
     }
 
+    /** A private page's downloads must never carry the normal sign-ins. */
+    private fun cookies() = if (current?.info?.private == true) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE
+
     fun download(url: String) {
-        GeckoWebExecutor(engine.runtime).fetch(WebRequest.Builder(url).apply { current?.info?.url?.let(::referrer) }.build())
+        GeckoWebExecutor(engine.runtime).fetch(WebRequest.Builder(url).apply { current?.info?.url?.let(::referrer) }.build(), cookies())
             .accept({ r -> scope.launch { if (r != null) save(r) } }, { scope.launch { notice = "Download failed" } })
     }
 
@@ -423,7 +573,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     private fun settings(tab: Tab) = GeckoSessionSettings.Builder()
         .usePrivateMode(tab.info.private)
-        .contextId(tab.info.space.takeIf { !tab.info.private && spaceOf(it).ownLogins })
+        .contextId(tab.identity ?: tab.info.space.takeIf { spaceOf(it).ownLogins })
         .useTrackingProtection(true)
         .suspendMediaWhenInactive(false)
         .build()
@@ -451,12 +601,15 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         if (s.isOpen) s.close()
     }
 
-    private fun sleepExcess(max: Int) = tabs.filter { it.session != null && it != current }.sortedByDescending { it.info.lastUsed }.drop(max - 1).forEach { sleep(it, true) }
+    private fun sleepExcess(max: Int) = tabs.filter { it.session != null && it != current && !it.info.private }.sortedByDescending { it.info.lastUsed }.drop(max - 1).forEach { sleep(it, true) }
 
     fun trimMemory() = sleepExcess(1)
 
     /** Hidden pages stop drawing and slow their timers; audio keeps playing. */
-    fun visible(on: Boolean) { current?.session?.takeIf { it.isOpen }?.setActive(on) }
+    fun visible(on: Boolean) {
+        if (privateTabs().isNotEmpty()) { if (!on) privacy.left() else if (privacy.returned()) burn() }
+        current?.session?.takeIf { it.isOpen }?.setActive(on)
+    }
 
     fun find(text: String, back: Boolean = false, done: (Int, Int) -> Unit) {
         val finder = current?.session?.finder ?: return
@@ -577,20 +730,20 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
                 withTimeoutOrNull(400) { suspendCancellableCoroutine { c -> tab.onTime = { t -> tab.onTime = null; if (c.isActive) c.resume(t) }; port.postMessage(JSONObject().put("type", "time")) } }
             }
             tab.onTime = null
-            openVideo(VideoRequest(id, stream.takeIf { id == null }, tab.info.title, ((at ?: 0.0) * 1000).toLong()))
+            openVideo(VideoRequest(id, stream.takeIf { id == null }, tab.info.title, ((at ?: 0.0) * 1000).toLong(), tab.info.private))
         }
     }
 
     fun openVideo(url: String) {
         PlaybackService.pause()
         val page = current?.info
-        openVideo(VideoRequest(null, Stream(url, Stream.Kind.FILE, headers = page?.let { mapOf("Referer" to it.url) }.orEmpty()), page?.title.orEmpty(), 0))
+        openVideo(VideoRequest(null, Stream(url, Stream.Kind.FILE, headers = page?.let { mapOf("Referer" to it.url) }.orEmpty()), page?.title.orEmpty(), 0, page?.private == true))
     }
 
     private fun openVideo(request: VideoRequest) = context.startActivity(HdrActivity.video(context, request).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     private fun connect(tab: Tab, s: GeckoSession) {
-        engine.attach(s, tab, { url, title, text -> onText(tab, url, title, text) }) { icon -> loadIcon(tab.info.url, icon) }
+        engine.attach(s, tab, { url, title, text -> onText(tab, url, title, text) }) { icon -> loadIcon(tab.info.private, tab.info.url, icon) }
         s.promptDelegate = PagePrompts({ enqueue(it) }, { host })
         s.permissionDelegate = Permissions()
         s.mediaSessionDelegate = PlaybackService.Watcher(context, tab.info.private, ::askNotifications)
@@ -598,7 +751,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             override fun onPageStart(session: GeckoSession, url: String) {
                 // The engine opens every tab on an empty page first. That is not something to show.
                 tab.empty = url == "about:blank"
-                tab.progress = 0.05f; tab.video = null; tab.speed = null; tab.changes = 0; tab.text = null; tab.started = true
+                tab.progress = 0.05f; tab.video = null; tab.speed = null; tab.changes = 0; tab.text = null; tab.language = null; tab.offered = false; tab.translated = false; tab.started = true
             }
             override fun onProgressChange(session: GeckoSession, progress: Int) { tab.progress = progress / 100f }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
@@ -638,10 +791,20 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {
                 val s2 = GeckoSession(settings(tab))
                 val child = newTab(uri, tab.info.private, s2, tab.id)
+                child.identity = tab.identity
                 selectOnceOpen(child, s2)
                 return GeckoResult.fromValue(s2)
             }
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> = GeckoResult.fromValue(errorPage(uri.orEmpty(), error))
+        }
+        s.translationsSessionDelegate = object : TranslationsController.SessionTranslation.Delegate {
+            override fun onOfferTranslate(session: GeckoSession) { tab.offered = true }
+            override fun onTranslationStateChange(session: GeckoSession, state: TranslationsController.SessionTranslation.TranslationState?) {
+                val found = state?.detectedLanguages
+                tab.language = found?.docLangTag?.takeIf { found.isDocLangTagSupported == true && it != found.userLangTag }
+                found?.userLangTag?.let { tab.myLanguage = it }
+                tab.translated = state?.requestedTranslationPair != null && state.error == null
+            }
         }
         s.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
@@ -657,7 +820,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
                 val video = e.srcUri.takeIf { e.type == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO && it?.startsWith("http") == true }
                 if (e.linkUri != null || image != null || video != null) menu = LinkMenu(e.linkUri, image, video)
             }
-            override fun onExternalResponse(session: GeckoSession, response: WebResponse) { scope.launch { save(response) } }
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                val store = addons
+                if (store != null && !tab.info.private && Addons.isAddon(response.uri, response.headers)) { response.body?.close(); scope.launch { store.installFrom(response.uri) } }
+                else scope.launch { save(response) }
+            }
             override fun onCrash(session: GeckoSession) = revive(tab)
             override fun onKill(session: GeckoSession) = revive(tab)
         }
@@ -738,9 +905,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         })
     }
 
-    private fun loadIcon(page: String, icon: String) {
+    private fun loadIcon(private: Boolean, page: String, icon: String) {
         val host = Urls.host(page)
-        if (host.isEmpty() || host in icons) return
+        if (private || host.isEmpty() || host in icons) return
         val cache = iconDir.resolve(host)
         scope.launch {
             val hit = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(cache.path) }
@@ -776,7 +943,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     }
 
     private fun errorPage(uri: String, e: WebRequestError): String {
-        val (title, text) = if (e.code == WebRequestError.ERROR_HTTPS_ONLY) "This site has no secure version" to "Pineapple is set to open only secure (HTTPS) pages. You can change that in Settings, under Privacy." else when (e.category) {
+        val (title, text) = if (e.code == WebRequestError.ERROR_HTTPS_ONLY) "This site has no secure version" to "Private tabs open only secure (HTTPS) pages, and so do all tabs when that is on in Settings, under Privacy." else when (e.category) {
             WebRequestError.ERROR_CATEGORY_SECURITY -> "This connection is not safe" to "The site's certificate is not valid, so someone could be reading what you send. Pineapple did not open it."
             WebRequestError.ERROR_CATEGORY_NETWORK -> "Can't reach this site" to "Check your connection, then try again."
             WebRequestError.ERROR_CATEGORY_URI -> "Can't find this site" to "Check the address for typing mistakes."
@@ -795,9 +962,29 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     }
 }
 
-enum class SearchEngine(val label: String, val template: String) {
-    GOOGLE("Google", "https://www.google.com/search?q=%s"),
-    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q=%s"),
-    BRAVE("Brave Search", "https://search.brave.com/search?q=%s"),
-    BING("Bing", "https://www.bing.com/search?q=%s"),
+/** [suggest] answers with JSON: the query, then a list of searches. */
+enum class SearchEngine(val label: String, val template: String, val suggest: String) {
+    GOOGLE("Google", "https://www.google.com/search?q=%s", "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q=%s"),
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q=%s", "https://duckduckgo.com/ac/?type=list&q=%s"),
+    BRAVE("Brave Search", "https://search.brave.com/search?q=%s", "https://search.brave.com/api/suggest?q=%s"),
+    BING("Bing", "https://www.bing.com/search?q=%s", "https://api.bing.com/osjson.aspx?query=%s"),
+}
+
+private const val REPO = "fuzailmansuri/browser_pineapple"
+
+internal fun parseSuggestions(json: String): List<String> = runCatching { JSONArray(json).getJSONArray(1).let { a -> (0 until a.length()).map(a::getString) } }.getOrDefault(emptyList())
+
+/** Compares version numbers part by part, so 0.10 is newer than 0.9. */
+internal fun newer(tag: String, than: String): Boolean {
+    fun parts(v: String) = Regex("\\d+").findAll(v).map { it.value.toIntOrNull() ?: 0 }.toList()
+    val a = parts(tag); val b = parts(than)
+    for (i in 0 until maxOf(a.size, b.size)) { val d = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }; if (d != 0) return d > 0 }
+    return false
+}
+
+private fun java.io.InputStream.readNBytesUpTo(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (out.size() < limit) { val n = read(buffer); if (n < 0) break; out.write(buffer, 0, n) }
+    return out.toByteArray()
 }
