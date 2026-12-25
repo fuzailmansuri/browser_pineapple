@@ -1,5 +1,13 @@
 package app.pineapple.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import app.pineapple.core.Urls
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.Face
@@ -180,12 +188,20 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 IconButton(onClose) { Icon(Icons.Default.Close, "Close settings") }
             }
             Group { Line("Make Pineapple the default browser", "Links from other apps will open here", becomeDefault, Symbol(Icons.Default.Home)) }
-            Group("Look", "Glass bends the live page behind it, which takes a little more battery." + if (android.os.Build.VERSION.SDK_INT < 33) " This phone can blur or tint it, but bending light needs Android 13." else "") {
-                Look.entries.forEach { l -> Line(l.label, when (l) { Look.MATERIAL -> "Solid and calm. The fastest"; Look.CLEAR -> "Shows the most of the page"; Look.TINTED -> "Easier to read over busy pages" }, { browser.chooseLook(l) }, on = browser.look == l) { if (browser.look == l) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } }
+            val space = browser.spaceOf()
+            Group("Theme", "Every space has its own color. This one is for ${space.name}.") {
+                Segment { Column(Modifier.fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Light or dark", Hour.entries, hour, { it.label }, browser::chooseHour) } }
+                Segment {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
+                        Text("Color: ${SPACE_COLORS.getOrElse(space.color) { "from your wallpaper" }}", style = MaterialTheme.typography.bodyLarge)
+                        FlowRow { (0..if (hasWallpaperColors) WALLPAPER else WALLPAPER - 1).forEach { i ->
+                            Box(Modifier.size(48.dp).clip(CircleShape).selectable(space.color == i, role = Role.RadioButton) { browser.editSpace(space.id, space.name, i) }.semantics { contentDescription = SPACE_COLORS.getOrElse(i) { "Wallpaper colors" } }, Alignment.Center) { Dot(swatch(i), space.color == i, MaterialTheme.colorScheme.onSurface) }
+                        } }
+                    }
+                }
             }
-            if (hasWallpaperColors) Group("Color", "Every space has its own color. Change it with the pencil in the tab overview.") {
-                val space = browser.spaceOf()
-                Line("Wallpaper colors", "Material You, for the ${space.name} space", leading = Symbol(Icons.Default.Favorite), trailing = { Switch(space.color == WALLPAPER, { browser.editSpace(space.id, space.name, if (it) WALLPAPER else 0) }) })
+            Group("Look", "Glass bends the live page behind it, which takes a little more battery. If the phone can't keep up, it makes itself simpler." + if (android.os.Build.VERSION.SDK_INT < 33) " This phone can blur or tint it, but bending light needs Android 13." else "") {
+                Look.entries.forEach { l -> Line(l.label, when (l) { Look.MATERIAL -> "Solid and calm. The fastest"; Look.CLEAR -> "Shows the most of the page"; Look.TINTED -> "Easier to read over busy pages" }, { browser.chooseLook(l) }, on = browser.look == l) { if (browser.look == l) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } }
             }
             Group("Search engine") {
                 SearchEngine.entries.forEach { e ->
@@ -218,9 +234,9 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
             Group("Private DNS", if (browser.dns.address == null) "Site addresses are looked up the way the rest of your phone does it." else "${browser.dns.label} looks up site addresses over an encrypted connection. If it can't be reached, your phone's way is used.") {
                 Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Look up addresses with", app.pineapple.browser.PrivateDns.entries, browser.dns, { it.label }, browser::chooseDns) }
             }
-            Group("Your data", "Android doesn't let one browser read another's data, so Chrome's history comes through a file. Get it from Google Takeout, then open the zip here. Chrome's passwords and sign-ins are never in that file.") {
-                Line("Get your Chrome data", "Opens Google Takeout with Chrome selected", { onClose(); browser.open("https://takeout.google.com/settings/takeout/custom/chrome") }, Symbol(Icons.Default.Home))
-                Line("Import from Chrome", "Takeout zip, bookmarks page, or a computer's History file", { onClose(); browser.importChrome() }, Symbol(Icons.Default.DateRange))
+            Group("Your data", "Android doesn't let one browser read another's data, so it comes through a file from Google. On Google's page tap Next step, then Create export, and wait for its email. Download the zip from there, then come back and open it. Passwords are never in it.") {
+                Line("1. Export from Google", "Opens Takeout with only Chrome chosen", { onClose(); browser.open("https://takeout.google.com/settings/takeout/custom/chrome") }, Symbol(Icons.Default.Home))
+                Line("2. Open the zip here", "A bookmarks page or a computer's History file works too", { onClose(); browser.importChrome() }, Symbol(Icons.Default.DateRange))
                 Line("Back up everything", "One locked file, saved where you choose", { browser.move(false) }, Symbol(app.pineapple.ui.Glyphs.Download))
                 Line("Restore a backup", "Move to a new phone with your sign-ins", { browser.move(true) }, Symbol(Icons.Default.Refresh))
             }
@@ -229,7 +245,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
             }
             Group("About") {
-                Line("Pineapple 0.10.1", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
+                Line("Pineapple 0.11.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
                 Line("Credits", "Everyone whose work is in here", { credits = !credits }, Symbol(Icons.Default.Favorite))
                 val new = browser.update
                 Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Icons.Default.Refresh), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }

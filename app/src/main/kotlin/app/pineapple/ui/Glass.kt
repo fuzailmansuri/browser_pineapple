@@ -1,6 +1,8 @@
 package app.pineapple.ui
 
 import android.content.Context
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -21,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +40,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.CompositingStrategy
@@ -68,7 +75,11 @@ enum class Optics { LENS, BLUR, SOLID }
 /** What is behind the glass: the live page, drawn once and seen again through every pane. */
 class Backdrop(internal val layer: GraphicsLayer) { internal var at by mutableStateOf(Offset.Zero) }
 
-class GlassStyle(val backdrop: Backdrop, val optics: Optics, val clear: Boolean, internal val light: Light)
+class GlassStyle(val backdrop: Backdrop, val optics: Optics, val clear: Boolean, internal val light: Light) {
+    /** How much simpler the glass has made itself because this phone's graphics chip was late: 0 is all of it, 1 works on fewer dots, 2 no longer looks at the page. */
+    var ease by mutableIntStateOf(eased); internal set
+    companion object { internal var eased = 0 }
+}
 
 /** Null while the app wears Material. */
 val LocalGlass = staticCompositionLocalOf<GlassStyle?> { null }
@@ -81,7 +92,30 @@ fun rememberGlass(look: Look): GlassStyle? {
     val light = remember { Light() }
     val optics = remember { if (contrast(context)) Optics.SOLID else if (Build.VERSION.SDK_INT >= 33) Optics.LENS else if (Build.VERSION.SDK_INT >= 31) Optics.BLUR else Optics.SOLID }
     if (optics == Optics.LENS) Tilt(light)
-    return remember(look, layer) { GlassStyle(Backdrop(layer), optics, look == Look.CLEAR, light) }
+    val style = remember(look, layer) { GlassStyle(Backdrop(layer), optics, look == Look.CLEAR, light) }
+    if (optics != Optics.SOLID && Build.VERSION.SDK_INT >= 31) Pace(style)
+    return style
+}
+
+/** Watches how long the graphics chip takes over each frame. Glass that makes the browser stutter is not worth having, so it gives up detail first. */
+@RequiresApi(31)
+@Composable
+private fun Pace(style: GlassStyle) {
+    // An emulator has no graphics chip to judge.
+    if (Build.HARDWARE == "ranchu") return
+    val window = (LocalContext.current as? android.app.Activity)?.window ?: return
+    DisposableEffect(window, style) {
+        var seen = 0; var late = 0
+        val watch = android.view.Window.OnFrameMetricsAvailableListener { _, m, _ ->
+            val gpu = m.getMetric(android.view.FrameMetrics.GPU_DURATION); val due = m.getMetric(android.view.FrameMetrics.DEADLINE)
+            // The first frames after a change build the shaders and say nothing about the rest.
+            if (gpu <= 0 || due <= 0 || m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
+            seen++; if (gpu > minOf(due, 16_600_000L) * 0.8f) late++
+            if (seen == 90) { if (late > 30 && style.ease < 2) { style.ease++; GlassStyle.eased = style.ease }; seen = 0; late = 0 }
+        }
+        runCatching { window.addOnFrameMetricsAvailableListener(watch, android.os.Handler(android.os.Looper.getMainLooper())) }
+        onDispose { runCatching { window.removeOnFrameMetricsAvailableListener(watch) } }
+    }
 }
 
 /** Someone who asked the phone for high-contrast text gets panes that hide what is behind them. */
@@ -185,6 +219,7 @@ fun Modifier.glass(style: GlassStyle, tint: Color, touch: Touch? = null, depth: 
         if (all.isEmpty()) { drawContent(); return@drawWithContent }
         shadow(all, dark)
         when {
+            style.ease == 2 -> { drawPath(Path().apply { all.forEach { addRoundRect(it) } }, tint.copy(alpha = 1f)); all.forEach { drawRoundRect(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Offset(it.left, it.top), Size(it.width, it.height), it.topLeftCornerRadius, androidx.compose.ui.graphics.drawscope.Stroke(density)) } }
             lens != null && Build.VERSION.SDK_INT >= 33 -> lens.draw(this, pane, style, at, all, tint, dark, depth * density, p, touch?.at ?: Offset.Zero, melt(), thick)
             style.optics == Optics.BLUR && Build.VERSION.SDK_INT >= 31 -> frost(pane, style, at, all, tint)
             else -> all.forEach { drawPath(Path().apply { addRoundRect(it) }, tint.copy(alpha = 0.97f)) }
@@ -200,10 +235,18 @@ fun Modifier.glass(style: GlassStyle, tint: Color, radius: Float, touch: Touch? 
 
 private fun distance(r: RoundRect, p: Offset): Float = Offset(maxOf(r.left - p.x, 0f, p.x - r.right), maxOf(r.top - p.y, 0f, p.y - r.bottom)).getDistance()
 
-/** Soft and wide, so a pane reads as floating even over an empty white page. */
-private fun DrawScope.shadow(all: List<RoundRect>, dark: Boolean) = all.forEach { r ->
-    for (i in 1..9) { val g = i * 1.6f * density; drawRoundRect(Color.Black.copy(alpha = (if (dark) 0.03f else 0.013f) * (1 - i / 11f)), Offset(r.left - g, r.top - g + 4 * density), Size(r.width + 2 * g, r.height + 2 * g), CornerRadius(r.topLeftCornerRadius.x + g)) }
+/** Soft and wide, so a pane reads as floating even over an empty white page. Only the ring around the pane is painted; what is under it is never seen. */
+private fun DrawScope.shadow(all: List<RoundRect>, dark: Boolean) = drawIntoCanvas { c ->
+    all.forEach { r ->
+        val inner = RectF(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1); val ir = maxOf(r.topLeftCornerRadius.x - 1, 0f)
+        for (i in 1..11) {
+            val g = i * 1.3f * density; val down = minOf(4 * density, g); val o = r.topLeftCornerRadius.x + g
+            SHADE.color = Color.Black.copy(alpha = (if (dark) 0.025f else 0.011f) * (1 - i / 13f)).toArgb()
+            c.nativeCanvas.drawDoubleRoundRect(RectF(r.left - g, r.top - g + down, r.right + g, r.bottom + g + down), o, o, inner, ir, ir, SHADE)
+        }
+    }
 }
+private val SHADE = Paint(Paint.ANTI_ALIAS_FLAG)
 
 @RequiresApi(31)
 private fun DrawScope.frost(pane: GraphicsLayer, style: GlassStyle, at: Offset, all: List<RoundRect>, tint: Color) {
@@ -218,54 +261,94 @@ private fun DrawScope.frost(pane: GraphicsLayer, style: GlassStyle, at: Offset, 
 @RequiresApi(31)
 private fun remembered(radius: Float) = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP).asComposeRenderEffect()
 
-/** Real refraction: light goes straight down into a domed edge, bends by Snell's law, and shows whatever lies where it lands. */
+/**
+ * Real refraction: light goes straight down into a domed edge, bends by Snell's law, and shows whatever lies where it lands.
+ *
+ * The bent picture is blurred anyway, so it is worked out on a small copy, a quarter to a ninth of the dots. Only what the eye can check, the outline and the bright rim, is drawn at full size.
+ */
 private class Lens {
-    private val shader: Any? = if (Build.VERSION.SDK_INT >= 33) RuntimeShader(CODE) else null
     private var key: List<Any>? = null
     private var effect: androidx.compose.ui.graphics.RenderEffect? = null
+    private val rim = if (Build.VERSION.SDK_INT >= 33) Paint(Paint.ANTI_ALIAS_FLAG) else null
 
     @RequiresApi(33)
     fun draw(scope: DrawScope, pane: GraphicsLayer, style: GlassStyle, at: Offset, all: List<RoundRect>, tint: Color, dark: Boolean, depth: Float, press: Float, touch: Offset, melt: Float, thick: Boolean) = with(scope) {
-        // Only the panes' own part of the screen is ever drawn again.
+        val flowing = melt > 0.5f && all.size > 1
         val blur = (if (thick) 22f else if (style.clear) 3.5f else 9f) * density
-        val room = depth * 1.2f + blur * 2
+        // Drops running into each other are in motion, where a slightly soft outline can't be seen.
+        val fine = (if (thick) 0.34f else if (style.clear || flowing) 0.5f else 0.4f) * if (style.ease > 0) 0.6f else 1f
+        // Only the panes' own part of the screen is ever drawn again.
+        val room = if (flowing) 4 * density else 2 * density
         val left = all.minOf { it.left } - room; val top = all.minOf { it.top } - room
         val w = all.maxOf { it.right } + room - left; val h = all.maxOf { it.bottom } + room - top
-        pane.record(size = IntSize(ceil(w).toInt(), ceil(h).toInt())) { translate(style.backdrop.at.x - at.x - left, style.backdrop.at.y - at.y - top) { drawLayer(style.backdrop.layer) } }
-        val now = listOf(all, left, top, tint, press, touch, style.light.x, style.light.y, blur, melt)
+        pane.record(size = IntSize(ceil(w * fine).toInt(), ceil(h * fine).toInt())) { scale(fine, fine, Offset.Zero) { translate(style.backdrop.at.x - at.x - left, style.backdrop.at.y - at.y - top) { drawLayer(style.backdrop.layer) } } }
+        val now = listOf(all, left, top, tint, press, if (press > 0f) touch else Offset.Zero, if (flowing) melt else 0f, fine)
         if (now != key) {
             key = now
-            val s = shader as RuntimeShader
+            val s = if (flowing) MELTED else STILL
             val boxes = FloatArray(16); val radii = FloatArray(4)
-            all.forEachIndexed { i, r -> boxes[i * 4] = r.left + r.width / 2 - left; boxes[i * 4 + 1] = r.top + r.height / 2 - top; boxes[i * 4 + 2] = r.width / 2; boxes[i * 4 + 3] = r.height / 2; radii[i] = r.topLeftCornerRadius.x }
+            all.forEachIndexed { i, r -> boxes[i * 4] = (r.left + r.width / 2 - left) * fine; boxes[i * 4 + 1] = (r.top + r.height / 2 - top) * fine; boxes[i * 4 + 2] = r.width / 2 * fine; boxes[i * 4 + 3] = r.height / 2 * fine; radii[i] = r.topLeftCornerRadius.x * fine }
             s.setFloatUniform("box", boxes); s.setFloatUniform("rad", radii); s.setIntUniform("count", all.size)
-            s.setFloatUniform("melt", maxOf(melt, 0.5f) * density); s.setFloatUniform("depth", minOf(depth, all.minOf { it.height } / 2)); s.setFloatUniform("px", density)
+            s.setFloatUniform("depth", minOf(depth, all.minOf { it.height } / 2) * fine); s.setFloatUniform("px", density * fine)
             s.setFloatUniform("tint", tint.red, tint.green, tint.blue, (if (style.clear) (if (dark) 0.58f else 0.5f) else (if (dark) 0.78f else 0.72f)).let { if (thick) maxOf(it, 0.7f) else it })
-            s.setFloatUniform("light", style.light.x, style.light.y); s.setFloatUniform("dark", if (dark) 1f else 0f)
-            s.setFloatUniform("press", press); s.setFloatUniform("touch", touch.x - left, touch.y - top)
+            s.setFloatUniform("press", press); s.setFloatUniform("touch", (touch.x - left) * fine, (touch.y - top) * fine); s.setFloatUniform("dark", if (dark) 1f else 0f)
+            if (flowing) { s.setFloatUniform("melt", melt * density * fine); s.setFloatUniform("light", style.light.x, style.light.y) }
             // A changed uniform reaches the screen only through a new effect.
-            effect = RenderEffect.createRuntimeShaderEffect(s, "behind").let { l -> RenderEffect.createChainEffect(l, RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP)) }.asComposeRenderEffect()
+            effect = RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(s, "behind"), RenderEffect.createBlurEffect(blur * fine, blur * fine, Shader.TileMode.CLAMP)).asComposeRenderEffect()
         }
         pane.renderEffect = effect
         pane.compositingStrategy = CompositingStrategy.Offscreen
-        translate(left, top) { drawLayer(pane) }
+        fun picture() = translate(left, top) { scale(1 / fine, 1 / fine, Offset.Zero) { drawLayer(pane) } }
+        if (flowing) { picture(); return@with }
+        clipPath(Path().apply { all.forEach { addRoundRect(it) } }) { picture() }
+        drawIntoCanvas { c ->
+            val edge = 2.4f * density
+            RIM.setFloatUniform("px", density); RIM.setFloatUniform("dark", if (dark) 1f else 0f); RIM.setFloatUniform("light", style.light.x, style.light.y)
+            all.forEach { r ->
+                val k = r.topLeftCornerRadius.x
+                RIM.setFloatUniform("box", r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2); RIM.setFloatUniform("rad", k)
+                rim!!.shader = RIM
+                if (r.width > edge * 2.2f && r.height > edge * 2.2f) c.nativeCanvas.drawDoubleRoundRect(RectF(r.left, r.top, r.right, r.bottom), k, k, RectF(r.left + edge, r.top + edge, r.right - edge, r.bottom - edge), maxOf(k - edge, 0f), maxOf(k - edge, 0f), rim)
+            }
+        }
     }
 
+    @RequiresApi(33)
     companion object {
-        const val CODE = """
+        // Built once for the whole app; every pane shares them.
+        private val STILL by lazy { RuntimeShader(HEAD + NEAR + BODY.replace("RIM", "")) }
+        private val MELTED by lazy { RuntimeShader(HEAD + "uniform float melt; uniform float2 light;\n" + FIELD + BODY.replace("RIM", GLINT)) }
+        private val RIM by lazy { RuntimeShader(EDGE) }
+
+        private const val HEAD = """
 uniform shader behind;
 uniform float4 box[4];
 uniform float rad[4];
 uniform int count;
-uniform float melt, depth, px, dark, press;
+uniform float depth, px, press, dark;
 uniform float4 tint;
-uniform float2 light, touch;
-
+uniform float2 touch;
 float one(float2 p, float4 b, float r) {
     float2 q = abs(p - b.xy) - b.zw + r;
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
-// Distance to the nearest edge. Panes closer than `melt` pull into one drop.
+"""
+        /** Distance to the nearest edge and the way out of it, worked out in one go. */
+        private const val NEAR = """
+float3 near(float2 p) {
+    float d = 1e6; float2 n = float2(0.0);
+    for (int i = 0; i < 4; i++) {
+        if (i < count) {
+            float2 v = p - box[i].xy; float2 q = abs(v) - box[i].zw + rad[i];
+            float e = min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - rad[i];
+            if (e < d) { d = e; n = (min(q.x, q.y) > 0.0 ? normalize(q) : q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0)) * float2(v.x < 0.0 ? -1.0 : 1.0, v.y < 0.0 ? -1.0 : 1.0); }
+        }
+    }
+    return float3(d, n);
+}
+"""
+        /** The same for panes in motion: those closer than `melt` pull into one drop. */
+        private const val FIELD = """
 float field(float2 p) {
     float d = one(p, box[0], rad[0]);
     for (int i = 1; i < 4; i++) {
@@ -277,49 +360,63 @@ float field(float2 p) {
     }
     return d;
 }
-half4 main(float2 p) {
+float3 near(float2 p) {
     float d = field(p);
-    if (d > 1.0) return half4(0.0);
-    float2 e = float2(1.0, 0.0);
-    float2 n = float2(field(p + e.xy) - field(p - e.xy), field(p + e.yx) - field(p - e.yx));
+    float2 n = float2(field(p + float2(1.0, 0.0)) - d, field(p + float2(0.0, 1.0)) - d);
     float len = length(n);
-    n = len > 0.001 ? n / len : float2(0.0);
+    return float3(d, len > 0.001 ? n / len : float2(0.0));
+}
+"""
+        private const val BODY = """
+half4 main(float2 p) {
+    float3 at = near(p);
+    float d = at.x; float2 n = at.yz;
+    if (d > 3.0) return half4(0.0);
     // The edge is a quarter circle: steep at the rim, flat inside.
-    float t = clamp(-d / depth, 0.0, 1.0);
-    float u = 1.0 - t;
-    float rise = sqrt(max(1.0 - u * u, 0.0));
-    float slope = min(u / max(rise, 0.08), 6.0);
-    float3 normal = normalize(float3(n * slope, 1.0));
-    float2 away = p - touch;
-    float glow = press * exp(-dot(away, away) / (2.0 * 44.0 * 44.0 * px * px));
-    // Under the finger the glass bulges, so what is there looks bigger.
-    float2 swell = -away * 0.12 * glow;
-    float3 c;
-    // Red, green and blue bend by slightly different amounts, which is where the thin rainbow at the rim comes from.
-    float thick = depth * (0.35 + 0.9 * rise);
-    if (u > 0.02) {
-        float3 a = refract(float3(0.0, 0.0, -1.0), normal, 1.0 / 1.47);
-        float3 b = refract(float3(0.0, 0.0, -1.0), normal, 1.0 / 1.52);
-        float3 g = refract(float3(0.0, 0.0, -1.0), normal, 1.0 / 1.57);
-        c.r = behind.eval(p + swell + a.xy / -a.z * thick * 1.6).r;
-        c.g = behind.eval(p + swell + b.xy / -b.z * thick * 1.6).g;
-        c.b = behind.eval(p + swell + g.xy / -g.z * thick * 1.6).b;
-    } else {
-        c = behind.eval(p + swell).rgb;
+    float u = 1.0 - clamp(-d / depth, 0.0, 1.0);
+    float glow = 0.0; float2 swell = float2(0.0);
+    if (press > 0.0) {
+        float2 away = p - touch;
+        glow = press * exp(-dot(away, away) / (3872.0 * px * px));
+        // Under the finger the glass bulges, so what is there looks bigger.
+        swell = -away * 0.12 * glow;
     }
-    float grey = dot(c, float3(0.2126, 0.7152, 0.0722));
-    c = clamp(mix(float3(grey), c, 1.45), 0.0, 1.0);
+    float3 c;
+    if (u > 0.02) {
+        // Red, green and blue bend by slightly different amounts, which is where the thin rainbow at the rim comes from.
+        float rise = sqrt(max(1.0 - u * u, 0.0));
+        float3 normal = normalize(float3(n * min(u / max(rise, 0.08), 6.0), 1.0));
+        float far = depth * (0.35 + 0.9 * rise) * 1.6;
+        float3 down = float3(0.0, 0.0, -1.0);
+        float3 a = refract(down, normal, 1.0 / 1.47); float3 b = refract(down, normal, 1.0 / 1.52); float3 g = refract(down, normal, 1.0 / 1.57);
+        c = float3(behind.eval(p + swell + a.xy / -a.z * far).r, behind.eval(p + swell + b.xy / -b.z * far).g, behind.eval(p + swell + g.xy / -g.z * far).b);
+    } else c = behind.eval(p + swell).rgb;
+    c = clamp(mix(float3(dot(c, float3(0.2126, 0.7152, 0.0722))), c, 1.45), 0.0, 1.0);
     c = mix(c, tint.rgb, tint.a);
-    // Light catches the rim facing it, and leaves through the opposite one.
-    float facing = dot(n, light);
-    float rim = smoothstep(2.2 * px, 0.4 * px, -d) * smoothstep(-0.5, 0.6 * px, -d);
-    float shine = pow(max(facing, 0.0), 2.0) * 0.9 + pow(max(-facing, 0.0), 3.0) * 0.55 + 0.12;
-    c += rim * shine * mix(0.75, 0.5, dark);
-    c += pow(u, 3.0) * max(facing, 0.0) * 0.12;
-    c -= pow(u, 4.0) * max(-facing, 0.0) * 0.06;
-    c += glow * mix(0.16, 0.12, dark);
-    float a = clamp(0.5 - d, 0.0, 1.0);
+    float lit = dot(n, float2(-0.6, -0.8));
+    c += pow(u, 3.0) * max(lit, 0.0) * 0.12 - pow(u, 4.0) * max(-lit, 0.0) * 0.06 + glow * mix(0.16, 0.12, dark);
+    float a = 1.0;
+    RIM
     return half4(clamp(c, 0.0, 1.0) * a, a);
+}
+"""
+        private const val GLINT = """
+    float f = dot(n, light);
+    c += smoothstep(2.2 * px, 0.4 * px, -d) * (pow(max(f, 0.0), 2.0) * 0.9 + pow(max(-f, 0.0), 3.0) * 0.55 + 0.12) * mix(0.75, 0.5, dark);
+    a = clamp(0.5 - d, 0.0, 1.0);
+"""
+        /** Light catches the rim facing it, and leaves through the opposite one. */
+        private const val EDGE = """
+uniform float4 box;
+uniform float rad, px, dark;
+uniform float2 light;
+half4 main(float2 p) {
+    float2 v = p - box.xy; float2 q = abs(v) - box.zw + rad;
+    float d = min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - rad;
+    float2 n = (min(q.x, q.y) > 0.0 ? normalize(q) : q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0)) * float2(v.x < 0.0 ? -1.0 : 1.0, v.y < 0.0 ? -1.0 : 1.0);
+    float f = dot(n, light);
+    float k = smoothstep(2.2 * px, 0.4 * px, -d) * (pow(max(f, 0.0), 2.0) * 0.9 + pow(max(-f, 0.0), 3.0) * 0.55 + 0.12) * mix(1.1, 0.62, dark);
+    return half4(half(clamp(k, 0.0, 1.0)));
 }
 """
     }

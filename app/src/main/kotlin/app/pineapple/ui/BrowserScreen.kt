@@ -561,7 +561,8 @@ private fun GlassDock(glass: GlassStyle, browser: Browser, tab: Tab?, gestures: 
     val small = browser.small && tab != null && tab.progress == 1f
     val flow = remember { Animatable(0f) }
     LaunchedEffect(small) { flow.animateTo(if (small) 1f else 0f, spring(0.82f, 330f, 0.001f)) }
-    LaunchedEffect(Unit) { snapshotFlow { flow.value.coerceIn(0f, 1f) }.collect { onRoom(it) } }
+    // Told once each way: every change makes the engine place the page's own fixed bars again.
+    LaunchedEffect(Unit) { snapshotFlow { if (flow.value > 0.5f) 1f else 0f }.collect { onRoom(it) } }
     LaunchedEffect(tab?.id, tab?.info?.url) { browser.small = false }
     val rest by remember { derivedStateOf { flow.value > 0.5f } }
     val ink = MaterialTheme.colorScheme.onSurface

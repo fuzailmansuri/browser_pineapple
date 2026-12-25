@@ -585,8 +585,15 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         store.suggest(query, now, 20) ?: Suggest.rank(query, visits, now, 20)
     }
     /** Material or glass. */
+    init { app.pineapple.ui.hour = app.pineapple.ui.Hour.entries.find { it.name == prefs.getString("hour", null) } ?: app.pineapple.ui.Hour.PHONE }
     var look by mutableStateOf(app.pineapple.ui.Look.entries.find { it.name == prefs.getString("look", null) } ?: app.pineapple.ui.Look.MATERIAL)
         private set
+    fun chooseHour(h: app.pineapple.ui.Hour) {
+        app.pineapple.ui.hour = h; prefs.edit().putString("hour", h.name).apply()
+        // From Android 12 the phone remembers it for this app, so the opening screen and pages follow too.
+        if (android.os.Build.VERSION.SDK_INT >= 31) context.getSystemService(android.app.UiModeManager::class.java)?.setApplicationNightMode(when (h) { app.pineapple.ui.Hour.PHONE -> android.app.UiModeManager.MODE_NIGHT_AUTO; app.pineapple.ui.Hour.LIGHT -> android.app.UiModeManager.MODE_NIGHT_NO; app.pineapple.ui.Hour.DARK -> android.app.UiModeManager.MODE_NIGHT_YES })
+        if (started) engine.shade(h); host?.recolor()
+    }
     fun chooseLook(l: app.pineapple.ui.Look) { look = l; prefs.edit().putString("look", l.name).apply(); if (started) leaveRoom() }
     private fun leaveRoom() { engine.room = if (look == app.pineapple.ui.Look.MATERIAL) 0 else 56 }
 

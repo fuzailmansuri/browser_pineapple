@@ -15,7 +15,10 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
@@ -47,7 +50,7 @@ class MainActivity : ComponentActivity(), Host {
     private val askRole = registerForActivityResult(StartActivityForResult()) {}
 
     override fun onCreate(state: Bundle?) {
-        enableEdgeToEdge()
+        bars()
         super.onCreate(state)
         window.isNavigationBarContrastEnforced = false
         browser.host = this
@@ -73,6 +76,16 @@ class MainActivity : ComponentActivity(), Host {
             if (state == null && intent.action == PRIVATE) goPrivate(intent)
         }
     }
+
+    private fun bars() {
+        val dark = app.pineapple.ui.night(this)
+        val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(style, style)
+    }
+
+    /** The activity stays alive when the phone turns dark, so what was drawn for light is replaced by hand. */
+    override fun recolor() { bars(); window.isNavigationBarContrastEnforced = false; window.setBackgroundDrawable(ColorDrawable(if (Build.VERSION.SDK_INT >= 31 || app.pineapple.ui.hour == app.pineapple.ui.Hour.PHONE) getColor(R.color.canvas) else if (app.pineapple.ui.night(this)) 0xFF141210.toInt() else Color.WHITE)) }
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); recolor() }
 
     /** Starting the engine holds up the main thread, so the opening screen stays until that is over instead of stuttering through it. */
     private fun holdSplash() {

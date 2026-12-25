@@ -89,6 +89,16 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | | Tor cut off while in use | E, no request reached the server |
 | | The public Tor network; name look-ups and calls around the proxy; a blocked network says so | - |
 
+## New in 0.11.0
+
+| Feature | Edge cases | Checked by |
+| --- | --- | --- |
+| Light, dark or same as phone | Android 12 and later remember it per app, older phones only inside the app; sites follow; phone turns dark while the app is open | T `themeIsChosenInSettings` |
+| Color chosen in Settings | Belongs to the space in use, and says so | T `themeIsChosenInSettings` |
+| Practice flight | No account and no model. The shop is served by the app to itself, says that it is made up, and closes with the flight. The real rules decide what is asked first | T `practiceFollowsTheRealRules` |
+| Waiting out a free plan's limit | Up to 70 seconds, three times, with the time shown. Longer limits are told to the user | T `aShortLimitIsWaitedOut`; a real provider - |
+| Lighter glass | Steps down by itself when frames run late | Smoothness on a phone - |
+
 ## Next, already questioned
 
 | Feature | Decided |
@@ -122,6 +132,6 @@ In suggested order. Each still has to be questioned before it is built.
 | Feature | Open question |
 | --- | --- |
 | App icon choice | The 3D pineapple on green is in. Clay and glass versions can be drawn by `docs/icon_scene.py`; a choice in Settings? |
-| Colors and skins, as free as Arc's | Own color, gradient and grain for each space, corner size and text size. Material stays the default skin. |
+| Skins, as free as Arc's | Any color, gradient and grain for each space, corner size and text size. Material stays the default skin. |
 | Better pinning | Folders, reordering by dragging, and a pin that returns to its first address? |
 | Plugins anyone can add | Firefox add-ons already install. What should a plugin change that an add-on can't: skins, start page, menu entries? |

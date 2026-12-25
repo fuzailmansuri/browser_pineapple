@@ -51,13 +51,17 @@ It asks before it buys, sends, publishes, deletes, agrees to something, or opens
 Connect one of these first:
 
 - **ChatGPT:** sign in and use the plan you have.
+- **No account:** tap **Watch a practice flight**. Pilot shops in a made-up shop on your phone. Its steps are written beforehand, so no AI is used and nothing is sent.
+- **Free, with a Google account:** tap **Gemini**, then **Get a free key**. Create a key, copy it, open Pilot again and tap **Paste**. The free plan allows a few steps a minute, so Pilot pauses at times, and Google may use what is sent on it to improve its products.
 - **Claude, Gemini, OpenAI, OpenRouter, Grok, DeepSeek, Mistral, Groq:** paste an API key. Claude and Google plans can't be used in other apps; their makers don't allow it.
 - **Another provider:** any service that is OpenAI-compatible. Enter the address its docs call the base URL, and your key. If it has no list of models, type the model's name.
 - **Your own model:** the same place, with the address of Ollama, LM Studio or llama.cpp on the phone or your network. A key is only sent over an encrypted connection or to the phone itself.
 
 ## Glass
 
-Settings, Look. **Clear** shows the most of the page, **tinted** is easier to read. The bar floats over the page and gathers into one drop while you read on. Glass uses a little more battery than Material.
+Settings, Theme picks light, dark or the same as your phone, and a color for the space you are in.
+
+Settings, Look. **Clear** shows the most of the page, **tinted** is easier to read. The bar floats over the page and gathers into one drop while you read on. Glass uses a little more battery than Material, and makes itself simpler if the phone can't keep up.
 
 ## Video and photos
 
@@ -92,5 +96,5 @@ Nine open source picks, anything on Mozilla's add-ons site, and signed `.xpi` fi
 
 ## Moving in and out
 
-- **From Chrome:** Settings imports history and bookmarks from a Google Takeout zip, a bookmarks page, or a computer's `History` file. Android doesn't let one browser read another's data directly.
+- **From Chrome:** Settings imports history and bookmarks from a Google Takeout zip, a bookmarks page, or a computer's `History` file. Tap **Export from Google**, make the export, download the zip from Google's email, then tap **Open the zip here**. Android doesn't let one browser read another's data directly.
 - **To another phone:** Settings makes one password-locked file (AES-256-GCM) with tabs, history, settings and sign-ins, and restores it.

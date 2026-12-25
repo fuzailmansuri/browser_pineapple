@@ -60,6 +60,22 @@ class PilotTest {
         assertEquals(listOf("openai/gpt-oss-9", "llama-instruct"), Brain(Maker.GROQ, "https://x", "m") { null }.listed(list))
     }
 
+    @Test fun practiceFollowsTheRealRules() {
+        val s = app.pineapple.pilot.Practice.Script(); val goal = app.pineapple.pilot.Practice.GOAL; val at = "http://127.0.0.1:5000/"
+        fun next(past: List<String>, vararg items: app.pineapple.core.Item, text: String = ""): Pair<app.pineapple.core.Move, app.pineapple.core.Verdict> {
+            val page = app.pineapple.core.Sight(at, "", text, items.toList()); val m = Pilot.parse(s.ask("", app.pineapple.core.PilotRules.prompt(goal, past, page)))!!
+            return m to app.pineapple.core.PilotRules.judge(m, page, goal)
+        }
+        val search = app.pineapple.core.Item(1, "searchbox", "Search the shop", search = true); val kettle = app.pineapple.core.Item(2, "link", "Glass kettle ₹1,499", link = at + "kettle"); val buy = app.pineapple.core.Item(3, "button", "Buy now", sends = true)
+        assertEquals(app.pineapple.core.Verdict.Fine, next(emptyList(), search).second)
+        assertEquals(app.pineapple.core.Verdict.Fine, next(emptyList(), kettle).second)
+        assertTrue(next(emptyList(), buy).second is app.pineapple.core.Verdict.Ask)
+        assertTrue(next(listOf("Tapped “Buy now”: the user said no. Don't try it again."), buy).first.text.contains("didn't buy"))
+        assertEquals("done", next(emptyList(), text = "Order placed").first.act)
+    }
+
+    @Test fun aShortLimitIsWaitedOut() { assertEquals(13, Brain.pause("12", "")); assertEquals(21, Brain.pause(null, "Please retry in 19.4s.")); assertEquals(35, Brain.pause(null, "\"retryDelay\": \"34s\"")); assertEquals(16, Brain.pause(null, "")) }
+
     @Test fun keysStayHome() {
         val e = assertThrows(BrainError::class.java) { Brain(Maker.OWN, "http://192.168.1.4:1234/v1", "m") { "key" }.models() }
         assertTrue(e.message!!.contains("not sent"))

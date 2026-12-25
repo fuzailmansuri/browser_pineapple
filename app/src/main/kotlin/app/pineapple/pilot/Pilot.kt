@@ -71,6 +71,11 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
     val recent = mutableStateListOf<String>().apply { runCatching { JSONArray(safe.text("recent") ?: "[]").let { a -> repeat(a.length()) { add(a.getString(it)) } } } }
     val ready get() = maker != null && model != null
 
+    /** Whose key page was just opened, so coming back lands on the right field. */
+    var getting by mutableStateOf<Maker?>(null)
+    private var practice: Practice? = null
+    private var stage: Tab? = null
+
     private var job: Job? = null
     private var brain: Brain? = null
     private var turn = 0
@@ -149,17 +154,35 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
         val f = Flight(text, aloud)
         if (before != null) f.past += "Earlier the user asked: ${before.goal.take(300)}. You answered: ${before.result?.take(1500)}"
         flight = f
-        val b = build(m, id).also { brain = it }
+        launch(f, build(m, id))
+    }
+
+    /** A flight over a made-up shop kept in the app, with its steps written beforehand: no account, no model, nothing leaves the phone. The rules that ask first are the real ones. */
+    fun rehearse() {
+        if (browser.current?.info?.private == true || browser.privacy.here) { browser.notice = "Pilot doesn't work in private tabs"; return }
+        stop()
+        scope.launch {
+            val shop = practice ?: withContext(Dispatchers.IO) { runCatching { Practice(context) }.getOrNull() }?.also { practice = it } ?: return@launch
+            browser.open(shop.address); stage = browser.current
+            withTimeoutOrNull(40_000) { while (stage?.let { it.progress < 1f || it.port == null } == true) delay(60) }
+            val f = Flight(Practice.GOAL, false); flight = f
+            launch(f, Practice.Script())
+        }
+    }
+
+    private fun launch(f: Flight, b: Brain) {
+        val aloud = f.aloud
+        brain = b
         job = scope.launch {
             try { f.result = fly(f, b) } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 f.failed = true
-                f.result = (e as? BrainError)?.message ?: "${m.label} can't be reached"
+                f.result = (e as? BrainError)?.message ?: "${b.maker.label} can't be reached"
             } finally { f.question = null; browser.tabs.forEach { t -> t.onPilot = null; t.port?.postMessage(JSONObject().put("type", "land")) } }
             if (aloud && !f.failed) speak(f.result.orEmpty())
         }
     }
 
-    fun stop() { job?.cancel(); brain?.let { b -> scope.launch(Dispatchers.IO) { b.stop() } }; brain = null; voice?.stop(); flight = null }
+    fun stop() { job?.cancel(); brain?.let { b -> scope.launch(Dispatchers.IO) { b.stop() } }; brain = null; voice?.stop(); flight = null; stage?.let { t -> stage = null; if (t in browser.tabs) browser.close(t) } }
 
     private suspend fun fly(f: Flight, brain: Brain): String {
         var tab = browser.current
@@ -169,7 +192,7 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
             tab = follow(tab)
             if (tab?.info?.private == true) throw BrainError("Pilot doesn't work in private tabs")
             val page = tab?.let { look(it) }
-            val said = withContext(Dispatchers.IO) { brain.ask(PilotRules.SYSTEM, PilotRules.prompt(f.goal, f.past, page)) }
+            val said = think(f, brain, page)
             val move = parse(said)
             if (move == null) { if (++muddled > 2) throw BrainError("${brain.model} doesn't follow Pilot's steps. Choose another model"); f.past += "Your last reply wasn't one JSON object. Reply with only that."; continue }
             if (move.act == "done") return move.text.ifEmpty { move.say.ifEmpty { "Done" } }
@@ -194,6 +217,18 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
             tab = arrive(tab, move.enter || move.act in setOf("open", "search", "back") || move.act == "click" && page?.items?.find { it.id == move.id }?.link?.startsWith("http") == true, port)
         }
         throw BrainError("That took more than ${PilotRules.STEPS} steps, so Pilot stopped")
+    }
+
+    /** Waits out a per-minute limit instead of giving up. A longer one is told to the user. */
+    private suspend fun think(f: Flight, brain: Brain, page: Sight?): String {
+        repeat(4) {
+            try { return withContext(Dispatchers.IO) { brain.ask(PilotRules.SYSTEM, PilotRules.prompt(f.goal, f.past, page)) } } catch (e: BrainError) {
+                if (e.wait == 0 || e.wait > 70 || it == 3) throw e
+                f.steps += "${brain.maker.label} allows a few steps a minute. Going on in ${e.wait} s"
+                delay(e.wait * 1000L)
+            }
+        }
+        error("unreachable")
     }
 
     private suspend fun settle(f: Flight, q: Question): String? { f.question = q; return try { q.reply.await() } finally { f.question = null } }

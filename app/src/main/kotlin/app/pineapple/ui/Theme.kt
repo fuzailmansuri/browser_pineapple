@@ -21,10 +21,20 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+
+/** Light or dark, or whatever the phone is set to. */
+enum class Hour(val label: String) { PHONE("Same as phone"), LIGHT("Light"), DARK("Dark") }
+
+/** Phones before Android 12 can't be told per app, so there our own screens follow this. */
+internal var hour by androidx.compose.runtime.mutableStateOf(Hour.PHONE)
+
+fun night(context: Context) = when (hour) { Hour.LIGHT -> false; Hour.DARK -> true; Hour.PHONE -> context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES }
 
 /** One hue per space. The frame carries it; everything else stays neutral so pages keep the attention. */
 val SPACE_HUES = listOf(44f, 12f, 342f, 285f, 222f, 192f, 150f, 85f)
@@ -58,7 +68,7 @@ private val Night = darkColorScheme(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PineappleTheme(space: Int, dark: Boolean = isSystemInDarkTheme(), private: Boolean = false, content: @Composable () -> Unit) {
+fun PineappleTheme(space: Int, dark: Boolean = when (hour) { Hour.LIGHT -> false; Hour.DARK -> true; Hour.PHONE -> isSystemInDarkTheme() }, private: Boolean = false, content: @Composable () -> Unit) {
     val h = SPACE_HUES[space.mod(SPACE_HUES.size)]
     val t = (h + 70f) % 360f
     val context = LocalContext.current
@@ -78,7 +88,7 @@ fun PineappleTheme(space: Int, dark: Boolean = isSystemInDarkTheme(), private: B
             primary = Color.hsl(h, 0.75f, 0.27f), onPrimary = Color.White, primaryContainer = Color.hsl(h, 0.9f, 0.76f), onPrimaryContainer = Color.hsl(h, 0.8f, 0.14f),
             secondaryContainer = Color.hsl(h, 0.45f, 0.88f), onSecondaryContainer = Color.hsl(h, 0.6f, 0.16f),
             background = Color.hsl(h, 0.92f, 0.8f), onBackground = Color.hsl(h, 0.35f, 0.11f), surface = Color.hsl(h, 0.55f, 0.94f), onSurface = Color.hsl(h, 0.35f, 0.11f),
-            surfaceContainerLow = Color.White, surfaceContainer = Color.White, surfaceContainerHigh = Color.hsl(h, 0.4f, 0.91f), surfaceContainerHighest = Color.hsl(h, 0.35f, 0.87f),
+            surfaceContainerLow = Color.hsl(h, 0.9f, 0.975f), surfaceContainer = Color.hsl(h, 0.9f, 0.975f), surfaceContainerHigh = Color.hsl(h, 0.4f, 0.91f), surfaceContainerHighest = Color.hsl(h, 0.35f, 0.87f),
             onSurfaceVariant = Color.hsl(h, 0.22f, 0.32f), outlineVariant = Color.hsl(h, 0.3f, 0.84f), error = Color(0xFFB3261E),
         )
     }

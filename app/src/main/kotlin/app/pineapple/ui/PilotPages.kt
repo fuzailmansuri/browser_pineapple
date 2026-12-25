@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -83,7 +84,7 @@ fun PilotContent(pilot: Pilot, words: String, onPage: Boolean, open: (String) ->
         }
         if (pilot.ready) TextButton({ setting = !setting }) { Text(if (setting) "Back" else pilot.maker!!.label) }
     }
-    if (pilot.ready && !setting) Goal(pilot, words, onPage, onClose) else Setup(pilot, { onClose(); open(it) }, { onClose(); pilot.signIn() }) { setting = false }
+    if (pilot.ready && !setting) Goal(pilot, words, onPage, onClose) else Setup(pilot, { onClose(); open(it) }, { onClose(); pilot.signIn() }, { onClose(); pilot.rehearse() }) { setting = false }
 }
 
 @Composable
@@ -107,26 +108,29 @@ private fun Goal(pilot: Pilot, words: String, onPage: Boolean, onClose: () -> Un
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, onDone: () -> Unit) {
-    var picked by remember { mutableStateOf<Maker?>(null) }
+private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, rehearse: () -> Unit, onDone: () -> Unit) {
+    var picked by remember { mutableStateOf(pilot.getting) }
+    val clipboard = LocalContext.current.getSystemService(android.content.ClipboardManager::class.java)
     var key by remember { mutableStateOf("") }
     var address by remember { mutableStateOf(pilot.address()) }
     val had = remember { pilot.maker to pilot.model }
-    LaunchedEffect(pilot.maker, pilot.busy) { if (!pilot.busy && pilot.maker != null && pilot.maker == picked && pilot.trouble == null && had.first != pilot.maker && pilot.ready) onDone() }
+    LaunchedEffect(pilot.maker, pilot.busy) { if (!pilot.busy && pilot.maker != null && pilot.maker == picked && pilot.trouble == null && had.first != pilot.maker && pilot.ready) { pilot.getting = null; onDone() } }
     LaunchedEffect(Unit) { pilot.trouble = null; pilot.loadModels() }
-    Group {
+    if (picked == null) Group("Try it without an account") { Line("Watch a practice flight", "Pilot shops for a kettle in a made-up shop on your phone", rehearse, Symbol(Glyphs.Pilot)) }
+    Group(if (picked == null) "Use it for real" else null) {
         // Once one is picked the rest step aside, so its key field is right there.
         Maker.entries.filter { picked == null || it == picked }.forEach { m ->
-            Line(m.label, m.detail, { if (m == Maker.CHATGPT) { if (pilot.maker != m) signIn() } else { picked = if (picked == m) null else m; key = ""; pilot.trouble = null } }, on = pilot.maker == m) { if (pilot.maker == m) Icon(Icons.Default.Check, "In use", tint = MaterialTheme.colorScheme.primary) }
+            Line(m.title, m.detail, { if (m == Maker.CHATGPT) { if (pilot.maker != m) signIn() } else { picked = if (picked == m) null else m; key = ""; pilot.trouble = null } }, on = pilot.maker == m) { if (pilot.maker == m) Icon(Icons.Default.Check, "In use", tint = MaterialTheme.colorScheme.primary) }
         }
     }
     val m = picked
     if (m != null && m != Maker.CHATGPT) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (m == Maker.GEMINI) Text("1. Tap Get a free key and sign in with your Google account.\n2. Tap Create API key, then copy it.\n3. Open Pilot again and tap Paste.\n\nThe free plan allows a few steps a minute, so Pilot pauses at times. Google may use what is sent on it to improve its products, so keep private pages out.", style = MaterialTheme.typography.bodyMedium)
         if (m == Maker.OWN) OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Address") }, supportingText = { Text("For a provider, what its docs call the base URL") }, singleLine = true, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
-        OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text(if (m == Maker.OWN) "Key, if it needs one" else "${m.label.removeSuffix(" key")} API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
+        OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text(if (m == Maker.OWN) "Key, if it needs one" else "${m.label.removeSuffix(" key")} API key") }, singleLine = true, trailingIcon = { TextButton({ clipboard?.primaryClip?.getItemAt(0)?.text?.let { key = it.toString().trim() } }) { Text("Paste") } }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button({ pilot.useKey(m, key, address) }, enabled = !pilot.busy) { Text("Connect") }
-            if (m.keys.isNotEmpty()) TextButton({ open(m.keys) }) { Text("Get a key") }
+            if (m.keys.isNotEmpty()) TextButton({ pilot.getting = m; open(m.keys) }) { Text(if (m == Maker.GEMINI) "Get a free key" else "Get a key") }
             if (pilot.busy) LoadingIndicator(Modifier.size(32.dp))
         }
         pilot.trouble?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }

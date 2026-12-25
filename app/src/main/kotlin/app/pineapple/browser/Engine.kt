@@ -35,6 +35,10 @@ class Engine(context: Context) {
             .build(),
     )
 
+    /** Sites with a dark version show it when the app is dark. */
+    fun shade(h: app.pineapple.ui.Hour) { runtime.settings.preferredColorScheme = when (h) { app.pineapple.ui.Hour.PHONE -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM; app.pineapple.ui.Hour.LIGHT -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT; app.pineapple.ui.Hour.DARK -> GeckoRuntimeSettings.COLOR_SCHEME_DARK } }
+    init { shade(app.pineapple.ui.hour) }
+
     // Lets pages say which of their files matter most, as Firefox does. The engine leaves it off for other apps.
     init { runtime.settings.setFetchPriorityEnabled(true) }
 

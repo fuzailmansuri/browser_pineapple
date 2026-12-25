@@ -17,22 +17,24 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Whose model thinks for Pilot. Claude and Google don't allow their subscriptions to be used in other apps, so those take a key. */
 enum class Maker(val label: String, val detail: String, val base: String, val keys: String = "") {
+    GEMINI("Gemini", "Free to start. A key from Google, no card needed", "https://generativelanguage.googleapis.com/v1beta/openai", "https://aistudio.google.com/apikey"),
     CHATGPT("ChatGPT", "Sign in and use the plan you already have", "https://api.openai.com/v1"),
     CLAUDE("Claude", "With an API key from Anthropic", "https://api.anthropic.com/v1", "https://platform.claude.com/settings/keys"),
-    GEMINI("Gemini", "With an API key from Google AI Studio", "https://generativelanguage.googleapis.com/v1beta/openai", "https://aistudio.google.com/apikey"),
     OPENAI("OpenAI key", "Pay as you go, without a ChatGPT plan", "https://api.openai.com/v1", "https://platform.openai.com/api-keys"),
     OPENROUTER("OpenRouter", "One key for many models", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys"),
     GROK("Grok", "With an API key from xAI", "https://api.x.ai/v1", "https://console.x.ai"),
     DEEPSEEK("DeepSeek", "With an API key from DeepSeek", "https://api.deepseek.com", "https://platform.deepseek.com/api_keys"),
     MISTRAL("Mistral", "With an API key from Mistral", "https://api.mistral.ai/v1", "https://console.mistral.ai/api-keys"),
     GROQ("Groq", "With an API key from Groq", "https://api.groq.com/openai/v1", "https://console.groq.com/keys"),
-    OWN("Another provider or your own", "Any OpenAI-compatible address, or Ollama, LM Studio and llama.cpp", "http://127.0.0.1:11434/v1");
+    OWN("Your provider", "Any OpenAI-compatible address, or Ollama, LM Studio and llama.cpp", "http://127.0.0.1:11434/v1");
 
+    /** In the list, where it is one choice among many. */
+    val title get() = if (this == OWN) "Another provider or your own" else label
     val responses get() = this == CHATGPT || this == OPENAI
 }
 
 /** A failure worth showing as it is. */
-class BrainError(message: String, val signedOut: Boolean = false) : IOException(message)
+class BrainError(message: String, val signedOut: Boolean = false, /** Seconds until it is worth asking again. */ val wait: Int = 0) : IOException(message)
 
 /** Keys and sign-ins, locked with a key that never leaves the phone's secure hardware. */
 class Safe(context: Context) {
@@ -61,12 +63,12 @@ class Safe(context: Context) {
 }
 
 /** Asks a model. Every maker gets the same two texts and gives one text back, so any of them, however small, can fly. */
-class Brain(val maker: Maker, val base: String, val model: String, private val bearer: () -> String?) {
+open class Brain(val maker: Maker, val base: String, val model: String, private val bearer: () -> String?) {
     @Volatile private var open: HttpURLConnection? = null
     fun stop() { runCatching { open?.disconnect() } }
 
     /** Blocking. */
-    fun ask(system: String, prompt: String): String {
+    open fun ask(system: String, prompt: String): String {
         val body = body(system, prompt)
         val c = connect(if (maker.responses) "$base/responses" else if (maker == Maker.CLAUDE) "$base/messages" else "$base/chat/completions")
         try {
@@ -162,13 +164,15 @@ class Brain(val maker: Maker, val base: String, val model: String, private val b
             401 -> BrainError(if (maker == Maker.CHATGPT) "ChatGPT needs you to sign in again" else "${maker.label} didn't accept the key", true)
             403 -> BrainError(why.ifEmpty { "${maker.label} doesn't allow this" })
             404 -> BrainError(why.ifEmpty { "${maker.label} doesn't know the model $model" })
-            429 -> BrainError("${maker.label}: ${why.ifEmpty { "you have reached your limit for now" }}")
+            429 -> BrainError("${maker.label}: ${why.ifEmpty { "you have reached your limit for now" }}", wait = pause(c.getHeaderField("Retry-After"), said))
             in 500..599 -> BrainError("${maker.label} is having trouble. Try again in a moment")
             else -> BrainError(why.ifEmpty { "${maker.label} answered with an error ($code)" })
         }
     }
 
     companion object {
+        /** Free plans allow a few questions a minute, so a short wait is normal. */
+        fun pause(header: String?, said: String) = (header?.trim()?.toDoubleOrNull() ?: Regex("(?:retry in |retryDelay\"\\s*:\\s*\")([\\d.]+)s").find(said)?.groupValues?.get(1)?.toDoubleOrNull() ?: 15.0).let { kotlin.math.ceil(it).toInt() + 1 }.coerceAtLeast(1)
         fun near(host: String) = host == "127.0.0.1" || host == "localhost" || host == "::1"
         /** What someone typed, as an address. Names on the internet get https, a bare server gets the usual /v1. */
         fun address(typed: String): String {

@@ -181,6 +181,11 @@ class ScreensTest {
 
     @Test fun settings() { val b = browser("3"); rule.setContent { PineappleTheme(0) { SettingsPage(b, {}, {}, {}, {}) } }; shot("settings") }
 
+    private fun settingsIn(space: Int, look: app.pineapple.ui.Look, name: String) { val b = wears(browser("3"), look); rule.setContent { PineappleTheme(space) { SettingsPage(b, {}, {}, {}, {}) } }; shot(name) }
+    @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun settingsDark() = settingsIn(0, app.pineapple.ui.Look.MATERIAL, "settings-dark")
+    @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun settingsDarkGlass() = settingsIn(4, app.pineapple.ui.Look.CLEAR, "settings-dark-glass")
+    @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun settingsDarkWallpaper() = settingsIn(app.pineapple.ui.WALLPAPER, app.pineapple.ui.Look.TINTED, "settings-dark-wallpaper")
+
     @Test fun history() { val b = browser("3"); b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.isNotEmpty() }; rule.setContent { PineappleTheme(0) { HistoryPage(b) {} } }
         rule.onNodeWithText("GitLab").assertExists()
         rule.onNodeWithText("Search titles and what pages said").performTextReplacement("warmth")
@@ -217,7 +222,7 @@ class ScreensTest {
 
     @Test fun wallpaperColors() {
         val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}, {}) } }
-        rule.onAllNodes(androidx.compose.ui.test.isToggleable() and androidx.compose.ui.test.isOff())[0].performClick()
+        rule.onNodeWithContentDescription("Wallpaper colors").performClick()
         rule.waitForIdle()
         assertEquals(8, b.spaceOf().color)
         shot("wallpaper-settings")
@@ -608,6 +613,15 @@ class ScreensTest {
     @Test fun pilotSetup() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; shot("pilot-setup"); rule.onNodeWithText("Claude").performClick(); rule.onNodeWithText("Get a key").assertExists(); shot("pilot-key") }
 
     @Test fun pilotProvider() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; rule.onNodeWithText("Another provider or your own").performScrollTo().performClick(); rule.onNodeWithText("Claude").assertDoesNotExist(); rule.onNodeWithText("Address").assertExists(); shot("pilot-provider") }
+
+    @Test fun pilotFreeKey() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; rule.onNodeWithText("Watch a practice flight").assertExists(); rule.onNodeWithText("Gemini").performClick(); shot("pilot-free") }
+
+    @Test fun themeIsChosenInSettings() {
+        val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}, {}) } }
+        rule.onNodeWithContentDescription("Ocean").performClick(); assertEquals(4, b.spaceOf().color)
+        rule.onNodeWithText("Dark").performClick(); shot("settings-chosen")
+        assertEquals(app.pineapple.ui.Hour.DARK, app.pineapple.ui.hour); b.chooseHour(app.pineapple.ui.Hour.PHONE)
+    }
 
     @Test fun credits() { var to = ""; rule.setContent { PineappleTheme(0) { Surface { androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) { app.pineapple.ui.Credits { to = it } } } } }; rule.onNodeWithText("Freedive").performClick(); assertEquals("https://github.com/LarryWg/freedive", to); shot("credits") }
 
