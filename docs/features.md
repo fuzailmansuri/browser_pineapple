@@ -2,6 +2,8 @@
 
 Every feature is registered here before it is built, after being questioned with the `grilling` method. A feature is done when each edge case has a test, a check on the engine, or an honest "not checked".
 
+The interface itself stays black in the emulator, so `E` covers what the engine and the labels show, never how something looks or moves.
+
 **Checked by:** `T` unit or screen test (named), `E` seen on the real engine in an emulator, `P` needs a real phone, `-` not checked.
 
 ## Questions every feature must answer
@@ -26,7 +28,7 @@ Every feature is registered here before it is built, after being questioned with
 | | Clipboard wiped only if copied from a private tab | - |
 | | Never reopened by "reopen closed tab" | T `closedTabsReopenButPrivateOnesNever` |
 | | Never put to sleep, so many of them cost memory | - |
-| Held page | Next page slow, cancelled load, blank first page | T `oldPageStaysUntilTheNextHasContent`; E for the ordinary case |
+| Held page | Next page slow, cancelled load, blank first page | T `oldPageStaysUntilTheNextHasContent`; the look of it P |
 | Pull to reload | Short page, long page, small pull ignored | E |
 | Add-ons | GitHub link without `.xpi`, look-alike address, plain http refused | T `addonsAndLater`; install from GitHub E |
 | | Install from Mozilla's site; unsigned file; add-on settings page | - |
@@ -44,19 +46,19 @@ Every feature is registered here before it is built, after being questioned with
 | | Very long page, storage full | - |
 | HDR player | Which formats count as HDR | T `manifestKeepsHdrOnly`, `tenBit`; brightness P |
 | Updates | Version order; offline; no release published yet | T `answersFromTheWeb` for order; rest - |
-| Switching to an awake tab | Last picture covers it until the engine draws; gives up after half a second; a drag lets go at once | - |
+| Switching to an awake tab | Last picture covers it until the engine draws; gives up after half a second; a drag lets go at once | Switch without loading again E; the look of it P |
 | Sums and conversions | Dates, phone numbers, addresses and versions are not sums; division by zero; decimal commas, lakhs, other scripts' digits | T `answersSums`, `answersUnits`, `answersAndShortcutsWhileTyping` |
 | Search shortcuts | One word only; same word added twice; bad address; not sent as a suggestion | T `searchShortcuts`, `shortcutsAreKeptAndReplaced`; last part - |
 | Copy link without tracking | Other parts untouched; private tab's copy is cleared on burn | T `urls`; second part - |
-| Link preview | Private page's identity shared; not in history until opened; memory freed on close | - |
-| Search chosen words | Password fields have no button; long text cut at 300; private tab opens a private tab | - |
-| Save as a picture | Page too long: says so and suggests PDF | - |
+| Link preview | Private page's identity shared; not in history until opened; memory freed on close | Tracking code removed, kept as a tab without loading again E; private and memory - |
+| Search chosen words | Password fields have no button; long text cut at 300; private tab opens a private tab | Opens a search E; the rest - |
+| Save as a picture | Page too long: says so and suggests PDF | A page of 8,512 pixels, whole E; too long - |
 | Forget a site on close | Undo within 30 seconds; same site open elsewhere; app closed before the time is up | T `sitesToForgetAreRemembered` for the note; deletion - |
 | Visited links | Never from or for private tabs | T `olderHistoryKeepsWorking` for the lookup; color - |
 | Page error | Try again returns to the address | - |
 | Looking through spaces | Loads only the one you stop at | T `lookingThroughSpacesOpensNothing` |
 | Hide cookie notices | Opens uBlock's own page for the list, so the official build stays as it is; no network leaves the list for later | - |
-| JavaScript off for one site | Redirects between sites, going back, another site in the same tab; not offered in a private tab, which would save it | T `scriptsAndDnsAreRemembered` for the choice; pages - |
+| JavaScript off for one site | Redirects between sites, going back, another site in the same tab; not offered in a private tab, which would save it | T `scriptsAndDnsAreRemembered` for the choice; off for one site, on for another E; redirects between sites and going back - |
 | Private DNS | Hotel sign-in pages and provider down: the phone's own look-up takes over | T `scriptsAndDnsAreRemembered` for the choice; look-ups - |
 
 ## Being questioned

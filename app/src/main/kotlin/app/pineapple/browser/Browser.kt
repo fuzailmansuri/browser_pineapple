@@ -980,11 +980,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
             }
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> = GeckoResult.fromValue(errorPage(uri.orEmpty(), error))
         }
-        // Lets pages show which links have been opened before. Pages themselves can't read it.
+        // Lets pages show which links have been opened before, with or without a tracking code. Pages themselves can't read it.
         if (!tab.info.private) s.historyDelegate = object : GeckoSession.HistoryDelegate {
             override fun onVisited(session: GeckoSession, url: String, last: String?, flags: Int): GeckoResult<Boolean> = GeckoResult.fromValue(flags and GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL != 0)
             override fun getVisited(session: GeckoSession, urls: Array<String>): GeckoResult<BooleanArray> = GeckoResult<BooleanArray>().also { r ->
-                scope.launch { r.complete(withContext(Dispatchers.IO) { runCatching { store.visited(urls) }.getOrDefault(BooleanArray(urls.size)) }) }
+                scope.launch { r.complete(withContext(Dispatchers.IO) { runCatching { val plain = store.visited(urls); val clean = store.visited(Array(urls.size) { Urls.clean(urls[it]) }); BooleanArray(urls.size) { plain[it] || clean[it] } }.getOrDefault(BooleanArray(urls.size)) }) }
             }
         }
         s.translationsSessionDelegate = object : TranslationsController.SessionTranslation.Delegate {
