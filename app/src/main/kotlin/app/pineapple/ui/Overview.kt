@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -35,9 +36,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,15 +82,20 @@ fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDr
     LaunchedEffect(browser.space) { val at = browser.spaces.indexOfFirst { it.id == browser.space }; if (at >= 0 && at != pager.settledPage) pager.animateScrollToPage(at) }
     var editing by remember { mutableStateOf<Space?>(null) }
     var adding by remember { mutableStateOf(false) }
+    // Tabs chosen with a long press. One that closes itself drops out, because only open tabs count.
+    var picked by remember(browser.space) { mutableStateOf(emptySet<String>()) }
+    val chosen = browser.tabs.filter { it.id in picked }
+    val pick = { t: Tab -> picked = if (t.id in picked) picked - t.id else picked + t.id }
+    if (chosen.isNotEmpty()) androidx.activity.compose.BackHandler { picked = emptySet() }
 
     Column(modifier.fillMaxSize().drawBehind { drawRect(frame.value) }.statusBarsPadding().navigationBarsPadding()) {
         val handle = Modifier.draggable(rememberDraggableState(onDrag), Orientation.Vertical, onDragStopped = { onDragEnd(it) })
         Box(handle.fillMaxWidth().height(28.dp), Alignment.Center) { Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))) }
         HorizontalPager(pager, Modifier.weight(1f), key = { browser.spaces[it].id }) { at ->
             val space = browser.spaces.getOrNull(at) ?: return@HorizontalPager
-            SpacePage(browser, space, { editing = space }, onClose)
+            SpacePage(browser, space, { editing = space }, chosen, pick, onClose)
         }
-        Row(handle.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (chosen.isNotEmpty()) ChosenBar(browser, chosen) { picked = emptySet() } else Row(handle.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onSettings) { Icon(Icons.Default.Settings, "Settings") }
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterVertically) {
                 browser.spaces.forEach { s ->
@@ -119,7 +127,7 @@ internal fun Dot(color: Color, on: Boolean, ring: Color) {
 }
 
 @Composable
-private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, onClose: () -> Unit) {
+private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, chosen: List<Tab>, onPick: (Tab) -> Unit, onClose: () -> Unit) {
     val tabs = browser.list(space.id)
     val pinned = tabs.filter { it.info.pinned }
     val today = tabs.filter { !it.info.pinned }
@@ -137,7 +145,7 @@ private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, onClos
         item("favorites", { GridItemSpan(maxLineSpan) }) { FavoriteGrid(browser, space.id, onClose) }
         if (tabs.isEmpty()) item("empty", { GridItemSpan(maxLineSpan) }) { Text("No open tabs. Tap + to start one.", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (pinned.isNotEmpty()) item("pinned", { GridItemSpan(maxLineSpan) }) { Header("Pinned", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 6.dp)) }
-        items(pinned, { it.id }, { GridItemSpan(maxLineSpan) }) { TabRow(browser, it, Modifier.animateItem().swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(it)) }, onClose) }
+        items(pinned, { it.id }, { GridItemSpan(maxLineSpan) }) { TabRow(browser, it, Modifier.animateItem().swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(it)) }, it in chosen, chosen.isNotEmpty(), onPick, onClose) }
         if (today.isNotEmpty()) item("today", { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Header("Today", Modifier.weight(1f))
@@ -145,7 +153,7 @@ private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, onClos
                 TextButton({ browser.clearToday(space.id) }) { Text("Clear all") }
             }
         }
-        items(today, { it.id }) { t -> TabCard(browser, t, Modifier.animateItem().padding(bottom = 10.dp).swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(t)) }, onClose) }
+        items(today, { it.id }) { t -> TabCard(browser, t, Modifier.animateItem().padding(bottom = 10.dp).swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(t)) }, t in chosen, chosen.isNotEmpty(), onPick, onClose) }
     }
 }
 
@@ -157,35 +165,70 @@ fun TidyButton(browser: Browser) {
 }
 
 @Composable
-private fun TabCard(browser: Browser, tab: Tab, modifier: Modifier, onClose: () -> Unit) {
-    val on = tab == browser.current
+private fun TabCard(browser: Browser, tab: Tab, modifier: Modifier, picked: Boolean, picking: Boolean, onPick: (Tab) -> Unit, onClose: () -> Unit) {
+    val on = if (picking) picked else tab == browser.current
     val source = remember { MutableInteractionSource() }
     val shape = morph(source, 24.dp, 14.dp)
-    Surface({ browser.select(tab); onClose() }, modifier.semantics { selected = on }, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null, interactionSource = source) {
+    Surface(
+        modifier.clip(shape).combinedClickable(source, androidx.compose.material3.ripple(), onLongClickLabel = "Choose several", onLongClick = { onPick(tab) }) { if (picking) onPick(tab) else { browser.select(tab); onClose() } }.semantics { selected = on },
+        shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
         Column {
             if (tab.info.private) Veil(Modifier.fillMaxWidth().height(124.dp)) else Preview(tab.info.url, browser.previews[tab.id], browser.icons, Modifier.fillMaxWidth().height(124.dp), 40.dp)
             Row(Modifier.padding(start = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 TabIcon(tab.info, browser.icons, 20.dp)
                 Text(if (tab.info.private) "Private tab" else tab.info.title.ifEmpty { Urls.host(tab.info.url) }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton({ browser.dismiss(listOf(tab)) }) { Icon(Icons.Default.Close, "Close tab", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                CloseOrTick(browser, tab, picked, picking, onPick)
             }
         }
     }
 }
 
+/** A card's cross closes one tab. While choosing, it shows the choice instead, so nothing closes by a slip. */
 @Composable
-private fun TabRow(browser: Browser, tab: Tab, modifier: Modifier, onClose: () -> Unit) {
-    val on = tab == browser.current
+private fun CloseOrTick(browser: Browser, tab: Tab, picked: Boolean, picking: Boolean, onPick: (Tab) -> Unit) {
+    if (!picking) return IconButton({ browser.dismiss(listOf(tab)) }) { Icon(Icons.Default.Close, "Close tab", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.size(48.dp).clickable { onPick(tab) }, Alignment.Center) {
+        Box(Modifier.size(22.dp).clip(CircleShape).then(if (picked) Modifier.background(scheme.primary) else Modifier.border(2.dp, scheme.onSurfaceVariant, CircleShape)), Alignment.Center) {
+            if (picked) Icon(Icons.Default.Check, "Chosen", Modifier.size(16.dp), tint = scheme.onPrimary)
+        }
+    }
+}
+
+/** What can be done with the chosen tabs. Private ones can only be closed. */
+@Composable
+private fun ChosenBar(browser: Browser, chosen: List<Tab>, onDone: () -> Unit) {
+    val open = chosen.filter { !it.info.private }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onDone) { Icon(Icons.Default.Close, "Stop choosing") }
+        Text("${chosen.size} chosen", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+        if (open.isNotEmpty()) {
+            val pin = open.any { !it.info.pinned }
+            IconButton({ browser.pin(open, pin); onDone() }) { Icon(Glyphs.Pin, if (pin) "Pin" else "Unpin") }
+            IconButton({
+                val links = open.joinToString("\n") { Urls.clean(it.info.url) }
+                context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, links), null))
+                onDone()
+            }) { Icon(Icons.Default.Share, "Share links") }
+        }
+        androidx.compose.material3.Button({ browser.dismiss(chosen); onDone() }) { Text("Close") }
+    }
+}
+
+@Composable
+private fun TabRow(browser: Browser, tab: Tab, modifier: Modifier, picked: Boolean, picking: Boolean, onPick: (Tab) -> Unit, onClose: () -> Unit) {
+    val on = if (picking) picked else tab == browser.current
     Row(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(if (on) MaterialTheme.colorScheme.surfaceContainerLow else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable { browser.select(tab); onClose() }.semantics { selected = on }.padding(start = 10.dp),
+            .combinedClickable(onLongClickLabel = "Choose several", onLongClick = { onPick(tab) }) { if (picking) onPick(tab) else { browser.select(tab); onClose() } }.semantics { selected = on }.padding(start = 10.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         TabIcon(tab.info, browser.icons)
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(if (tab.info.private) "Private tab" else tab.info.title.ifEmpty { Urls.host(tab.info.url) }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton({ browser.dismiss(listOf(tab)) }) { Icon(Icons.Default.Close, "Close tab", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        CloseOrTick(browser, tab, picked, picking, onPick)
     }
 }
 

@@ -59,6 +59,7 @@ The interface itself stays black in the emulator, so `E` covers what the engine 
 | Looking through spaces | Loads only the one you stop at | T `lookingThroughSpacesOpensNothing` |
 | Pages opened from Settings or another app | Tab list or Settings open at that moment: both step aside | T `newPagesComeToTheFront` |
 | Links from other apps open in a chosen space | The first address decides, not where a redirect ends; space deleted: the current one is used; says where it opened | T `sitesHaveAHomeSpace` |
+| Select several tabs | Private tabs can only be closed; one undo brings all back; a tab that closes itself drops out; the cross never closes while choosing | T `severalTabsAtOnce`; private and sharing - |
 | Hide cookie notices | Opens uBlock's own page for the list, so the official build stays as it is; no network leaves the list for later | Page and its button E; the list itself, once downloaded - |
 | JavaScript off for one site | Redirects between sites, going back, another site in the same tab; not offered in a private tab, which would save it | T `scriptsAndDnsAreRemembered` for the choice; off for one site, on for another E; redirects between sites and going back - |
 | Private DNS | Hotel sign-in pages and provider down: the phone's own look-up takes over | T `scriptsAndDnsAreRemembered` for the choice; look-ups - |
@@ -68,7 +69,6 @@ The interface itself stays black in the emulator, so `E` covers what the engine 
 | Feature | Decided |
 | --- | --- |
 | Clear when closing | Off at first. Runs at the next start, because Android can stop the app without a word. Leaves pinned tabs, favorites and downloads alone, and says so. |
-| Select several tabs | Private tabs can be closed together but not saved. One undo brings all back. A tab that closes itself leaves the selection. |
 | Whole pages offline | A PDF, only when asked, never by itself, never from a private tab. Clear history deletes them. A page that fails to load offers the copy with its date. |
 | Floating window for any page video | Closes when private tabs lock. Copy-protected video is left alone. The engine marks this as experimental, so it gets a switch. |
 

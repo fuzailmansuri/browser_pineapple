@@ -483,6 +483,21 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Close settings").assertDoesNotExist(); rule.onNodeWithContentDescription("New space").assertDoesNotExist()
     }
 
+    @Test fun severalTabsAtOnce() {
+        val b = browser("3"); show(b); rule.onNodeWithContentDescription("Tabs").performClick(); rule.waitForIdle()
+        fun card(name: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(name, substring = true) and androidx.compose.ui.test.hasClickAction()).let { all -> all[all.fetchSemanticsNodes().lastIndex] }
+        card("The Verge").performTouchInput { down(center); advanceEventTime(900); up() }
+        rule.onNodeWithText("1 chosen").assertExists()
+        card("Pineapple - W").performClick(); rule.onNodeWithText("2 chosen").assertExists(); shot("choosing")
+        // Tapping again lets one go, and the last one ends it.
+        card("The Verge").performClick(); card("Pineapple - W").performClick(); rule.onNodeWithContentDescription("Stop choosing").assertDoesNotExist()
+        card("The Verge").performTouchInput { down(center); advanceEventTime(900); up() }; card("Pineapple - W").performClick()
+        rule.onNodeWithText("Close").performClick(); rule.waitForIdle()
+        assertEquals(setOf("3", "4"), b.tabs.mapTo(HashSet()) { it.id })
+        rule.onNodeWithText("Undo").performClick(); rule.waitForIdle()
+        assertEquals(setOf("1", "2", "3", "4"), b.tabs.mapTo(HashSet()) { it.id })
+    }
+
     @Test fun sitesHaveAHomeSpace() {
         val b = browser("3"); b.chooseHome("github.com", "b"); b.chooseHome("example.org", "gone")
         val again = browser("3")

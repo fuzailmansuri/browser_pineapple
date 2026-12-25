@@ -9,6 +9,8 @@
 - **Closed something by mistake:** tap Undo, or Reopen closed tab in the menu.
 - **Tidy up**, on the start page, closes duplicates and tabs you have finished with. Tabs left alone for a day close by themselves unless pinned.
 
+Hold a tab in the list to choose several, then close, pin or share them together.
+
 ## The search bar
 
 | Type | You get |

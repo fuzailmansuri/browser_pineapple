@@ -184,7 +184,8 @@ pub unsafe extern "system" fn Java_app_pineapple_core_History_remove(_: JNIEnv, 
 /// As for `put`.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn Java_app_pineapple_core_History_rank(mut env: JNIEnv, _: JClass, index: jlong, query: JString, now: jlong, limit: jint) -> jlongArray {
-    let query = env.get_string(&query).map(String::from).unwrap_or_default();
+    // Null leaves the failure for Kotlin to raise. Calling on with one waiting is not allowed.
+    let Ok(query) = env.get_string(&query).map(String::from) else { return std::ptr::null_mut() };
     let ids = unsafe { &*(index as *const Index) }.rank(&query, now, limit.max(0) as usize);
     let Ok(out) = env.new_long_array(ids.len() as jint) else { return std::ptr::null_mut() };
     let _ = env.set_long_array_region(&out, 0, &ids);

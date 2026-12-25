@@ -464,6 +464,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     fun home() { privacy.here = false; current?.session?.setActive(false); current = null; save() }
 
+    fun pin(all: List<Tab>, on: Boolean) { all.forEach { it.info = it.info.copy(pinned = on) }; save() }
     fun togglePin(tab: Tab) { tab.info = tab.info.copy(pinned = !tab.info.pinned); save() }
 
     fun toggleFavorite(tab: Tab) {
