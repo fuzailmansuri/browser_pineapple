@@ -1,5 +1,7 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.net.URI
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
 plugins {
@@ -102,15 +104,54 @@ abstract class BuildRust @Inject constructor(private val exec: ExecOperations) :
         target.get().file("$triple/release/libpineapple.so").asFile.copyTo(out.get().asFile.resolve("${abi.get()}/libpineapple.so"), true)
     }
 }
+val phoneAbi = providers.gradleProperty("abi").orElse("arm64-v8a")
 val buildRust = tasks.register<BuildRust>("buildRust") {
     crate = rootDir.resolve("native")
-    source.from(fileTree(rootDir.resolve("native")) { include("src/**", "Cargo.*") })
+    source.from(fileTree(rootDir.resolve("native")) { include("src/**", "Cargo.*", "rust-toolchain.toml") })
     target = layout.buildDirectory.dir("rust")
     ndk = androidComponents.sdkComponents.ndkDirectory
-    abi = providers.gradleProperty("abi").orElse("arm64-v8a")
+    abi = phoneAbi
     api = 29
 }
-androidComponents { onVariants { it.sources.jniLibs?.addGeneratedSourceDirectory(buildRust, BuildRust::out) } }
+
+/** The same library in Blood, for phones only: see docs/specs/blood-search.md. */
+abstract class BuildBlood @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val source: ConfigurableFileCollection
+    @get:Internal abstract val script: RegularFileProperty
+    @get:Internal abstract val ndk: DirectoryProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun run() { exec.exec {
+        environment("ANDROID_NDK_HOME", ndk.get().asFile.path)
+        commandLine(script.get().asFile.path, "android-arm64", out.get().asFile.resolve("arm64-v8a/libpineapple.so").path)
+    } }
+}
+val buildBlood = tasks.register<BuildBlood>("buildBlood") {
+    source.from(fileTree(rootDir.resolve("native")) { include("blood/src/**", "blood/package.blood", "blood/build.sh", "check.sh") })
+    script = rootDir.resolve("native/blood/build.sh")
+    ndk = androidComponents.sdkComponents.ndkDirectory
+}
+val inBlood = providers.gradleProperty("native").orNull == "blood" && phoneAbi.get() == "arm64-v8a"
+
+/** `History.kt` hides a library that won't load, so a missing one has to stop the build. */
+abstract class CheckNative : DefaultTask() {
+    @get:InputDirectory abstract val apks: DirectoryProperty
+    @get:Input abstract val abi: Property<String>
+
+    @TaskAction
+    fun run() = apks.get().asFile.walk().filter { it.extension == "apk" }.toList().also { check(it.isNotEmpty()) { "No APK was built" } }.forEach { apk ->
+        val found = ZipFile(apk).use { zip -> zip.entries().asSequence().map { it.name }.filter { it.endsWith("/libpineapple.so") }.toList() }
+        check(found == listOf("lib/${abi.get()}/libpineapple.so")) { "${apk.name} should hold one libpineapple.so but has $found" }
+    }
+}
+androidComponents { onVariants { variant ->
+    if (inBlood) variant.sources.jniLibs?.addGeneratedSourceDirectory(buildBlood, BuildBlood::out)
+    else variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRust, BuildRust::out)
+    val name = variant.name.replaceFirstChar { it.uppercase() }
+    val checkNative = tasks.register<CheckNative>("check${name}Native") { apks = variant.artifacts.get(SingleArtifact.APK); abi = phoneAbi }
+    tasks.matching { it.name == "assemble$name" }.configureEach { dependsOn(checkNative) }
+} }
 
 dependencies {
     implementation(project(":core"))
