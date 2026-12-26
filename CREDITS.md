@@ -2,6 +2,8 @@
 
 Pineapple stands on other people's work. This page says whose, and what was taken. The licence texts also ship inside the app, in `assets/licenses/`.
 
+Pineapple's own code is under the [GPL 3.0](LICENSE).
+
 ## Inside the app
 
 | Work | By | Used for | Licence |

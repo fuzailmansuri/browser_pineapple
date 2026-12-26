@@ -30,6 +30,8 @@ enum class Maker(val label: String, val detail: String, val base: String, val ke
 
     /** In the list, where it is one choice among many. */
     val title get() = if (this == OWN) "Another provider or your own" else label
+    /** The model that turns speech into text, for makers who have one of its own. Gemini's ordinary models listen themselves. */
+    val ears get() = when (this) { GROQ -> "whisper-large-v3"; OPENAI -> "gpt-4o-transcribe"; MISTRAL -> "voxtral-mini-latest"; else -> null }
     val responses get() = this == CHATGPT || this == OPENAI
 }
 
@@ -58,6 +60,7 @@ class Safe(context: Context) {
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         prefs.edit().putString("s_$name", Base64.encodeToString(c.iv + c.doFinal(value.toByteArray()), Base64.NO_WRAP)).apply()
     }
+    fun has(name: String) = prefs.contains("s_$name")
     fun text(name: String): String? = prefs.getString(name, null)
     fun put(name: String, value: String?) = prefs.edit().putString(name, value).apply()
 }
@@ -80,13 +83,47 @@ open class Brain(val maker: Maker, val base: String, val model: String, private 
         } finally { c.disconnect(); open = null }
     }
 
+    /** Blocking. What was said in a WAV file. The model given to this brain must be one that hears. */
+    fun hear(wav: ByteArray, words: String = ""): String {
+        if (maker == Maker.GEMINI) return listenTo(wav)
+        val line = "pineapple" + java.util.UUID.randomUUID().toString().replace("-", "")
+        fun field(name: String, value: String) = "--$line\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n"
+        val head = (field("model", model) + (if (words.isEmpty() || maker == Maker.MISTRAL) "" else field("prompt", words)) + "--$line\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n").toByteArray()
+        val tail = "\r\n--$line--\r\n".toByteArray()
+        val c = connect("$base/audio/transcriptions")
+        try {
+            c.requestMethod = "POST"; c.doOutput = true; c.readTimeout = 40_000
+            c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$line")
+            c.setFixedLengthStreamingMode(head.size + wav.size + tail.size)
+            c.outputStream.use { it.write(head); it.write(wav); it.write(tail) }
+            check(c)
+            return JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("text").trim()
+        } finally { c.disconnect(); open = null }
+    }
+
+    private fun listenTo(wav: ByteArray): String {
+        val c = connect("$base/chat/completions")
+        try {
+            c.requestMethod = "POST"; c.doOutput = true; c.readTimeout = 40_000
+            c.setRequestProperty("Content-Type", "application/json")
+            val parts = JSONArray().put(JSONObject().put("type", "text").put("text", app.pineapple.core.Dictation.LISTEN)).put(JSONObject().put("type", "input_audio").put("input_audio", JSONObject().put("data", Base64.encodeToString(wav, Base64.NO_WRAP)).put("format", "wav")))
+            c.outputStream.use { it.write(JSONObject().put("model", model).put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", parts))).toString().toByteArray()) }
+            check(c)
+            return answer(JSONObject(c.inputStream.bufferedReader().use { it.readText() })).trim()
+        } finally { c.disconnect(); open = null }
+    }
+
     internal fun body(system: String, prompt: String): JSONObject {
         fun said(role: String, text: String) = JSONObject().put("role", role).put("content", text)
         return JSONObject().put("model", model).apply {
             when {
                 maker.responses -> put("instructions", system).put("input", JSONArray().put(said("user", prompt))).put("store", false).put("stream", true)
                 maker == Maker.CLAUDE -> put("system", system).put("max_tokens", 2000).put("messages", JSONArray().put(said("user", prompt)))
-                else -> put("messages", JSONArray().put(said("system", system)).put(said("user", prompt))).put("stream", false)
+                else -> {
+                    put("messages", JSONArray().put(said("system", system)).put(said("user", prompt))).put("stream", false)
+                    // OpenRouter sets aside money for the longest answer allowed, and refuses if a small balance can't cover it.
+                    if (maker == Maker.OPENROUTER) put("max_tokens", 4000)
+                }
             }
         }
     }

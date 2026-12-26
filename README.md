@@ -15,7 +15,7 @@ Pineapple runs on GeckoView, the engine of Firefox for Android, so it can carry 
 - **Pilot does it for you.** Say what you want, and it works the pages in front of you with ChatGPT, Claude, Gemini, any OpenAI-compatible provider or your own model. It asks before anything that counts.
 - **Glass, if you like it.** Real refraction of the live page, or calm Material. One switch.
 - **Tor in private tabs**, built in and free.
-- **Nothing about you is collected.** No account, server or analytics. [Privacy](docs/privacy.md) lists every address it contacts.
+- **We collect nothing about you.** No account, server or analytics of ours. Some features ask others, such as search suggestions and a daily check for updates, and can be turned off. [Privacy](docs/privacy.md) lists every address it contacts.
 
 [Using Pineapple](docs/using.md) covers the rest: shortcuts, link previews, reader, translation, downloads, add-ons, moving in from Chrome.
 
@@ -35,7 +35,7 @@ You need the Android SDK (platform 37.2, NDK 29.0.14206865), a JDK and Rust.
     ./gradlew -Pabi=x86_64 :app:assembleRelease   # emulators
     ./gradlew :core:test :app:testDebugUnitTest   # tests; screens land in app/build/screens
 
-Set `PINEAPPLE_KEYSTORE` and `PINEAPPLE_KEYSTORE_PASSWORD` to sign with a release key.
+A release needs `PINEAPPLE_KEYSTORE` and `PINEAPPLE_KEYSTORE_PASSWORD`, and stops without them. `-Punsigned` builds one only to check that it builds.
 
 ## State of the project
 
@@ -77,4 +77,4 @@ YouTube video is fetched signed out, the way its headset app asks. That is outsi
 | nextlib, with FFmpeg and dav1d | GPL 3.0, LGPL 2.1 or later, BSD |
 | jni and memchr (Rust) | jni: MIT or Apache 2.0; memchr: MIT or Unlicense |
 
-Because it bundles uBlock Origin and nextlib, distribute Pineapple under GPL 3.0 terms with its source.
+Pineapple itself is under the [GPL 3.0](LICENSE): share it, change it, and pass on the source. SponsorBlock's data is for non-commercial use only.

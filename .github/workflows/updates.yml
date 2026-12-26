@@ -1,0 +1,27 @@
+name: Engine updates
+# Mozilla fixes security holes in every release. This opens an issue the day a newer engine or uBlock Origin is out.
+on:
+  schedule: [{ cron: "17 5 * * *" }]
+  workflow_dispatch:
+permissions: { contents: read, issues: write }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          set -euo pipefail
+          tell() { # name, ours, newest
+            [ "$2" = "$3" ] && { echo "$1 $2 is the newest"; return; }
+            title="Update $1 to $3"
+            [ -n "$(gh issue list --state all --limit 200 --json title --jq '.[].title' | grep -Fx "$title" || true)" ] && return
+            gh issue create --title "$title" --body "Pineapple has $2. Change it in \`app/build.gradle.kts\`, run the tests and release."
+          }
+          ours=$(grep -oP 'val gecko = "\K[^"]+' app/build.gradle.kts)
+          newest=$(curl -sSf --retry 3 https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/maven-metadata.xml | grep -oP '<release>\K[^<]+')
+          tell GeckoView "$ours" "$newest"
+          ours=$(grep -A1 'register<FetchUblock>' app/build.gradle.kts | grep -oP 'version = "\K[^"]+')
+          newest=$(gh api repos/gorhill/uBlock/releases/latest --jq .tag_name)
+          tell "uBlock Origin" "$ours" "$newest"

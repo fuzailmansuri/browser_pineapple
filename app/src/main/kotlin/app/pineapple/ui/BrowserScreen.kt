@@ -245,8 +245,12 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                 if (!full && !floating) bar()
             }
             if (!full && floating) Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).then(room)) { bar() }
-            browser.pilot.flight?.let { f ->
-                if (!full) PilotBar(f, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).windowInsetsPadding(target).padding(start = 10.dp, end = 10.dp, bottom = 66.dp), browser.pilot::stop, { browser.pilot.wanted = if (f.failed) f.goal else "" }, { browser.copy(it, "Answer") })
+            if (!full) Glow(browser.pilot)
+            LaunchedEffect(full, secret) { if (full || secret) browser.pilot.hush() }
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { browser.pilot.hush() }
+            if (!full) Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).windowInsetsPadding(target).padding(start = 10.dp, end = 10.dp, bottom = if (tab == null) 144.dp else 66.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                browser.pilot.flight?.let { f -> PilotBar(f, Modifier, browser.pilot::stop, { browser.pilot.wanted = if (f.failed) f.goal else "" }, { browser.copy(it, "Answer") }) }
+                if (browser.pilot.live != app.pineapple.pilot.Pilot.Live.OFF) LiveBar(browser.pilot, Modifier)
             }
             if (overviewShown) Overview(
                 browser, Modifier.offset { IntOffset(0, ((1 - overview.value) * height).roundToInt()) },

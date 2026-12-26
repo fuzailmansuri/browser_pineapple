@@ -49,6 +49,6 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
 ## Releasing
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, and the version in `ui/Panels.kt`.
-2. Raise `gecko` there to the newest release. Do this at least every four weeks for security fixes ([versions](https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/maven-metadata.xml)). uBlock Origin's version and checksum sit in the same file.
+2. Raise `gecko` there to the newest release. GitHub opens an issue the day there is one; it holds security fixes, so do it that day ([versions](https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/maven-metadata.xml)). uBlock Origin's version and checksum sit in the same file.
 3. Run the tests, then build with `PINEAPPLE_KEYSTORE` and `PINEAPPLE_KEYSTORE_PASSWORD` set.
 4. Try the release build on a real phone. HDR and brightness can't be judged on an emulator.

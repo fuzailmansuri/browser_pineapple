@@ -24,8 +24,23 @@ class Found(val url: String, val title: String, val snippet: String)
 class Store(private val context: Context) {
     private val file = AtomicFile(File(context.filesDir, "tabs.json"))
 
-    fun load(): Saved? = runCatching {
-        val o = JSONObject(String(file.readFully()))
+    /** The last list that was read without trouble. */
+    private val spare = File(context.filesDir, "tabs.last.json")
+    /** Set when the open tabs couldn't be read and older ones were used, or none. */
+    var damaged = false
+        private set
+
+    /** A damaged file is put aside, never written over, and the last good one is used. */
+    fun load(): Saved? {
+        if (!file.baseFile.exists() && !spare.exists()) return null
+        read { file.readFully() }?.let { s -> runCatching { file.baseFile.copyTo(spare, true) }; return s }
+        damaged = true
+        runCatching { if (file.baseFile.exists()) file.baseFile.copyTo(File(context.filesDir, "tabs.damaged.json"), true) }
+        return read { spare.readBytes() }
+    }
+
+    private fun read(bytes: () -> ByteArray): Saved? = runCatching {
+        val o = JSONObject(String(bytes()))
         val states = HashMap<String, String>()
         Saved(
             o.getJSONArray("spaces").objects().map { Space(it.getString("id"), it.getString("name"), it.getInt("color"), it.optBoolean("own")) },

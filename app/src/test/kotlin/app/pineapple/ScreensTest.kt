@@ -235,7 +235,7 @@ class ScreensTest {
 
     /** A real answer from YouTube, parsed the way the player will. */
     @Test fun youTubeAnswerBecomesAnHdrManifest() {
-        val file = File(System.getenv("YT_FIXTURE") ?: return)
+        val file = File(System.getenv("YT_FIXTURE").also { org.junit.Assume.assumeNotNull("Needs a saved YouTube answer in YT_FIXTURE", it) }!!)
         val p = app.pineapple.hdr.YouTubeClient.parse(org.json.JSONObject(file.readText()))
         org.junit.Assert.assertTrue(p.hdr)
         val m = androidx.media3.exoplayer.dash.manifest.DashManifestParser().parse(android.net.Uri.EMPTY, p.manifest!!.byteInputStream())
@@ -458,7 +458,7 @@ class ScreensTest {
     }
 
     @Test fun youTubeDownloads() {
-        val file = File(System.getenv("YT_FIXTURE") ?: return)
+        val file = File(System.getenv("YT_FIXTURE").also { org.junit.Assume.assumeNotNull("Needs a saved YouTube answer in YT_FIXTURE", it) }!!)
         val c = app.pineapple.hdr.Saving.choices(app.pineapple.hdr.YouTubeClient.parse(org.json.JSONObject(file.readText())))
         println(c.joinToString("\n") { "SAVE ${it.label} ${it.type}" })
         org.junit.Assert.assertTrue(c.first().label.startsWith("2160p60 HDR") && c.any { it.type == "video/mp4" } && c.last().type == "audio/mp4")
@@ -613,6 +613,98 @@ class ScreensTest {
     @Test fun pilotSetup() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; shot("pilot-setup"); rule.onNodeWithText("Claude").performClick(); rule.onNodeWithText("Get a key").assertExists(); shot("pilot-key") }
 
     @Test fun pilotProvider() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; rule.onNodeWithText("Another provider or your own").performScrollTo().performClick(); rule.onNodeWithText("Claude").assertDoesNotExist(); rule.onNodeWithText("Address").assertExists(); shot("pilot-provider") }
+
+    @Test fun voiceKeyLeavesTheThinkerAlone() {
+        val prefs = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("pilot", 0)
+        prefs.edit().putString("maker", "CLAUDE").putString("model_CLAUDE", "m").commit()
+        try {
+            val b = browser("3"); assertNull(b.pilot.hearer)
+            rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }
+            rule.onNodeWithText("your phone's own recognizer", substring = true).assertExists()
+            rule.onNodeWithText("Claude").performClick(); shot("pilot-voice")
+            rule.onNodeWithText("Hear me better").performScrollTo().performClick(); rule.onNodeWithText("Groq API key").assertExists()
+            assertEquals(app.pineapple.pilot.Maker.CLAUDE, b.pilot.maker)
+            // A key kept from before is found again.
+            prefs.edit().putString("s_GROQ", "x").commit(); val c = browser("3")
+            assertEquals(app.pineapple.pilot.Maker.GROQ, c.pilot.hearer); assertEquals(app.pineapple.pilot.Maker.CLAUDE, c.pilot.maker)
+        } finally { prefs.edit().clear().commit() }
+    }
+
+    /** A model at home that tidies speech and then takes the steps it is given. */
+    private fun live(said: List<String>, vararg steps: String, look: (Browser) -> Unit) {
+        val prefs = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("pilot", 0)
+        java.net.ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1")).use { s ->
+            val left = ArrayDeque(steps.toList())
+            kotlin.concurrent.thread(isDaemon = true) { runCatching { while (true) s.accept().use { c ->
+                val i = java.io.DataInputStream(c.getInputStream()); val h = StringBuilder(); while (!h.endsWith("\r\n\r\n")) h.append(i.readByte().toInt().toChar())
+                val b = ByteArray(Regex("(?i)content-length: (\\d+)").find(h)!!.groupValues[1].toInt()); i.readFully(b)
+                val m = org.json.JSONObject(String(b)).getJSONArray("messages"); val user = m.getJSONObject(1).getString("content")
+                val reply = if (user.startsWith("GOAL")) left.removeFirst() else user
+                val r = org.json.JSONObject().put("choices", org.json.JSONArray().put(org.json.JSONObject().put("message", org.json.JSONObject().put("content", reply)))).toString().toByteArray()
+                c.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${r.size}\r\nConnection: close\r\n\r\n".toByteArray() + r)
+            } } }
+            prefs.edit().putString("maker", "OWN").putString("model_OWN", "m").putString("own", "http://127.0.0.1:${s.localPort}/v1").commit()
+            try {
+                val b = browser(null)
+                b.host = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(app.pineapple.browser.Host::class.java)) { _, m, args -> if (m.name == "requestPermissions") { @Suppress("UNCHECKED_CAST") (args!![1] as (Boolean) -> Unit)(true) }; null } as app.pineapple.browser.Host
+                val words = ArrayDeque(said)
+                b.pilot.hearing = { words.removeFirstOrNull()?.let { listOf(it) } ?: kotlinx.coroutines.awaitCancellation() }
+                look(b)
+            } finally { prefs.edit().clear().commit() }
+        }
+    }
+    private fun until(why: () -> String = { "" }, what: () -> Boolean) { val end = System.currentTimeMillis() + 12_000; while (!what() && System.currentTimeMillis() < end) { Thread.sleep(15); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(40)); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; assertTrue(why(), what()) }
+
+    @Test fun damagedTabsComeBack() {
+        val c = org.robolectric.RuntimeEnvironment.getApplication(); val dir = c.filesDir
+        val names = listOf("tabs.json", "tabs.last.json", "tabs.damaged.json"); names.forEach { File(dir, it).delete() }
+        fun saved(url: String) = app.pineapple.browser.Saved(listOf(app.pineapple.core.Space("s", "Home", 0)), listOf(app.pineapple.core.TabInfo("t", "s", url, "T", false, false, 1)), emptyMap(), "s", "t", emptyMap())
+        try {
+            app.pineapple.browser.Store(c).run { assertNull(load()); assertTrue(!damaged); save(saved("https://a.example/")) }
+            app.pineapple.browser.Store(c).run { assertEquals("https://a.example/", load()!!.tabs[0].url) }
+            File(dir, "tabs.json").writeText("{\"spaces\":[{\"id\"")
+            app.pineapple.browser.Store(c).run { assertEquals("https://a.example/", load()!!.tabs[0].url); assertTrue(damaged) }
+            assertEquals("{\"spaces\":[{\"id\"", File(dir, "tabs.damaged.json").readText())
+        } finally { names.forEach { File(dir, it).delete() } }
+    }
+
+    @Test fun handsFreeRunsUntilToldToStop() = live(listOf("Thank you.", "what is two plus two", "and three more", "Stop listening."), "{\"act\":\"done\",\"text\":\"Four\"}", "{\"act\":\"done\",\"text\":\"Seven\"}") { b ->
+        b.pilot.goLive(); assertTrue(b.pilot.live != app.pineapple.pilot.Pilot.Live.OFF)
+        val now = { "${b.pilot.live} ${b.pilot.flight?.goal} ${b.pilot.flight?.steps?.toList()} ${b.pilot.flight?.result} ${b.pilot.flight?.question?.text} ${b.notice}" }; until(now) { b.pilot.flight?.result == "Four" }; assertTrue(b.pilot.live != app.pineapple.pilot.Pilot.Live.OFF)
+        until(now) { b.pilot.flight?.result == "Seven" }; until(now) { b.pilot.live == app.pineapple.pilot.Pilot.Live.OFF }
+        assertEquals("Seven", b.pilot.flight?.result); assertEquals(listOf("and three more", "what is two plus two"), b.pilot.recent.toList())
+    }
+
+    @Test fun handsFreeCantAgreeToAnything() = live(listOf("open the bank", "yes", "allow", "yes"), "{\"act\":\"open\",\"text\":\"https://strange.example/\"}") { b ->
+        b.pilot.goLive(); until { b.pilot.flight?.question != null }
+        repeat(20) { Thread.sleep(10); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)) }
+        assertEquals(app.pineapple.pilot.Question.Kind.ALLOW, b.pilot.flight?.question?.kind); assertEquals(app.pineapple.pilot.Pilot.Live.WORKING, b.pilot.live)
+        b.pilot.hush(); assertEquals(app.pineapple.pilot.Pilot.Live.OFF, b.pilot.live); b.pilot.stop()
+    }
+
+    @Test fun handsFreeShows() = live(emptyList()) { b -> show(b); rule.runOnIdle { b.pilot.goLive() }; rule.onNodeWithText("Listening").assertExists(); shot("pilot-live"); rule.onNodeWithText("Turn off").performClick(); rule.waitForIdle(); assertEquals(app.pineapple.pilot.Pilot.Live.OFF, b.pilot.live); rule.onNodeWithText("Turn off").assertDoesNotExist() }
+
+    @Test fun speakingNeverStartsAFlight() {
+        val prefs = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("pilot", 0)
+        prefs.edit().putString("maker", "GROQ").putString("model_GROQ", "m").commit()
+        try {
+            val b = browser("3")
+            var allow: ((Boolean) -> Unit)? = null
+            b.host = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(app.pineapple.browser.Host::class.java)) { _, m, args ->
+                if (m.name == "requestPermissions") { @Suppress("UNCHECKED_CAST") (args!![1] as (Boolean) -> Unit).let { allow = it } }; null
+            } as app.pineapple.browser.Host
+            rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }
+            shot("pilot-groq")
+            rule.onNodeWithContentDescription("Speak").performClick(); rule.runOnIdle { allow!!(false) }
+            rule.onNodeWithText("Allow the microphone", substring = true).assertExists()
+            // The test phone's microphone hears only silence.
+            rule.onNodeWithContentDescription("Speak").performClick(); rule.runOnIdle { allow!!(true) }
+            val end = System.currentTimeMillis() + 8000; while (b.pilot.hears != app.pineapple.pilot.Pilot.Hears.NOTHING && System.currentTimeMillis() < end) { Thread.sleep(20); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+            assertEquals("Nothing was heard. Tap the microphone and try again", b.pilot.unheard)
+            rule.onNodeWithText("Nothing was heard", substring = true).assertExists(); shot("pilot-unheard")
+            assertEquals(app.pineapple.pilot.Pilot.Hears.NOTHING, b.pilot.hears); assertNull(b.pilot.flight)
+        } finally { prefs.edit().clear().commit() }
+    }
 
     @Test fun pilotFreeKey() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; rule.onNodeWithText("Watch a practice flight").assertExists(); rule.onNodeWithText("Gemini").performClick(); shot("pilot-free") }
 

@@ -161,6 +161,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     init {
         val saved = store.load()
+        if (store.damaged) scope.launch { notice = if (saved == null) "Your open tabs couldn't be read. The file is kept, in case it can be repaired" else "Your open tabs couldn't be read, so the ones from last time are back" }
         if (saved == null || saved.spaces.isEmpty()) {
             spaces.add(Space(newId(), "Personal", 0))
             favorites[spaces[0].id] = STARTERS

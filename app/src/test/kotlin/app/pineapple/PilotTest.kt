@@ -76,6 +76,29 @@ class PilotTest {
 
     @Test fun aShortLimitIsWaitedOut() { assertEquals(13, Brain.pause("12", "")); assertEquals(21, Brain.pause(null, "Please retry in 19.4s.")); assertEquals(35, Brain.pause(null, "\"retryDelay\": \"34s\"")); assertEquals(16, Brain.pause(null, "")) }
 
+    @Test fun recordingIsSentOnceAndRead() {
+        val sound = app.pineapple.pilot.Ears.wav(ByteArray(3200) { (it % 7).toByte() })
+        assertEquals(3244, sound.size); assertEquals("RIFF", String(sound, 0, 4)); assertEquals("WAVE", String(sound, 8, 4))
+        java.net.ServerSocket(0, 4, java.net.InetAddress.getByName("127.0.0.1")).use { s ->
+            var head = ""; var body = ByteArray(0)
+            val t = kotlin.concurrent.thread {
+                s.accept().use { c ->
+                    val i = java.io.DataInputStream(c.getInputStream()); val h = StringBuilder()
+                    while (!h.endsWith("\r\n\r\n")) h.append(i.readByte().toInt().toChar())
+                    head = h.toString(); body = ByteArray(Regex("(?i)content-length: (\\d+)").find(head)!!.groupValues[1].toInt()); i.readFully(body)
+                    val r = "{\"text\":\" Find a kettle. \"}"
+                    c.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${r.length}\r\nConnection: close\r\n\r\n$r".toByteArray())
+                }
+            }
+            assertEquals("Find a kettle.", Brain(Maker.GROQ, "http://127.0.0.1:${s.localPort}/v1", Maker.GROQ.ears!!) { "secret" }.hear(sound, "Flipkart, ₹1,500")); t.join()
+            assertTrue(head.startsWith("POST /v1/audio/transcriptions ")); assertTrue(head.contains("Authorization: Bearer secret"))
+            val line = Regex("boundary=(\\S+)").find(head)!!.groupValues[1]; val said = String(body, Charsets.ISO_8859_1)
+            assertTrue(said.contains("name=\"model\"\r\n\r\nwhisper-large-v3\r\n--$line\r\n")); assertTrue(said.endsWith("\r\n--$line--\r\n"))
+            assertTrue(String(body).contains("name=\"prompt\"\r\n\r\nFlipkart, ₹1,500\r\n"))
+            assertTrue(said.contains("filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n" + String(sound, Charsets.ISO_8859_1) + "\r\n--$line--"))
+        }
+    }
+
     @Test fun keysStayHome() {
         val e = assertThrows(BrainError::class.java) { Brain(Maker.OWN, "http://192.168.1.4:1234/v1", "m") { "key" }.models() }
         assertTrue(e.message!!.contains("not sent"))

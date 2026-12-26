@@ -107,6 +107,17 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | Sheets slide over one blurred picture | Pulled past their place; dark glass over a white page | E |
 | Pilot doesn't wait 0.45 s once a new page is loading | A step that opens nothing still gets the wait | E: practice flight |
 
+## New in 0.12.0
+
+| Feature | Edge cases | Checked by |
+| --- | --- | --- |
+| Speaking to Pilot, heard by Whisper on the connected provider (Groq, OpenAI, Mistral), by Gemini itself, or through a key only for voice | Silence is never sent; stops by itself after a pause, at 60 seconds, or when the app is left; no microphone permission; provider down or out of quota. Not in private tabs. Nothing is saved | T `silenceIsNeverSent`, `aPauseEndsIt`, `recordingIsSentOnceAndRead`; a real microphone and a real provider - |
+| What the phone's recognizer heard is corrected by the chosen model | The model answers instead of tidying, adds or drops too much, or fails: the words stay as heard | T `tidyingCantChangeTheRequest` |
+| A speech model hears words it knows | It is given names common in the phone's country. Groq's second speech model takes over at the first one's limit | A name from nowhere near may still be misheard | T `aSpeechModelsWordsAreKept`; checked against Groq with synthetic English and Hindi speech, some with noise, and three recordings of Hindi speakers |
+| Any other provider: the phone's recognizer gives five guesses and the chosen model decides | No recognizer on the phone: says how to add one | T `tidyingCantChangeTheRequest`, `voiceKeyLeavesTheThinkerAlone` |
+| Hands-free: once on, Pilot listens, works, answers aloud and listens again | A glow and a Turn off button show for as long as it is on. Goes off by itself in private tabs, in full screen, when the app is left, after 5 minutes of silence, or when told to stop. Buying, sending and deleting still need a tap, so a voice from a video can't agree to them. Doesn't listen while it speaks or works | T `handsFreeRunsUntilToldToStop`, `handsFreeCantAgreeToAnything`, `tellingItToStop`; other people talking nearby can start something harmless - |
+| Spoken words land in the box to be checked | Nothing starts until Fly is tapped | T `speakingNeverStartsAFlight` |
+
 ## Next, already questioned
 
 | Feature | Decided |

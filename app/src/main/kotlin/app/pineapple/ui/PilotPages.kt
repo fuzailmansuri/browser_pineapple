@@ -1,9 +1,17 @@
 package app.pineapple.ui
 
-import android.content.Intent
-import android.speech.RecognizerIntent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -87,23 +95,37 @@ fun PilotContent(pilot: Pilot, words: String, onPage: Boolean, open: (String) ->
     if (pilot.ready && !setting) Goal(pilot, words, onPage, onClose) else Setup(pilot, { onClose(); open(it) }, { onClose(); pilot.signIn() }, { onClose(); pilot.rehearse() }) { setting = false }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Goal(pilot: Pilot, words: String, onPage: Boolean, onClose: () -> Unit) {
     var text by remember { mutableStateOf(words) }
-    fun go(goal: String, aloud: Boolean = false) { if (goal.isBlank()) return; onClose(); pilot.start(goal, aloud) }
-    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { go(it, true) } }
-    var silent by remember { mutableStateOf(false) }
+    // Someone who spoke gets a spoken answer.
+    var spoken by remember { mutableStateOf(false) }
+    fun go(goal: String, aloud: Boolean = spoken) { if (goal.isBlank()) return; onClose(); pilot.start(goal, aloud) }
+    val glow = MaterialTheme.colorScheme.primaryContainer
+    val hears = pilot.hears
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { pilot.deafen() } }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { pilot.deafen() }
+    // What was heard is added to what is already there, and waits to be checked.
+    fun listen() { val before = text.trim(); pilot.listen { text = if (before.isEmpty()) it else "$before $it"; spoken = true } }
     OutlinedTextField(
-        text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Find a quiet hotel in Goa under ₹4,000") }, shape = MaterialTheme.shapes.extraLarge, maxLines = 5,
+        text, { text = it }, Modifier.fillMaxWidth(), readOnly = hears != Pilot.Hears.NOTHING, placeholder = { Text(when (hears) { Pilot.Hears.LISTENING -> "Listening. Stops when you do"; Pilot.Hears.WRITING -> "Writing it down"; else -> "Find a quiet hotel in Goa under ₹4,000" }) }, shape = MaterialTheme.shapes.extraLarge, maxLines = 5,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go(text) }),
         trailingIcon = {
-            if (text.isBlank() && !silent) IconButton({ runCatching { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }.onFailure { silent = true } }) { Icon(Glyphs.Mic, "Speak") }
+            when {
+                hears == Pilot.Hears.WRITING -> LoadingIndicator(Modifier.size(32.dp))
+                hears == Pilot.Hears.LISTENING -> IconButton(pilot::heard, Modifier.drawBehind { drawCircle(glow, size.minDimension / 2 * (0.75f + 0.45f * pilot.level)) }) { Icon(Icons.Default.Check, "Finish speaking") }
+                else -> IconButton(::listen) { Icon(Glyphs.Mic, "Speak") }
+            }
         },
     )
-    Button({ go(text) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank()) { Text("Fly") }
+    pilot.unheard?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+    Button({ go(text) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank() && hears == Pilot.Hears.NOTHING) { Text("Fly") }
+    if (pilot.live == Pilot.Live.OFF) FilledTonalButton({ onClose(); pilot.goLive() }, Modifier.fillMaxWidth(), enabled = hears == Pilot.Hears.NOTHING) { Icon(Glyphs.Mic, null, Modifier.size(20.dp)); Text("Talk hands-free", Modifier.padding(start = 8.dp)) }
+    else OutlinedButton(pilot::hush, Modifier.fillMaxWidth()) { Text("Turn off hands-free") }
     val ideas = (if (onPage) listOf("Sum up this page in five points", "What is the catch here?") else emptyList()) + pilot.recent.filter { it != words }.take(3)
-    if (ideas.isNotEmpty()) Group(if (onPage) "Try" else "Again") { ideas.forEach { Line(it, onClick = { go(it) }) } }
-    Text("${pilot.maker!!.label} gets your request and the text of the pages Pilot works on. It asks before it buys, sends or deletes, and leaves passwords and cards to you. It can make mistakes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (ideas.isNotEmpty()) Group(if (onPage) "Try" else "Again") { ideas.forEach { Line(it, onClick = { go(it, false) }) } }
+    Text("${pilot.maker!!.label} gets your request and the text of the pages Pilot works on. ${pilot.hearer?.let { "When you speak, ${it.label} gets the recording." } ?: "When you speak, your phone's own recognizer listens."} It asks before it buys, sends or deletes, and leaves passwords and cards to you. It can make mistakes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -116,11 +138,14 @@ private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, rehe
     val had = remember { pilot.maker to pilot.model }
     LaunchedEffect(pilot.maker, pilot.busy) { if (!pilot.busy && pilot.maker != null && pilot.maker == picked && pilot.trouble == null && had.first != pilot.maker && pilot.ready) { pilot.getting = null; onDone() } }
     LaunchedEffect(Unit) { pilot.trouble = null; pilot.loadModels() }
+    // The key being pasted is only for hearing.
+    var voice by remember { mutableStateOf(false) }
+    LaunchedEffect(pilot.hearer) { if (voice && pilot.hearer != null) { voice = false; picked = null } }
     if (picked == null) Group("Try it without an account") { Line("Watch a practice flight", "Pilot shops for a kettle in a made-up shop on your phone", rehearse, Symbol(Glyphs.Pilot)) }
     Group(if (picked == null) "Use it for real" else null) {
         // Once one is picked the rest step aside, so its key field is right there.
         Maker.entries.filter { picked == null || it == picked }.forEach { m ->
-            Line(m.title, m.detail, { if (m == Maker.CHATGPT) { if (pilot.maker != m) signIn() } else { picked = if (picked == m) null else m; key = ""; pilot.trouble = null } }, on = pilot.maker == m) { if (pilot.maker == m) Icon(Icons.Default.Check, "In use", tint = MaterialTheme.colorScheme.primary) }
+            Line(m.title, m.detail, { if (m == Maker.CHATGPT) { if (pilot.maker != m) signIn() } else { picked = if (picked == m) null else m; voice = false; key = ""; pilot.trouble = null } }, on = pilot.maker == m) { if (pilot.maker == m) Icon(Icons.Default.Check, "In use", tint = MaterialTheme.colorScheme.primary) }
         }
     }
     val m = picked
@@ -129,12 +154,17 @@ private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, rehe
         if (m == Maker.OWN) OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Address") }, supportingText = { Text("For a provider, what its docs call the base URL") }, singleLine = true, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
         OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text(if (m == Maker.OWN) "Key, if it needs one" else "${m.label.removeSuffix(" key")} API key") }, singleLine = true, trailingIcon = { TextButton({ clipboard?.primaryClip?.getItemAt(0)?.text?.let { key = it.toString().trim() } }) { Text("Paste") } }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button({ pilot.useKey(m, key, address) }, enabled = !pilot.busy) { Text("Connect") }
+            Button({ if (voice) pilot.useVoiceKey(m, key) else pilot.useKey(m, key, address) }, enabled = !pilot.busy) { Text("Connect") }
             if (m.keys.isNotEmpty()) TextButton({ pilot.getting = m; open(m.keys) }) { Text(if (m == Maker.GEMINI) "Get a free key" else "Get a key") }
             if (pilot.busy) LoadingIndicator(Modifier.size(32.dp))
         }
         pilot.trouble?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
         Text("Kept on this phone, locked by its secure hardware.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (pilot.maker != null && picked == null) Group("Voice", if (pilot.hearer == null) "Your phone's recognizer listens now, and ${pilot.maker!!.label} corrects it." else null) {
+        val h = pilot.hearer
+        if (h == null) Line("Hear me better", "Add a free Groq key, used only to turn speech into text", { picked = Maker.GROQ; voice = true; key = ""; pilot.trouble = null }, Symbol(Glyphs.Mic))
+        else Line("${h.label} hears you", if (h == pilot.maker) "The same key as for thinking" else "Only for turning speech into text", leading = Symbol(Glyphs.Mic)) { if (h != pilot.maker) TextButton(pilot::forgetVoiceKey) { Text("Forget key") } }
     }
     if (pilot.maker != null) {
         var find by remember(pilot.maker) { mutableStateOf("") }
@@ -143,6 +173,38 @@ private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, rehe
         val shown = (listOfNotNull(pilot.model) + found).distinct().take(12)
         if (shown.isNotEmpty() || find.isNotBlank()) Group("Model") { if (found.isEmpty() && find.isNotBlank()) Line("Use “${find.trim()}”", onClick = { pilot.choose(find.trim()); find = "" }); shown.forEach { id -> Line(id, onClick = { pilot.choose(id) }, on = pilot.model == id) { if (pilot.model == id) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } } }
         TextButton({ pilot.disconnect() }) { Text(if (pilot.maker == Maker.CHATGPT) "Sign out of ChatGPT" else "Forget this key", color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** Light along the edges of the screen for as long as the microphone may be on. It brightens with the voice. */
+@Composable
+fun Glow(pilot: Pilot) {
+    // Next to the theme's color and at full strength: the color itself is too dark to look like light, and would vanish on its own background.
+    val base = MaterialTheme.colorScheme.primary
+    val color = remember(base) { val h = FloatArray(3); android.graphics.Color.colorToHSV(base.toArgb(), h); Color.hsv((h[0] + 338f) % 360f, 0.8f, 1f) }
+    val bright by animateFloatAsState(when (pilot.live) { Pilot.Live.OFF -> 0f; Pilot.Live.LISTENING -> 0.6f + 0.4f * pilot.level; else -> 0.35f }, spring(1f, 300f), label = "glow")
+    val gone by remember { derivedStateOf { bright == 0f } }
+    if (gone) return
+    // Drawn once; only its strength changes.
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = bright }.drawBehind {
+        val w = 28.dp.toPx(); val on = color.copy(alpha = 0.9f); val off = color.copy(alpha = 0f)
+        drawRect(Brush.verticalGradient(listOf(on, off), 0f, w), size = Size(size.width, w))
+        drawRect(Brush.verticalGradient(listOf(off, on), size.height - w, size.height), Offset(0f, size.height - w), Size(size.width, w))
+        drawRect(Brush.horizontalGradient(listOf(on, off), 0f, w), size = Size(w, size.height))
+        drawRect(Brush.horizontalGradient(listOf(off, on), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height))
+    })
+}
+
+/** Says that hands-free is on, and turns it off. */
+@Composable
+fun LiveBar(pilot: Pilot, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Pane(modifier.appear(), 28f, lift = 12.dp) {
+        Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).drawBehind { drawCircle(scheme.primaryContainer, size.minDimension / 2 * (0.8f + 0.35f * pilot.level)) }, Alignment.Center) { Icon(Glyphs.Mic, null, Modifier.size(18.dp), scheme.onPrimaryContainer) }
+            Text(pilot.live.label, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyLarge)
+            Button(pilot::hush) { Text("Turn off") }
+        }
     }
 }
 

@@ -46,6 +46,10 @@ Each has its own cookies, so signing in on one tells the others nothing. They lo
 
 Open the menu, tap **Pilot**, and say what you want done: "find a quiet hotel in Goa under 4,000 and open it", "what is the catch here?". A pointer shows every tap, and Stop is always on screen.
 
+You can also tap the microphone and speak. Groq, OpenAI, Mistral and Gemini hear you themselves. With any other provider your phone listens, or add a free Groq key only for voice under **Hear me better**. If your phone listened, the model you chose then corrects misheard words. The text waits in the box until you tap Fly.
+
+**Talk hands-free** keeps listening: say something, Pilot does it, answers aloud and listens again. The edges of the screen glow and a **Turn off** button stays in view the whole time. You can also say "stop listening". It turns off by itself in private tabs, in full screen, when you leave the app and after five quiet minutes. Buying, sending and deleting still wait for your tap.
+
 It asks before it buys, sends, publishes, deletes, agrees to something, or opens a site you never mentioned. Passwords and cards stay yours to fill in. It reaches only this browser, and not private tabs. It can make mistakes.
 
 Connect one of these first:

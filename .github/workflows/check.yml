@@ -1,0 +1,31 @@
+name: Check
+on:
+  push: { branches: [main, next] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "check-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: rustup target add aarch64-linux-android
+      - run: ./gradlew :core:test :app:testDebugUnitTest --continue --console=plain
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: reports, path: "*/build/reports" }
+  # The release is shrunk, which can break what the tests pass. No key here, so nobody can install it by mistake.
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: rustup target add aarch64-linux-android
+      - run: ./gradlew :app:assembleRelease -Punsigned --console=plain

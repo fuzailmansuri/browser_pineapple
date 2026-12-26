@@ -17,8 +17,8 @@ android {
         applicationId = "app.pineapple"
         minSdk = 29
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.11.1"
+        versionCode = 19
+        versionName = "0.12.0"
     }
     // One engine binary per APK: -Pabi=x86_64 builds for emulators.
     val abi = providers.gradleProperty("abi").getOrElse("arm64-v8a")
@@ -40,7 +40,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
     buildFeatures { compose = true }
@@ -53,6 +53,13 @@ android {
         noCompress += "ja"
     }
     testOptions { unitTests { isIncludeAndroidResources = true } }
+}
+
+// Android only updates an app signed with the same key, so a release with any other key would strand everyone who installs it.
+val signed = System.getenv("PINEAPPLE_KEYSTORE") != null && System.getenv("PINEAPPLE_KEYSTORE_PASSWORD") != null
+val tryout = providers.gradleProperty("unsigned").isPresent
+tasks.matching { it.name == "packageRelease" }.configureEach {
+    doFirst { check(signed || tryout) { "Set PINEAPPLE_KEYSTORE and PINEAPPLE_KEYSTORE_PASSWORD to sign the release, or pass -Punsigned to build one that can't be installed" } }
 }
 
 /** Downloads the official signed uBlock Origin build and unpacks it as a bundled extension. */
