@@ -614,6 +614,19 @@ class ScreensTest {
 
     @Test fun pilotProvider() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; rule.onNodeWithText("Another provider or your own").performScrollTo().performClick(); rule.onNodeWithText("Claude").assertDoesNotExist(); rule.onNodeWithText("Address").assertExists(); shot("pilot-provider") }
 
+    @Test fun damagedVoiceIsThrownAway() {
+        val c = org.robolectric.RuntimeEnvironment.getApplication(); val before = app.pineapple.pilot.Whisper.from
+        java.net.ServerSocket(0, 4, java.net.InetAddress.getByName("127.0.0.1")).use { s ->
+            kotlin.concurrent.thread(isDaemon = true) { runCatching { while (true) s.accept().use { x -> val i = x.getInputStream().bufferedReader(); while (i.readLine().isNotEmpty()) Unit; x.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nwrong".toByteArray()) } } }
+            try {
+                app.pineapple.pilot.Whisper.from = "http://127.0.0.1:${s.localPort}/"
+                val w = app.pineapple.pilot.Whisper(c, CoroutineScope(Dispatchers.Main)); w.download()
+                until { w.arrived == null }
+                assertEquals("The download was damaged. Try again", w.trouble); assertTrue(!w.ready); assertTrue(c.noBackupFilesDir.listFiles().orEmpty().none { "whisper" in it.name })
+            } finally { app.pineapple.pilot.Whisper.from = before }
+        }
+    }
+
     @Test fun voiceKeyLeavesTheThinkerAlone() {
         val prefs = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("pilot", 0)
         prefs.edit().putString("maker", "CLAUDE").putString("model_CLAUDE", "m").commit()
@@ -622,7 +635,7 @@ class ScreensTest {
             rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }
             rule.onNodeWithText("your phone's own recognizer", substring = true).assertExists()
             rule.onNodeWithText("Claude").performClick(); shot("pilot-voice")
-            rule.onNodeWithText("Hear me better").performScrollTo().performClick(); rule.onNodeWithText("Groq API key").assertExists()
+            rule.onNodeWithText("Hear me on this phone").assertExists(); rule.onNodeWithText("Hear me with Groq").performScrollTo().performClick(); rule.onNodeWithText("Groq API key").assertExists()
             assertEquals(app.pineapple.pilot.Maker.CLAUDE, b.pilot.maker)
             // A key kept from before is found again.
             prefs.edit().putString("s_GROQ", "x").commit(); val c = browser("3")

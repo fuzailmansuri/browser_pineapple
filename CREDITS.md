@@ -16,6 +16,8 @@ Pineapple's own code is under the [GPL 3.0](LICENSE).
 | [nextlib](https://github.com/anilbeesetti/nextlib) | Anil Kumar Beesetti | Software video and sound decoders | GPL 3.0 |
 | [FFmpeg](https://ffmpeg.org) and [dav1d](https://code.videolan.org/videolan/dav1d), inside nextlib | The FFmpeg and VideoLAN projects | The decoding itself | LGPL 2.1 or later, BSD 2-Clause |
 | [jni-rs](https://github.com/jni-rs/jni-rs) | Prevoty, Inc. and contributors | Joining Rust to Android | MIT or Apache 2.0 |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | Georgi Gerganov and the ggml authors | Turning speech into text on the phone | MIT |
+| [Whisper](https://github.com/openai/whisper) base, made smaller by the whisper.cpp project | OpenAI | The model for it. Not in the app: downloaded only by those who ask | MIT |
 | [memchr](https://github.com/BurntSushi/memchr) | Andrew Gallant | Fast text search in history | MIT or Unlicense |
 
 ## Written after someone else's work
@@ -24,6 +26,8 @@ Pineapple's own code is under the [GPL 3.0](LICENSE).
 | --- | --- | --- | --- |
 | [Freedive](https://github.com/LarryWg/freedive) | Larry Wang | The ChatGPT sign-in in Pilot (`pilot/ChatGpt.kt`) follows its flow | MIT |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) | Their contributors | Studied to learn how YouTube's apps ask for video (`hdr/YouTubeClient.kt`) | Unlicense; GPL 3.0 |
+
+| [Hex](https://github.com/anomalyco/hex) | Christopher Langton and contributors | The idea of running Whisper on the phone, loading it while someone speaks and freeing it after two minutes, and a shorter listening window. No code | MIT |
 
 ## Services
 

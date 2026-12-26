@@ -118,6 +118,16 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | Hands-free: once on, Pilot listens, works, answers aloud and listens again | A glow and a Turn off button show for as long as it is on. Goes off by itself in private tabs, in full screen, when the app is left, after 5 minutes of silence, or when told to stop. Buying, sending and deleting still need a tap, so a voice from a video can't agree to them. Doesn't listen while it speaks or works | T `handsFreeRunsUntilToldToStop`, `handsFreeCantAgreeToAnything`, `tellingItToStop`; other people talking nearby can start something harmless - |
 | Spoken words land in the box to be checked | Nothing starts until Fly is tapped | T `speakingNeverStartsAFlight` |
 
+## New in 0.13.0
+
+| Feature | Edge cases | Checked by |
+| --- | --- | --- |
+| Under Glass, pages draw straight to the screen, as in Material. The glass looks at small copies | Copies stop in the background, under a sheet, and when the glass has gone solid. A private page's copy is dropped on leaving private tabs. Protected video can't be copied | On the emulator: scrolling, menu, Settings, tabs and search. Smoothness on a phone: - |
+| The ad blocker and other add-ons run in a process of their own | If it crashes, it starts again; after several crashes, 10 seconds later. It uses some more memory | On the emulator: blocking works, and the crash with a slow ad blocker is gone |
+| The menu is a popup of at most four fifths of the screen, and the bar steps aside for it | Small screens: the rest scrolls | On the emulator |
+| Hear me on this phone: a 60 MB model, downloaded only if asked for | Not in the APK or in backups. Damaged, cut or too large a download is thrown away; no space says so. Not offered on phones with little memory. Freed after two minutes. Leaving stops it. Chips without the fast instructions use a plain build | T `damagedVoiceIsThrownAway`; recordings through the app's own code; the 190 MB model did no better in English, and neither is good at Hindi |
+| The phone's own recognizer is told names it may hear, asked for punctuation, and may switch between the phone's languages | Android 13 and 14 or later; older ones ignore it | - (needs a phone with one) |
+
 ## Next, already questioned
 
 | Feature | Decided |

@@ -14,7 +14,7 @@ import java.nio.ByteOrder
 import kotlin.math.sqrt
 
 /** The phone's own recognizer, without its window. Every guess it has, the likeliest first, or null if nobody spoke. Main thread. */
-suspend fun phoneHears(context: android.content.Context, onLevel: (Float) -> Unit, onReady: (() -> Unit) -> Unit): List<String>? {
+suspend fun phoneHears(context: android.content.Context, names: List<String>, onLevel: (Float) -> Unit, onReady: (() -> Unit) -> Unit): List<String>? {
     if (!SpeechRecognizer.isRecognitionAvailable(context)) throw BrainError("This phone can't hear speech. Add a voice key in Pilot")
     val r = SpeechRecognizer.createSpeechRecognizer(context)
     try {
@@ -37,9 +37,22 @@ suspend fun phoneHears(context: android.content.Context, onLevel: (Float) -> Uni
                 override fun onEvent(t: Int, b: android.os.Bundle?) {}
             })
             onReady { r.stopListening() }
-            r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName))
+            r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName).apply { better(this, context, names) })
         }
     } finally { r.destroy() }
+}
+
+/** What newer recognizers can be told. Others ignore it. */
+private fun better(i: Intent, context: android.content.Context, names: List<String>) {
+    if (android.os.Build.VERSION.SDK_INT >= 33) {
+        i.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(names))
+        i.putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+    }
+    val spoken = context.resources.configuration.locales.let { l -> (0 until l.size()).map { l[it].toLanguageTag() } }
+    if (android.os.Build.VERSION.SDK_INT >= 34 && spoken.size > 1) {
+        i.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
+        i.putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, ArrayList(spoken))
+    }
 }
 
 /** Listens until someone has finished speaking. The sound is only ever held in memory. */

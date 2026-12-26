@@ -5,6 +5,9 @@ import android.app.Activity
 import android.content.Context
 import android.view.MenuItem
 import android.view.MotionEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import android.view.ViewConfiguration
 import org.mozilla.geckoview.BasicSelectionActionDelegate
 import org.mozilla.geckoview.GeckoSession.SelectionActionDelegate
@@ -19,6 +22,8 @@ class PageView(context: Context, private val onPull: (Float) -> Unit, private va
     val words = (context as? Activity)?.let { Words(it, onSearch) }
 
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    /** When the page was last touched, moved or not. */
+    var stirred by mutableLongStateOf(0L)
     private var touch = 0
     private var atTop = false
     private var pulling = false
@@ -27,6 +32,7 @@ class PageView(context: Context, private val onPull: (Float) -> Unit, private va
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        stirred = e.eventTime
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val turn = ++touch

@@ -44,10 +44,14 @@ object Dictation {
     const val LISTEN = "Write down exactly what is said in this recording, in the language and script it is spoken in. Leave out sounds like um and uh. Never translate, answer or add anything. Return only the words."
 
     /** Names a speech model should expect. Without them it writes "boat air dopes", and Hindi in Urdu letters. */
+    fun names(countries: Collection<String>): List<String> = listOf("Amazon", "Wikipedia", "Gmail", "WhatsApp", "Instagram", "Reddit", "iPhone", "PDF") +
+        if (countries.any { it.equals("IN", true) }) listOf("Flipkart", "Myntra", "Swiggy", "Zomato", "IRCTC", "Paytm", "boAt Airdopes", "OnePlus", "Jio", "UPI", "Goa") else emptyList()
+
+    /** The same as a line of speech, which is how Whisper takes a hint. It also shows it which letters to write in. */
     fun words(countries: Collection<String>, languages: Collection<String>): String {
-        val all = "Pilot, open YouTube. Amazon, Wikipedia, Gmail, WhatsApp, Instagram, Reddit, iPhone, PDF."
+        val all = "Pilot, open YouTube. " + names(countries).joinToString() + "."
         if (countries.none { it.equals("IN", true) }) return all
-        val india = "$all Flipkart, Myntra, Swiggy, Zomato, IRCTC, Paytm, boAt Airdopes, OnePlus, Jio, UPI, Goa, ₹1,500."
+        val india = all.dropLast(1) + ", ₹1,500."
         return if ("ur" in languages) india else "$india इस पेज को समझाओ।"
     }
 
@@ -60,7 +64,7 @@ object Dictation {
     /** Hands-free is told to stop. Only as the whole request, so "stop listening to ads" isn't one. */
     fun off(said: String) = Regex("(please |ok |okay |pilot |hey pilot )*(stop|stop listening|turn off|switch off|turn it off|go to sleep|that's all|bas|band karo|band kar do|chup)( now| please| pilot)*", RegexOption.IGNORE_CASE).matches(said.trim().trimEnd('.', '!', '।').replace(",", ""))
     /** What recognizers write down when they are given noise. */
-    fun noise(said: String) = said.none { it.isLetterOrDigit() } || said.trim().trimEnd('.', '!').lowercase() in setOf("", "you", "thank you", "thanks", "thanks for watching", "thank you for watching", "bye", "hmm", "um", "uh", "okay", "ok", "so")
+    fun noise(said: String) = said.none { it.isLetterOrDigit() } || Regex("[(\\[*].*[)\\]*]").matches(said.trim()) || said.trim().trimEnd('.', '!').lowercase() in setOf("", "you", "thank you", "thanks", "thanks for watching", "thank you for watching", "bye", "hmm", "um", "uh", "okay", "ok", "so")
 
     /** Several guesses at the same words say more than the best one: where they differ is where the recognizer was unsure. */
     fun guesses(all: List<String>): String = all.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(5).let { g ->

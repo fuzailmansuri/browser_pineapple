@@ -230,7 +230,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
             // Under glass the page runs to the bottom edge and never changes size when the bar does.
             val floating = glass != null
             val nav = if (floating) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
-            Column((if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).then(nav).then(room)).backdrop(glass?.takeIf { !full })) {
+            Column((if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).then(nav).then(room)).backdrop(glass?.takeIf { !full && tab == null })) {
                 Box(Modifier.weight(1f).fillMaxWidth().drawBehind { if (floating && tab == null) backdrop(frame.value, glow, intro.value) }.padding(horizontal = if (full || floating && tab != null) 0.dp else 6.dp).then(if (floating && tab == null) Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(bottom = BAR) else Modifier)) {
                     if (tab != null) {
                         // A touch lets go of a held page, so what is under the finger is always live.
@@ -244,7 +244,15 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                 }
                 if (!full && !floating) bar()
             }
-            if (!full && floating) Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).then(room)) { bar() }
+            // Its outline would show around the corners of a sheet.
+            val shows = animateFloatAsState(if (covering) 0f else 1f, tween(140), label = "bar")
+            if (!full && floating) Box(Modifier.graphicsLayer { alpha = shows.value }.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).then(room)) { bar() }
+            if (glass != null) {
+                androidx.compose.runtime.SideEffect { glass.backdrop.paged = tab != null }
+                // A private page must not shine through the glass of the next one.
+                LaunchedEffect(secret) { glass.backdrop.whole = null; glass.backdrop.strip = null }
+                if (tab != null && !full && glass.optics != Optics.SOLID) Glimpse(glass, { browser.view }, { maxOf(browser.scrolled, (browser.view as? PageView)?.stirred ?: 0L) }, covering || overviewShown, with(density) { (BAR + 48.dp).roundToPx() + WindowInsets.navigationBarsIgnoringVisibility.getBottom(this) })
+            }
             if (!full) Glow(browser.pilot)
             LaunchedEffect(full, secret) { if (full || secret) browser.pilot.hush() }
             androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { browser.pilot.hush() }
@@ -338,7 +346,7 @@ private fun Cover(browser: Browser, tab: Tab) {
     }
 }
 
-/** The engine's own surface: pages are drawn straight to the screen, never through the interface. Glass needs to see the page, so there it is part of the interface. */
+/** The engine's own surface: pages are drawn straight to the screen, never through the interface. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Page(browser: Browser, tab: Tab, modifier: Modifier, glass: Boolean) {
@@ -347,7 +355,7 @@ private fun Page(browser: Browser, tab: Tab, modifier: Modifier, glass: Boolean)
     val cover = MaterialTheme.colorScheme.surface.toArgb()
     val haptics = LocalHapticFeedback.current
     val enough = with(LocalDensity.current) { PULL.toPx() }
-    AndroidView({ PageView(it, onPull = { d -> if (d > enough && browser.pull <= enough) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); browser.pull = d }, onLetGo = { done -> if (done && browser.pull > enough) browser.reload(); browser.pull = 0f }, onSearch = { words -> browser.current?.let { browser.searchFor(words, it) } }).also { v -> browser.view = v; if (glass) { v.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW); v.setDynamicToolbarMaxHeight(bar) } } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
+    AndroidView({ PageView(it, onPull = { d -> if (d > enough && browser.pull <= enough) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); browser.pull = d }, onLetGo = { done -> if (done && browser.pull > enough) browser.reload(); browser.pull = 0f }, onSearch = { words -> browser.current?.let { browser.searchFor(words, it) } }).also { v -> browser.view = v; if (glass) v.setDynamicToolbarMaxHeight(bar) } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
         val session = tab.session
         if (view.session !== session) {
             view.releaseSession()

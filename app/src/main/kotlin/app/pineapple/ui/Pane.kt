@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
@@ -77,7 +78,7 @@ private fun Over(glass: GlassStyle?, content: @Composable () -> Unit) = if (glas
 
 /** A sheet from the bottom edge. One that is not [open] waits fully drawn far below the screen, where nothing can touch it or read it aloud, so opening it is only a slide. */
 @Composable
-fun Drawer(onClose: () -> Unit, open: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+fun Drawer(onClose: () -> Unit, open: Boolean = true, /** How much of the screen it may take. The rest scrolls. */ most: Float = 1f, content: @Composable ColumnScope.() -> Unit) {
     val glass = LocalGlass.current
     val scope = rememberCoroutineScope()
     val dp = LocalDensity.current.density
@@ -99,7 +100,7 @@ fun Drawer(onClose: () -> Unit, open: Boolean = true, content: @Composable Colum
     BackHandler(open) { leave() }
     val scrim = MaterialTheme.colorScheme.scrim
     Box(Modifier.graphicsLayer { translationY = if (open) 0f else HIDDEN }.then(if (open) Modifier else Modifier.clearAndSetSemantics {}).fillMaxSize().drawBehind { drawRect(scrim.copy(alpha = (if (glass == null) 0.32f else 0.22f) * (1 - away.value).coerceIn(0f, 1f))) }.semantics { contentDescription = "Close sheet" }.clickable(null, null) { leave() }.statusBarsPadding().then(if (glass == null) Modifier.padding(top = 24.dp) else Modifier.navigationBarsPadding().imePadding().padding(8.dp)), Alignment.BottomCenter) {
-        Box(Modifier.onSizeChanged { height = it.height }.widthIn(max = 640.dp).fillMaxWidth().sheet(glass, MaterialTheme.colorScheme.surface, 34f) { if (height == 0 || !open) HIDDEN else away.value * (height + 40 * dp) }.graphicsLayer { shape = if (glass == null) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(34.dp); clip = true }.clickable(null, null) {}
+        Box(Modifier.onSizeChanged { height = it.height }.then(if (most < 1f) Modifier.heightIn(max = with(LocalDensity.current) { (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height * most).toDp() }) else Modifier).widthIn(max = 640.dp).fillMaxWidth().sheet(glass, MaterialTheme.colorScheme.surface, 34f) { if (height == 0 || !open) HIDDEN else away.value * (height + 40 * dp) }.graphicsLayer { shape = if (glass == null) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(34.dp); clip = true }.clickable(null, null) {}
             .draggable(rememberDraggableState { drag(it) }, Orientation.Vertical, onDragStopped = { let(it) }).nestedScroll(inner)) {
             Over(glass) {
                 Column(Modifier.fillMaxWidth().then(if (glass == null) Modifier.navigationBarsPadding().imePadding() else Modifier)) {

@@ -10,7 +10,7 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
     docs/icon.py                                    # redraw the icon; steps inside
 
 `ANDROID_HOME` must hold platform 37.2. Screens are rendered to `app/build/screens`: look at them after changing the interface.
-`YT_FIXTURE=<file>` points two tests at a saved YouTube player answer; without it they pass without checking anything.
+`YT_FIXTURE=<file>` points two tests at a saved YouTube player answer; without it they are skipped.
 
 ## Layout
 

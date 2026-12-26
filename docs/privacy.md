@@ -13,6 +13,7 @@ Pineapple has no server, account or analytics of its own.
 | [SponsorBlock](https://sponsor.ajay.app) | The same | Four characters of a hash, not the video | Sponsor skipping, in the player |
 | Cloudflare, Quad9 or Mullvad | Any site's address is looked up, private tabs too, if you chose one | Names of sites you open | Settings, Private DNS (off at first) |
 | The model you chose for Pilot (the provider you connected, or your own) | Only while Pilot works on something you asked | Your request, and the address, text and controls of the pages it works on. Never passwords, card fields or private tabs. If you tap the microphone and the provider can hear (Groq, OpenAI, Mistral, Gemini), also the recording of what you say. If it can't and you added a key only for voice, that provider gets the recording | Don't connect Pilot, or type instead |
+| Hugging Face | Once, if you download the voice for this phone | That someone downloads it. After that recordings never leave the phone | Don't download it |
 | The Tor network | A private tab is open and Tor is on | Tor hides who asks from the site, and the site from your network | Private start page, Tor |
 | GitHub | Once a day, for a new version | That someone looks | Settings |
 

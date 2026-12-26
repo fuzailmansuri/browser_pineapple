@@ -185,8 +185,9 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
     internal var hearing: suspend (onWriting: () -> Unit) -> List<String>? = { writing ->
         val m = hearer
         try {
-            if (m == null) phoneHears(context, { level = it }) { finishing = it } else {
+            if (m == null && !whisper.ready) phoneHears(context, Dictation.names(countries), { level = it }) { finishing = it } else {
                 val e = Ears(); finishing = e::finish
+                if (whisper.ready) scope.launch(Dispatchers.IO) { runCatching { whisper.warm() } }
                 // Blocked on the microphone, it can't be interrupted, only told to stop.
                 val sound = scope.async(Dispatchers.IO) { runCatching { e.listen { level = it } } }
                 val wav = try { sound.await().getOrThrow() } finally { e.cancel() }
@@ -196,18 +197,26 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
         } finally { level = 0f; finishing = null }
     }
     private var finishing: (() -> Unit)? = null
-    private fun transcribe(m: Maker, wav: ByteArray): String {
-        val locales = context.resources.configuration.locales.let { l -> (0 until l.size()).map(l::get) }
-        // Many phones are set to English (US) wherever they are, so the network's country counts too.
-        val network = runCatching { context.getSystemService(android.telephony.TelephonyManager::class.java)?.networkCountryIso }.getOrNull().orEmpty()
-        val words = Dictation.words(locales.map { it.country } + network, locales.map { it.language })
+    /** The model on the phone, for whoever downloaded it. It goes before everyone else. */
+    val whisper = Whisper(context, scope)
+    private val locales get() = context.resources.configuration.locales.let { l -> (0 until l.size()).map(l::get) }
+    /** Many phones are set to English (US) wherever they are, so the network's country counts too. */
+    private val countries get() = locales.map { it.country } + runCatching { context.getSystemService(android.telephony.TelephonyManager::class.java)?.networkCountryIso }.getOrNull().orEmpty()
+
+    private fun transcribe(m: Maker?, wav: ByteArray): String {
+        if (whisper.ready || m == null) {
+            val first = locales.first().language
+            // A hint in Hindi makes it write English in Hindi letters.
+            return whisper.write(wav, first, Dictation.words(countries, if (first == "hi") listOf("hi") else listOf("ur")))
+        }
+        val words = Dictation.words(countries, locales.map { it.language })
         return try { build(m, m.ears ?: model.orEmpty()).hear(wav, words) } catch (e: BrainError) {
             // Groq's free plan takes ten recordings a minute for each of its two speech models.
             if (m == Maker.GROQ && e.wait > 0) build(m, "whisper-large-v3-turbo").hear(wav, words) else throw e
         }
     }
-    /** Only the phone's own recognizer needs correcting. A second model made a good speech model's words worse. */
-    private suspend fun meant(heard: List<String>) = if (hearer != null) Dictation.clean(heard.first()) else tidied(heard)
+    /** Only the phone needs correcting. A second model made a large speech model's words worse. */
+    private suspend fun meant(heard: List<String>) = if (whisper.ready) tidied(listOf(Dictation.clean(heard.first()))) else if (hearer != null) Dictation.clean(heard.first()) else tidied(heard)
 
     private fun withMicrophone(then: () -> Unit) {
         if (!ready) return
@@ -292,7 +301,7 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
     }
 
     /** Hands-free is over. What Pilot is doing goes on. */
-    fun hush() { living?.cancel(); living = null; live = Live.OFF; if (speaking) voice?.stop(); speaking = false }
+    fun hush() { if (living != null) Whisper.hush(); living?.cancel(); living = null; live = Live.OFF; if (speaking) voice?.stop(); speaking = false }
 
     private suspend fun tidied(guesses: List<String>): String {
         val heard = guesses.firstOrNull().orEmpty()
@@ -306,7 +315,7 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
 
     /** The user has said enough. */
     fun heard() { finishing?.invoke() }
-    fun deafen() { listening?.cancel(); listening = null; hears = Hears.NOTHING }
+    fun deafen() { Whisper.hush(); listening?.cancel(); listening = null; hears = Hears.NOTHING }
 
     // Flying
 

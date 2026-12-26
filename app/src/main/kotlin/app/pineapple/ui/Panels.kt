@@ -101,7 +101,7 @@ class MenuActions(val close: () -> Unit, val find: () -> Unit, val history: () -
 fun PageMenu(browser: Browser, tab: Tab?, go: MenuActions, open: Boolean = true) {
     val scroll = rememberScrollState()
     LaunchedEffect(open) { if (!open) scroll.scrollTo(0) }
-    Drawer(go.close, open) { PageMenuContent(browser, tab, go, scroll) }
+    Drawer(go.close, open, 0.8f) { PageMenuContent(browser, tab, go, scroll) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -206,7 +206,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                     }
                 }
             }
-            Group("Look", "Glass bends the live page behind it, which takes a little more battery. If the phone can't keep up, it makes itself simpler." + if (android.os.Build.VERSION.SDK_INT < 33) " This phone can blur or tint it, but bending light needs Android 13." else "") {
+            Group("Look", "Glass bends the page behind it, which takes a little more battery. If the phone can't keep up, it makes itself simpler." + if (android.os.Build.VERSION.SDK_INT < 33) " This phone can blur or tint it, but bending light needs Android 13." else "") {
                 Look.entries.forEach { l -> Line(l.label, when (l) { Look.MATERIAL -> "Solid and calm. The fastest"; Look.CLEAR -> "Shows the most of the page"; Look.TINTED -> "Easier to read over busy pages" }, { browser.chooseLook(l) }, on = browser.look == l) { if (browser.look == l) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } }
             }
             Group("Search engine") {
@@ -251,7 +251,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
             }
             Group("About") {
-                Line("Pineapple 0.12.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
+                Line("Pineapple 0.13.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
                 Line("Credits", "Everyone whose work is in here", { credits = !credits }, Symbol(Icons.Default.Favorite))
                 val new = browser.update
                 Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Icons.Default.Refresh), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }

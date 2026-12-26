@@ -1,3 +1,4 @@
+import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
@@ -17,8 +18,8 @@ android {
         applicationId = "app.pineapple"
         minSdk = 29
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.12.0"
+        versionCode = 20
+        versionName = "0.13.0"
     }
     // One engine binary per APK: -Pabi=x86_64 builds for emulators.
     val abi = providers.gradleProperty("abi").getOrElse("arm64-v8a")
@@ -122,6 +123,44 @@ val buildRust = tasks.register<BuildRust>("buildRust") {
     api = 29
 }
 androidComponents { onVariants { it.sources.jniLibs?.addGeneratedSourceDirectory(buildRust, BuildRust::out) } }
+
+/** Compiles whisper.cpp, which listens on the phone. Twice for ARM: once for any chip, once for the faster ones. */
+abstract class BuildWhisper @Inject constructor(private val exec: ExecOperations, private val files: FileSystemOperations, private val archives: ArchiveOperations) : DefaultTask() {
+    @get:Input abstract val version: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val glue: DirectoryProperty
+    @get:Internal abstract val work: DirectoryProperty
+    @get:Internal abstract val ndk: DirectoryProperty
+    @get:Input abstract val abi: Property<String>
+    @get:Input abstract val api: Property<Int>
+    @get:OutputDirectory abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        val w = work.get().asFile.apply { mkdirs() }; val v = version.get(); val pack = w.resolve("$v.tar.gz")
+        fun hash() = MessageDigest.getInstance("SHA-256").digest(pack.readBytes()).joinToString("") { "%02x".format(it) }
+        if (!pack.exists() || hash() != sha256.get()) pack.writeBytes(URI("https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v$v.tar.gz").toURL().readBytes())
+        check(hash() == sha256.get()) { "whisper.cpp $v has checksum ${hash()}" }
+        files.sync { from(archives.tarTree(archives.gzip(pack))); into(w.resolve("source")) }
+        files.delete { delete(out) }
+        for ((name, flags) in listOf("hear" to "") + if (abi.get() == "arm64-v8a") listOf("hear_fast" to "-march=armv8.2-a+dotprod+fp16") else emptyList()) {
+            val b = w.resolve("${abi.get()}-$name")
+            exec.exec { commandLine("cmake", "-S", glue.get().asFile.path, "-B", b.path, "-DCMAKE_TOOLCHAIN_FILE=${ndk.get().asFile}/build/cmake/android.toolchain.cmake", "-DANDROID_ABI=${abi.get()}", "-DANDROID_PLATFORM=${api.get()}", "-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release", "-DWHISPER=${w.resolve("source/whisper.cpp-$v")}", "-DNAME=$name", "-DCMAKE_C_FLAGS=$flags", "-DCMAKE_CXX_FLAGS=$flags"); standardOutput = ByteArrayOutputStream() }
+            exec.exec { commandLine("cmake", "--build", b.path, "-j", "4", "--target", name); standardOutput = ByteArrayOutputStream() }
+            b.resolve("lib$name.so").copyTo(out.get().asFile.resolve("${abi.get()}/lib$name.so"), true)
+        }
+    }
+}
+val buildWhisper = tasks.register<BuildWhisper>("buildWhisper") {
+    version = "1.9.6"
+    sha256 = "7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445"
+    glue = rootDir.resolve("native/whisper")
+    work = layout.buildDirectory.dir("whisper")
+    ndk = androidComponents.sdkComponents.ndkDirectory
+    abi = providers.gradleProperty("abi").orElse("arm64-v8a")
+    api = 29
+}
+androidComponents { onVariants { it.sources.jniLibs?.addGeneratedSourceDirectory(buildWhisper, BuildWhisper::out) } }
 
 dependencies {
     implementation(project(":core"))

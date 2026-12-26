@@ -1,5 +1,9 @@
 package app.pineapple.ui
 
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.RectF
@@ -74,8 +78,70 @@ enum class Look(val label: String) { MATERIAL("Material"), CLEAR("Glass, clear")
 /** What the phone can draw. Bending light needs Android 13; blur needs 12; older phones get a plain, nearly solid pane. */
 enum class Optics { LENS, BLUR, SOLID }
 
-/** What is behind the glass: the live page, drawn once and seen again through every pane. */
-class Backdrop(internal val layer: GraphicsLayer) { internal var at by mutableStateOf(Offset.Zero) }
+/** A small picture of part of the page, and where on the screen that part is. */
+internal class Shot(val image: androidx.compose.ui.graphics.ImageBitmap, val area: Rect)
+
+/**
+ * What is behind the glass. Our own screens are drawn once and seen again through every pane.
+ * A page is different: the engine draws it straight to the screen, so scrolling costs the app nothing, and the glass looks at small copies of it.
+ */
+class Backdrop(internal val layer: GraphicsLayer) {
+    internal var at by mutableStateOf(Offset.Zero)
+    /** A page is showing, not one of our own screens. */
+    internal var paged by mutableStateOf(false)
+    /** All of the page, for sheets. */
+    internal var whole by mutableStateOf<Shot?>(null)
+    /** What is behind the bar, finer and more often. */
+    internal var strip by mutableStateOf<Shot?>(null)
+}
+
+/** Draws what is behind the glass where it is on the screen. */
+private fun DrawScope.behind(b: Backdrop, bar: Boolean) {
+    if (!b.paged) translate(b.at.x, b.at.y) { drawLayer(b.layer) }
+    else for (s in arrayOf(b.whole, if (bar) b.strip else null)) if (s != null) drawImage(s.image, dstOffset = androidx.compose.ui.unit.IntOffset(s.area.left.toInt(), s.area.top.toInt()), dstSize = IntSize(s.area.width.toInt(), s.area.height.toInt()))
+}
+
+/** Keeps the copies of the page fresh: up to 30 times a second while it moves, else a little more than once a second in case it plays something. */
+@Composable
+fun Glimpse(style: GlassStyle, view: () -> android.view.View?, stirred: () -> Long, covered: Boolean, bar: Int) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.LaunchedEffect(style, covered, bar, owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            val strips = arrayOfNulls<android.graphics.Bitmap>(2); val wholes = arrayOfNulls<android.graphics.Bitmap>(2)
+            while (style.ease < 2) {
+                val seen = stirred(); val moving = android.os.SystemClock.uptimeMillis() - seen < 250
+                val s = view()?.let(::surface)
+                if (s != null && s.width > 0 && s.height > 0) {
+                    if (!covered) copy(s, android.graphics.Rect(0, maxOf(0, s.height - bar), s.width, s.height), 0.4f, strips, style.backdrop.strip)?.let { if (!it.same(style.backdrop.strip)) style.backdrop.strip = it }
+                    if (!moving || covered) copy(s, android.graphics.Rect(0, 0, s.width, s.height), 0.2f, wholes, style.backdrop.whole)?.let { if (!it.same(style.backdrop.whole)) style.backdrop.whole = it }
+                }
+                // Under a sheet everything stands still, so one picture will do.
+                if (covered && style.backdrop.whole != null) break
+                if (moving) kotlinx.coroutines.delay(33) else kotlinx.coroutines.withTimeoutOrNull(800) { androidx.compose.runtime.snapshotFlow(stirred).first { it != seen } }
+            }
+        }
+    }
+}
+
+/** A page that stands still must not make the app draw. */
+private fun Shot.same(o: Shot?) = o != null && area == o.area && image.asAndroidBitmap().sameAs(o.image.asAndroidBitmap())
+
+private fun surface(v: android.view.View): android.view.SurfaceView? = v as? android.view.SurfaceView ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { surface(g.getChildAt(it)) } }
+
+/** The graphics chip makes the copy, already small, without holding up a frame. Null while there is nothing to copy, or if the page may not be copied. */
+private suspend fun copy(s: android.view.SurfaceView, part: android.graphics.Rect, fine: Float, kept: Array<android.graphics.Bitmap?>, shown: Shot?): Shot? {
+    val w = maxOf(1, (part.width() * fine).toInt()); val h = maxOf(1, (part.height() * fine).toInt())
+    // There are two, so that the one on screen is never written to.
+    val turn = if (kept[0] != null && shown?.image?.asAndroidBitmap() === kept[0]) 1 else 0
+    val b = kept[turn]?.takeIf { it.width == w && it.height == h } ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { kept[turn] = it }
+    val ok = kotlinx.coroutines.suspendCancellableCoroutine { c ->
+        try { android.view.PixelCopy.request(s, part, b, { r -> if (c.isActive) c.resumeWith(Result.success(r == android.view.PixelCopy.SUCCESS)) }, android.os.Handler(android.os.Looper.getMainLooper())) }
+        catch (e: IllegalArgumentException) { c.resumeWith(Result.success(false)) }
+    }
+    if (!ok) return null
+    val at = IntArray(2).also(s::getLocationInWindow)
+    return Shot(b.asImageBitmap(), Rect(Offset((at[0] + part.left).toFloat(), (at[1] + part.top).toFloat()), Size(part.width().toFloat(), part.height().toFloat())))
+}
 
 class GlassStyle(val backdrop: Backdrop, val optics: Optics, val clear: Boolean, internal val light: Light) {
     /** How much simpler the glass has made itself because this phone's graphics chip was late: 0 is all of it, 1 works on fewer dots, 2 no longer looks at the page. */
@@ -247,15 +313,16 @@ fun Modifier.sheet(style: GlassStyle?, tint: Color, radius: Float, away: () -> F
         val r = RoundRect(Rect(Offset.Zero, size), CornerRadius(minOf(radius * density, size.height / 2)))
         shadow(listOf(r), dark)
         val shape = Path().apply { addRoundRect(r) }
-        val veil = if (dark) 0.84f else if (style.clear) 0.7f else 0.74f
+        // Enough color to say what is behind, not enough to muddy the words.
+        val veil = if (dark) 0.92f else if (style.clear) 0.82f else 0.88f
         if (style.optics == Optics.SOLID || style.ease == 2 || Build.VERSION.SDK_INT < 31) drawPath(shape, tint.copy(alpha = if (style.ease == 2) 1f else 0.97f))
         else {
             // A little more than the sheet covers, for when it is pulled past its place or slides out below.
             val more = 72 * density; val fine = 0.2f
-            val now = listOf(size, at, style.backdrop.at)
+            val now = listOf(size, at, style.backdrop.at, style.backdrop.paged, style.backdrop.whole)
             if (made[0] != now) {
                 made[0] = now
-                behind.record(size = IntSize(ceil(size.width * fine).toInt(), ceil((size.height + more * 2) * fine).toInt())) { scale(fine, fine, Offset.Zero) { translate(style.backdrop.at.x - at.x, style.backdrop.at.y - at.y + more) { drawLayer(style.backdrop.layer) } } }
+                behind.record(size = IntSize(ceil(size.width * fine).toInt(), ceil((size.height + more * 2) * fine).toInt())) { scale(fine, fine, Offset.Zero) { translate(-at.x, -at.y + more) { behind(style.backdrop, false) } } }
                 behind.renderEffect = frosted(22 * density * fine)
                 behind.compositingStrategy = CompositingStrategy.Offscreen
             }
@@ -299,7 +366,7 @@ private val SHADE = Paint(Paint.ANTI_ALIAS_FLAG)
 
 @RequiresApi(31)
 private fun DrawScope.frost(pane: GraphicsLayer, style: GlassStyle, at: Offset, all: List<RoundRect>, tint: Color) {
-    pane.record(size = IntSize(size.width.toInt() + 1, size.height.toInt() + 1)) { translate(style.backdrop.at.x - at.x, style.backdrop.at.y - at.y) { drawLayer(style.backdrop.layer) } }
+    pane.record(size = IntSize(size.width.toInt() + 1, size.height.toInt() + 1)) { drawRect(tint); translate(-at.x, -at.y) { behind(style.backdrop, true) } }
     pane.renderEffect = remembered(20 * density)
     pane.clip = true
     val path = Path().apply { all.forEach { addRoundRect(it) } }
@@ -329,7 +396,7 @@ private class Lens {
         val room = if (flowing) 4 * density else 2 * density
         val left = all.minOf { it.left } - room; val top = all.minOf { it.top } - room
         val w = all.maxOf { it.right } + room - left; val h = all.maxOf { it.bottom } + room - top
-        pane.record(size = IntSize(ceil(w * fine).toInt(), ceil(h * fine).toInt())) { scale(fine, fine, Offset.Zero) { translate(style.backdrop.at.x - at.x - left, style.backdrop.at.y - at.y - top) { drawLayer(style.backdrop.layer) } } }
+        pane.record(size = IntSize(ceil(w * fine).toInt(), ceil(h * fine).toInt())) { drawRect(tint); scale(fine, fine, Offset.Zero) { translate(-at.x - left, -at.y - top) { behind(style.backdrop, true) } } }
         val now = listOf(all, left, top, tint, press, if (press > 0f) touch else Offset.Zero, if (flowing) melt else 0f, fine)
         if (now != key) {
             key = now
@@ -338,7 +405,7 @@ private class Lens {
             all.forEachIndexed { i, r -> boxes[i * 4] = (r.left + r.width / 2 - left) * fine; boxes[i * 4 + 1] = (r.top + r.height / 2 - top) * fine; boxes[i * 4 + 2] = r.width / 2 * fine; boxes[i * 4 + 3] = r.height / 2 * fine; radii[i] = r.topLeftCornerRadius.x * fine }
             s.setFloatUniform("box", boxes); s.setFloatUniform("rad", radii); s.setIntUniform("count", all.size)
             s.setFloatUniform("depth", minOf(depth, all.minOf { it.height } / 2) * fine); s.setFloatUniform("px", density * fine)
-            s.setFloatUniform("tint", tint.red, tint.green, tint.blue, (if (style.clear) (if (dark) 0.58f else 0.5f) else (if (dark) 0.78f else 0.72f)).let { if (thick) maxOf(it, 0.7f) else it })
+            s.setFloatUniform("tint", tint.red, tint.green, tint.blue, (if (style.clear) (if (dark) 0.68f else 0.5f) else (if (dark) 0.82f else 0.72f)).let { if (thick) maxOf(it, if (dark) 0.9f else 0.84f) else it })
             s.setFloatUniform("press", press); s.setFloatUniform("touch", (touch.x - left) * fine, (touch.y - top) * fine); s.setFloatUniform("dark", if (dark) 1f else 0f)
             if (flowing) { s.setFloatUniform("melt", melt * density * fine); s.setFloatUniform("light", style.light.x, style.light.y) }
             // A changed uniform reaches the screen only through a new effect.

@@ -13,3 +13,9 @@ On Android 12 and later the app also watches how long the graphics chip takes. I
 ## Changed in 0.11.1: sheets slide over one picture
 
 A sheet used to blur and bend half the screen again on every frame of its slide. Now the page behind it is blurred once, in its place, and the sheet moves over that picture. The bend at a sheet's edge is gone; under that much blur and tint it could not be seen. The bar still bends light.
+
+## Changed in 0.13.0: the page is no longer drawn inside the app
+
+Every version above made each frame of a scrolling page a frame of the whole app: draw the page into the app, copy it, blur it, bend it. Making that cheaper never made it smooth. Now the engine draws the page straight to the screen in both looks, and scrolling costs the app nothing. The glass looks at small copies of the page, which the graphics chip makes: the part behind the bar at up to 30 times a second while the page moves, all of it when the page rests or a sheet opens.
+
+What this gives up: while a page scrolls, what is seen *through* the glass is up to about a thirtieth of a second behind and moves at 30 steps a second, not at the screen's rate. Protected video can't be copied, so glass over it shows the last picture it had.

@@ -15,6 +15,9 @@ private val CREDITS = listOf(
     Triple("yt-dlp", "Studied for the YouTube player. Unlicense", "https://github.com/yt-dlp/yt-dlp"),
     Triple("NewPipe Extractor", "Studied for the YouTube player. GPL 3.0", "https://github.com/TeamNewPipe/NewPipeExtractor"),
     Triple("SponsorBlock", "Ajay Ramachandran and community. Data under CC BY-NC-SA 4.0", "https://sponsor.ajay.app"),
+    Triple("whisper.cpp", "Georgi Gerganov and contributors. MIT. Listens on the phone", "https://github.com/ggml-org/whisper.cpp"),
+    Triple("Whisper", "OpenAI. MIT. The model it downloads", "https://github.com/openai/whisper"),
+    Triple("Hex", "Christopher Langton. MIT. Showed that a phone can do this well", "https://github.com/anomalyco/hex"),
     Triple("memchr", "Andrew Gallant. MIT", "https://github.com/BurntSushi/memchr"),
     Triple("jni-rs", "Prevoty, Inc. and contributors. MIT", "https://github.com/jni-rs/jni-rs"),
 )

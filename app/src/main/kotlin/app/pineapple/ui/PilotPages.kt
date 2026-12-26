@@ -125,7 +125,7 @@ private fun Goal(pilot: Pilot, words: String, onPage: Boolean, onClose: () -> Un
     else OutlinedButton(pilot::hush, Modifier.fillMaxWidth()) { Text("Turn off hands-free") }
     val ideas = (if (onPage) listOf("Sum up this page in five points", "What is the catch here?") else emptyList()) + pilot.recent.filter { it != words }.take(3)
     if (ideas.isNotEmpty()) Group(if (onPage) "Try" else "Again") { ideas.forEach { Line(it, onClick = { go(it, false) }) } }
-    Text("${pilot.maker!!.label} gets your request and the text of the pages Pilot works on. ${pilot.hearer?.let { "When you speak, ${it.label} gets the recording." } ?: "When you speak, your phone's own recognizer listens."} It asks before it buys, sends or deletes, and leaves passwords and cards to you. It can make mistakes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("${pilot.maker!!.label} gets your request and the text of the pages Pilot works on. ${if (pilot.whisper.ready) "When you speak, only this phone listens." else pilot.hearer?.let { "When you speak, ${it.label} gets the recording." } ?: "When you speak, your phone's own recognizer listens."} It asks before it buys, sends or deletes, and leaves passwords and cards to you. It can make mistakes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -141,6 +141,19 @@ private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, rehe
     // The key being pasted is only for hearing.
     var voice by remember { mutableStateOf(false) }
     LaunchedEffect(pilot.hearer) { if (voice && pilot.hearer != null) { voice = false; picked = null } }
+    if (pilot.maker != null && picked == null) {
+        val h = pilot.hearer; val w = pilot.whisper; val mic = Symbol(Glyphs.Mic)
+        Group("Voice", if (h == null && !w.ready) "Your phone's recognizer listens now, and ${pilot.maker!!.label} corrects it." else null) {
+            if (w.fits || w.ready) {
+                val got = w.arrived
+                if (w.ready) Line("Your phone hears you", "Works offline. Recordings stay on the phone", leading = mic, on = true) { TextButton(w::delete) { Text("Delete") } }
+                else if (got != null) Line("Downloading", "${(got * 60).toInt()} of 60 MB", leading = mic) { TextButton(w::cancel) { Text("Cancel") } }
+                else Line("Hear me on this phone", w.trouble ?: "60 MB download. Works offline, best for English", w::download, mic)
+            }
+            if (h == null) Line("Hear me with Groq", "Better for other languages. A free key, used only for your voice", { picked = Maker.GROQ; voice = true; key = ""; pilot.trouble = null }, mic)
+            else if (!w.ready || h != pilot.maker) Line("${h.label} hears you", if (w.ready) "When the voice on this phone is deleted" else if (h == pilot.maker) "The same key as for thinking" else "Only for turning speech into text", leading = mic) { if (h != pilot.maker) TextButton(pilot::forgetVoiceKey) { Text("Forget key") } }
+        }
+    }
     if (picked == null) Group("Try it without an account") { Line("Watch a practice flight", "Pilot shops for a kettle in a made-up shop on your phone", rehearse, Symbol(Glyphs.Pilot)) }
     Group(if (picked == null) "Use it for real" else null) {
         // Once one is picked the rest step aside, so its key field is right there.
@@ -160,11 +173,6 @@ private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, rehe
         }
         pilot.trouble?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
         Text("Kept on this phone, locked by its secure hardware.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if (pilot.maker != null && picked == null) Group("Voice", if (pilot.hearer == null) "Your phone's recognizer listens now, and ${pilot.maker!!.label} corrects it." else null) {
-        val h = pilot.hearer
-        if (h == null) Line("Hear me better", "Add a free Groq key, used only to turn speech into text", { picked = Maker.GROQ; voice = true; key = ""; pilot.trouble = null }, Symbol(Glyphs.Mic))
-        else Line("${h.label} hears you", if (h == pilot.maker) "The same key as for thinking" else "Only for turning speech into text", leading = Symbol(Glyphs.Mic)) { if (h != pilot.maker) TextButton(pilot::forgetVoiceKey) { Text("Forget key") } }
     }
     if (pilot.maker != null) {
         var find by remember(pilot.maker) { mutableStateOf("") }

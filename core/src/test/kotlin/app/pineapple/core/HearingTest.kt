@@ -47,7 +47,7 @@ class HearingTest {
 
     @Test fun aSpeechModelsWordsAreKept() {
         assertEquals("Find boAt Airdopes under ₹1,500", Dictation.clean(" Um, find boAt Airdopes under ₹1,500")); assertEquals("Umbrella shops", Dictation.clean("umbrella shops"))
-        assertTrue(Dictation.noise(" ● ●") && Dictation.noise("✔️") && !Dictation.noise("हाँ"))
+        assertTrue(Dictation.noise(" ● ●") && Dictation.noise("✔️") && Dictation.noise("(Water running)") && Dictation.noise("[BLANK_AUDIO]") && !Dictation.noise("हाँ"))
         assertTrue("Flipkart" in Dictation.words(listOf("US", "in"), listOf("en")) && "Flipkart" !in Dictation.words(listOf("US"), listOf("en")))
         assertTrue("पेज" !in Dictation.words(listOf("IN"), listOf("ur")))
     }

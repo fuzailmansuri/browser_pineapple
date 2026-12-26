@@ -12,6 +12,7 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
 
 /** The browser engine and its two bundled extensions: uBlock Origin and the page helper. */
 class Engine(context: Context) {
@@ -29,6 +30,9 @@ class Engine(context: Context) {
                     .build(),
             )
             .globalPrivacyControlEnabled(true)
+            // uBlock and other add-ons get a process of their own. In ours, reading the filter lists held up every page,
+            // and when it took over ten seconds the engine crashed the app while asking whether to stop it.
+            .extensionsProcessEnabled(true)
             .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM)
             .aboutConfigEnabled(false)
             .consoleOutput(false)
@@ -38,6 +42,13 @@ class Engine(context: Context) {
     /** Sites with a dark version show it when the app is dark. */
     fun shade(h: app.pineapple.ui.Hour) { runtime.settings.preferredColorScheme = when (h) { app.pineapple.ui.Hour.PHONE -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM; app.pineapple.ui.Hour.LIGHT -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT; app.pineapple.ui.Hour.DARK -> GeckoRuntimeSettings.COLOR_SCHEME_DARK } }
     init { shade(app.pineapple.ui.hour) }
+
+    // After several crashes in a row the engine stops starting add-ons, which would leave pages without ad blocking.
+    init {
+        runtime.webExtensionController.setExtensionProcessDelegate(object : WebExtensionController.ExtensionProcessDelegate {
+            override fun onDisabledProcessSpawning() { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runtime.webExtensionController.enableExtensionProcessSpawning() }, 10_000) }
+        })
+    }
 
     // Lets pages say which of their files matter most, as Firefox does. The engine leaves it off for other apps.
     init { runtime.settings.setFetchPriorityEnabled(true) }

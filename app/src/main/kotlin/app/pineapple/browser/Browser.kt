@@ -880,6 +880,10 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     }
 
     /** Refreshes the current tab's preview. The engine copies the pixels in the background. */
+    /** When a page last scrolled. */
+    var scrolled by androidx.compose.runtime.mutableLongStateOf(0L)
+        private set
+
     fun capture() {
         val tab = current ?: return
         val from = view?.takeIf { it.session != null && it.session === tab.session && tab.painted && tab.shown && tab.progress == 1f } ?: return
@@ -1088,6 +1092,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }
         s.scrollDelegate = object : GeckoSession.ScrollDelegate {
             override fun onScrollChanged(session: GeckoSession, x: Int, y: Int) {
+                scrolled = android.os.SystemClock.uptimeMillis()
                 if (look == app.pineapple.ui.Look.MATERIAL || tab != current) return
                 if (y <= 0) { small = false; turned = 0; return }
                 // Measured from where the scrolling last changed direction, so a trembling finger changes nothing.
