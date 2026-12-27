@@ -273,6 +273,19 @@ class ScreensTest {
 
     @Test fun changesChip() { val b = browser("2"); b.tabs.first { it.id == "2" }.changes = 3; show(b); shot("changes"); rule.onNodeWithText("3 new").assertExists() }
 
+    /** A strong style on the phone, as Android's Expressive makes, must not reach the cards, and what is chosen stays readable. */
+    @Test fun wallpaperKeepsSurfaces() {
+        val loud = androidx.compose.material3.lightColorScheme(primary = Color(0xFF8E2A6B), onPrimary = Color.White, primaryContainer = Color(0xFFFF9BD2), onPrimaryContainer = Color(0xFF3B0028), surfaceContainer = Color(0xFFE5D0F0), onSurfaceVariant = Color(0xFF7A5A8A), outlineVariant = Color(0xFFC0A0D0))
+        val s = app.pineapple.ui.accents(loud, false); assertEquals(Color.White, s.surfaceContainerLow); assertEquals(loud.primary, s.primary)
+        val b = browser("3"); rule.setContent { PineappleTheme(0) { MaterialTheme(s) { SettingsPage(b, {}, {}, {}, {}) } } }; shot("settings-loud")
+    }
+
+    @Test fun pageVideoCanBeSaved() {
+        val b = browser("3"); show(b); b.savePageVideo(b.tabs.first { it.id == "2" }, null); rule.waitForIdle(); assertNull(b.pageSave); assertEquals("Start the video first, then try again", b.notice)
+        b.offerSave(app.pineapple.browser.Browser.PageSave("A film", listOf("1080p", "720p").map { app.pineapple.hdr.Choice(it, 0, false, "", { emptyMap() }) { emptyList() } })); rule.waitForIdle()
+        rule.onNodeWithText("720p").assertExists(); rule.onNodeWithText("A film").assertExists(); b.stopSaving(); rule.waitForIdle(); rule.onNodeWithText("720p").assertDoesNotExist()
+    }
+
     @Test fun wallpaperColors() {
         val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}, {}) } }
         rule.onNodeWithContentDescription("From your wallpaper").performClick()

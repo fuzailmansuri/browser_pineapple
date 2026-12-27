@@ -74,7 +74,11 @@ private val Inside = object : Shape {
 fun Segment(source: MutableInteractionSource = remember { MutableInteractionSource() }, action: Modifier = Modifier, on: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Column(
     // the group is the card; what is chosen or pressed rounds itself inside it
     (if (on) Inside else morph(source, 0.dp, 16.dp)).let { Modifier.fillMaxWidth().clip(it).then(if (on) Modifier.card(it, true) else Modifier).then(action) },
-    content = content,
+    content = {
+        // What is chosen lies on the accent, so everything on it takes the color made for that ground.
+        if (!on) content() else { val s = MaterialTheme.colorScheme; val ink = s.onTertiaryContainer
+            MaterialTheme(s.copy(onSurface = ink, onSurfaceVariant = ink.copy(alpha = 0.8f), primary = ink)) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) { content() } } }
+    },
 )
 
 @Composable

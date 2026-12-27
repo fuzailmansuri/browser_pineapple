@@ -7,7 +7,8 @@ browser.proxy.onRequest.addListener(
   { urls: ["<all_urls>"] },
 );
 const app = browser.runtime.connectNative("pineapple");
-app.onMessage.addListener(m => { if (m.type === "tor") { tor = { on: m.on, port: m.port }; app.postMessage({ type: "tor", turn: m.turn }); } });
+let saver = true; // The download button on videos can be turned off.
+app.onMessage.addListener(m => { if (m.type === "saver") saver = m.on; if (m.type === "tor") { tor = { on: m.on, port: m.port }; app.postMessage({ type: "tor", turn: m.turn }); } });
 
 // Finds the stream behind a page's video on any site, by the playlists the page itself loads.
 const KEEP = ["cookie", "referer", "origin", "user-agent", "authorization", "accept-language"];
@@ -93,6 +94,14 @@ const inspect = async (tabId, url, kind, headers) => {
 
 browser.runtime.onMessage.addListener((m, from) => {
   const best = tabs.get(from.tab?.id)?.best ?? null;
+  if (m.type === "savable") return Promise.resolve(saver && !!(m.youTube || m.url || best));
+  if (m.type === "save" && from.tab) {
+    // The tapped video's own file first; a player that feeds its video piece by piece is saved from the stream the page loaded.
+    const kind = m.url && (kindOf(m) ?? "file");
+    const v = m.url && (kind === "file" || best?.url === m.url || !best) ? { url: m.url, kind, hdr: false, headers: sites.get(new URL(m.url).origin) ?? {} } : best;
+    tell(from.tab.id, { ...v, url: v?.url ?? from.tab.url, type: "save" });
+    return;
+  }
   if (m.type === "found") return Promise.resolve(best);
   if (m.type === "file" && best && best.kind !== "file") return Promise.resolve(best);
   if (m.type === "file") return Promise.resolve({ type: "video", url: m.url, kind: "file", hdr: false, headers: sites.get(new URL(m.url).origin) ?? {} });

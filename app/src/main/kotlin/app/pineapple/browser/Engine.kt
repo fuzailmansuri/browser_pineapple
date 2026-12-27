@@ -97,16 +97,18 @@ class Engine(context: Context) {
     }
 
     /** Routes extension messages about [session] to its tab. Safe to call before the extensions load. */
-    fun attach(session: GeckoSession, tab: Tab, onText: (String, String, List<String>) -> Unit, onIcon: (String) -> Unit) {
+    fun attach(session: GeckoSession, tab: Tab, onText: (String, String, List<String>) -> Unit, onSave: (Stream) -> Unit = {}, onIcon: (String) -> Unit) {
         attached[session] = tab
+        saves[tab.id] = onSave
         icons[tab.id] = onIcon
         texts[tab.id] = onText
         listen(session, tab)
     }
 
-    fun detach(session: GeckoSession) { attached.remove(session)?.let { icons.remove(it.id); texts.remove(it.id); it.port = null } }
+    fun detach(session: GeckoSession) { attached.remove(session)?.let { icons.remove(it.id); saves.remove(it.id); texts.remove(it.id); it.port = null } }
 
     private val icons = HashMap<String, (String) -> Unit>()
+    private val saves = HashMap<String, (Stream) -> Unit>()
     private val texts = HashMap<String, (String, String, List<String>) -> Unit>()
 
     private fun listen(session: GeckoSession, tab: Tab) {
@@ -134,6 +136,7 @@ class Engine(context: Context) {
                     val url = m.optString("url").takeIf { it.startsWith("http") } ?: return null
                     when (m.optString("type")) {
                         "video" -> if (sender.isTopLevel) tab.video = stream(url, m)
+                        "save" -> if (sender.isTopLevel) saves[tab.id]?.invoke(stream(url, m))
                         "icon" -> if (sender.isTopLevel) icons[tab.id]?.invoke(url)
                     }
                     return null
@@ -176,8 +179,14 @@ class Engine(context: Context) {
                 override fun onDisconnect(from: WebExtension.Port) { if (line == from) line = null }
             })
             tor?.let { port.postMessage(it) }
+            port.postMessage(saver())
         }
     }, "pineapple")
+
+    /** Whether videos in pages carry a download button. */
+    var saveButton = true
+        set(on) { field = on; line?.postMessage(saver()) }
+    private fun saver() = JSONObject().put("type", "saver").put("on", saveButton)
 
     /** Sends private tabs through Tor at [port], or nowhere while it is 0. [done] runs once that is in force. */
     @OptIn(org.mozilla.geckoview.ExperimentalGeckoViewApi::class)

@@ -86,6 +86,8 @@ Only video that is really HDR, played by the phone's own decoder on an HDR scree
 
 The player also has a screen lock, floating window, speed, quality, sleep timer, sponsor skipping, pictures from the video, and downloads.
 
+To save a video without the player, tap the video and then the download button in its corner, or choose **Download video** in the page menu.
+
 Hold a picture to open it in the display's HDR mode or save it.
 
 ## Sites

@@ -78,12 +78,12 @@ internal class Hint(val text: String, val icon: ImageVector? = null, val level: 
 /** Black, white and grey, so nothing competes with the picture. */
 @Composable
 internal fun PlayerTheme(content: @Composable () -> Unit) = PineappleTheme(0, dark = true) {
-    val line = Color(0xFF55555A)
+    val line = Color(0xFF55555A); val hair = Color(0xFF343438)
     MaterialTheme(MaterialTheme.colorScheme.copy(
         primary = Color.White, onPrimary = Color.Black, primaryContainer = Color(0xFF3A3A3E), onPrimaryContainer = Color.White,
         secondary = Color.White, onSecondary = Color.Black, secondaryContainer = line, onSecondaryContainer = Color.White,
         background = Color(0xFF161618), surface = Color(0xFF1C1C1F), surfaceContainerLow = Color(0xFF252528), surfaceContainer = Color(0xFF252528),
-        surfaceContainerHigh = Color(0xFF2E2E32), surfaceContainerHighest = Color(0xFF38383C), onSurfaceVariant = Color(0xFFB8B8BD), outline = Color(0xFF8A8A90), outlineVariant = line,
+        surfaceContainerHigh = Color(0xFF2E2E32), surfaceContainerHighest = Color(0xFF38383C), onSurfaceVariant = Color(0xFFB8B8BD), outline = Color(0xFF8A8A90), outlineVariant = hair,
     ), content = content)
 }
 
@@ -153,18 +153,26 @@ private fun Jump(label: String, description: String, onClick: () -> Unit) = Box(
 @Composable
 internal fun BoxScope.SidePanel(onClose: () -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().clickable(null, null, onClick = onClose))
-    Surface(modifier.appear().fillMaxHeight().width(340.dp).clickable(null, null) {}, color = MaterialTheme.colorScheme.background, shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(18.dp), content = content)
+    Surface(modifier.appear().fillMaxHeight().width(360.dp).clickable(null, null) {}, color = MaterialTheme.colorScheme.background, shape = MaterialTheme.shapes.extraLarge) {
+        Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(20.dp), content = content)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun <T> Chips(title: String, all: List<T>, now: T?, label: (T) -> String, onPick: (T) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Header(title)
+    ChipRow(all, now, label, onPick)
+}
+
+/** A section of its own in the player's panel: title, card, choices, all on the same lines as the other sections. */
+@Composable
+internal fun <T> ChipGroup(title: String, all: List<T>, now: T?, label: (T) -> String, onPick: (T) -> Unit) = Group(title) { Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) { ChipRow(all, now, label, onPick) } }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> ChipRow(all: List<T>, now: T?, label: (T) -> String, onPick: (T) -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { all.forEach { FilterChip(it == now, { onPick(it) }, { Text(label(it)) }, Modifier.heightIn(min = 40.dp), shape = androidx.compose.foundation.shape.CircleShape, border = null,
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary)) } }
-}
 
 /** Every quality the video can be saved in. */
 @Composable

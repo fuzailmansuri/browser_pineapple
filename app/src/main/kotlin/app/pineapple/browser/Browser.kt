@@ -47,6 +47,10 @@ import app.pineapple.core.Tabs
 import app.pineapple.core.Urls
 import app.pineapple.core.Visit
 import app.pineapple.hdr.HdrActivity
+import app.pineapple.hdr.Playable
+import app.pineapple.hdr.Saving
+import app.pineapple.hdr.YouTubeClient
+import app.pineapple.hdr.saveVideo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -136,6 +140,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         private set
     fun chooseHttpsOnly(on: Boolean) { httpsOnly = on; prefs.edit().putBoolean("https", on).apply(); applySettings() }
 
+    /** A download button on the videos in pages. */
+    var saveButton by mutableStateOf(prefs.getBoolean("saveButton", true))
+        private set
+    fun chooseSaveButton(on: Boolean) { saveButton = on; prefs.edit().putBoolean("saveButton", on).apply(); if (started) engine.saveButton = on }
+
     /** Whose name servers look up site addresses. */
     var dns by mutableStateOf(PrivateDns.entries.firstOrNull { it.name == prefs.getString("dns", null) } ?: PrivateDns.PHONE)
         private set
@@ -187,7 +196,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     /** Call once the UI is up. Wakes the last tab, unless a link is about to open in its place. */
     fun start(link: Boolean, engine: Boolean = true) {
         if (started) return
-        if (engine) { connectEngine(); started = true; applySettings(); forgetLeft() }
+        if (engine) { this.engine.saveButton = saveButton; connectEngine(); started = true; applySettings(); forgetLeft() }
         if (!link) current?.let(::select)
         // Nothing to open yet, so get a page process ready for the first thing that is.
         if (engine && !link && current == null) this.engine.runtime.warmUp()
@@ -989,6 +998,30 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
         }
     }
 
+    /** A page's video on its way to Downloads. [choices] is null while they are being looked up. */
+    class PageSave(val title: String, val choices: List<app.pineapple.hdr.Choice>? = null, val failed: String? = null)
+    var pageSave by mutableStateOf<PageSave?>(null)
+        private set
+    private var savingJob: kotlinx.coroutines.Job? = null
+
+    /** Saves a page's video without opening the player. More than one quality: asks which. */
+    fun savePageVideo(tab: Tab, from: Stream? = tab.video) {
+        if (tab.info.private && privacy.tor) { notice = "Downloads don't go through Tor"; return }
+        val id = YouTube.videoId(tab.info.url) ?: from?.let { YouTube.videoId(it.url) }
+        // The page's own address stands for "nothing found".
+        if (id == null && (from == null || from.url == tab.info.url && !isVideoName(from.url))) { notice = "Start the video first, then try again"; return }
+        val title = tab.info.title.ifEmpty { "Video" }
+        savingJob?.cancel(); exitFullScreen(); pageSave = PageSave(title)
+        savingJob = scope.launch {
+            runCatching { withContext(Dispatchers.IO) { (if (id != null) YouTubeClient.load(id) else Playable(title, from)).let { it to Saving.choices(it) } } }
+                .onSuccess { (p, all) -> if (all.size == 1) { pageSave = null; keepVideo(p.title.ifEmpty { title }, all[0]) } else pageSave = PageSave(p.title.ifEmpty { title }, all) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; pageSave = PageSave(title, failed = (it as? java.io.IOException)?.message ?: "This video can't be downloaded") }
+        }
+    }
+    fun keepVideo(title: String, c: app.pineapple.hdr.Choice) { pageSave = null; saveVideo(context, title, c); notice = "Downloading. ${c.label}" }
+    fun stopSaving() { savingJob?.cancel(); pageSave = null }
+    internal fun offerSave(s: PageSave) { pageSave = s }
+
     fun openVideo(url: String) {
         PlaybackService.pause()
         val page = current?.info
@@ -1011,7 +1044,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     }
 
     private fun connect(tab: Tab, s: GeckoSession) {
-        engine.attach(s, tab, { url, title, text -> onText(tab, url, title, text) }) { icon -> loadIcon(tab.info.private, tab.info.url, icon) }
+        engine.attach(s, tab, { url, title, text -> onText(tab, url, title, text) }, { stream -> savePageVideo(tab, stream) }) { icon -> loadIcon(tab.info.private, tab.info.url, icon) }
         s.promptDelegate = PagePrompts({ enqueue(it) }, { host })
         s.permissionDelegate = Permissions()
         s.mediaSessionDelegate = PlaybackService.Watcher(context, tab.info.private, ::askNotifications)

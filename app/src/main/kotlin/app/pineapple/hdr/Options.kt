@@ -1,5 +1,6 @@
 package app.pineapple.hdr
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import app.pineapple.ui.Glyphs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,7 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import app.pineapple.ui.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,9 +87,9 @@ internal fun Titled(title: String, onBack: () -> Unit) = Row(verticalAlignment =
 
 @Composable
 internal fun MainOptions(o: Options, can: Abilities, act: Actions) {
-    Chips("Speed", listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f), o.speed, { "${it}x".replace(".0x", "x") }) { o.speed = it }
-    if (o.qualities.size > 1) Chips("Quality", listOf<Track?>(null) + o.qualities, o.qualities.find { it.label == o.quality }, { it?.label ?: "Auto" }, act::quality)
-    Group {
+    ChipGroup("Speed", listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f), o.speed, { "${it}x".replace(".0x", "x") }) { o.speed = it }
+    if (o.qualities.size > 1) ChipGroup("Quality", listOf<Track?>(null) + o.qualities, o.qualities.find { it.label == o.quality }, { it?.label ?: "Auto" }, act::quality)
+    Group("Captions and sound") {
         Line("Captions", o.file ?: o.caption ?: "Off", { act.go(Panel.Captions) }) { Next() }
         Line("Sound", if (o.sounds.size > 1) o.sound ?: "Original" else null, { act.go(Panel.Sound) }) { Next() }
     }
@@ -107,9 +108,9 @@ internal fun MainOptions(o: Options, can: Abilities, act: Actions) {
         if (can.brighten) Line("Brighten highlights", "An effect for ordinary video, not real HDR", trailing = { Switch(o.boost, { o.boost = it }) })
         if (can.picture) Line("Save this picture", if (can.hdr) "In ordinary color, without HDR" else null, act::picture)
     }
-    if (can.softer) Chips("HDR highlights", listOf(0, 1, 2), o.softer, { listOf("Full", "Softer", "Softest")[it] }) { o.softer = it }
-    Chips("Sleep timer", listOf(0, 15, 30, 60), o.sleep, { if (it == 0) "Off" else "$it min" }, act::sleep)
-    Group {
+    if (can.softer) ChipGroup("HDR highlights", listOf(0, 1, 2), o.softer, { listOf("Full", "Softer", "Softest")[it] }) { o.softer = it }
+    ChipGroup("Sleep timer", listOf(0, 15, 30, 60), o.sleep, { if (it == 0) "Off" else "$it min" }, act::sleep)
+    Group("This video") {
         if (can.save) Line("Download in another quality", "Or only the sound", act::save)
         if (can.skips) Line("Skip sponsors", "Uses SponsorBlock's community marks. It gets a short code shared by many videos, not the video itself.", trailing = { Switch(o.skipping, act::skipping) })
         Line("Video details", "Format, decoder and skipped frames", { act.go(Panel.Details) }) { Next() }
@@ -119,7 +120,7 @@ internal fun MainOptions(o: Options, can: Abilities, act: Actions) {
 @Composable
 internal fun ColumnScope.CaptionOptions(o: Options, act: Actions) {
     Titled("Captions") { act.go(Panel.More) }
-    if (o.captions.isNotEmpty()) Chips("In this video", listOf<Track?>(null) + o.captions, o.captions.find { it.label == o.caption }, { it?.label ?: "Off" }, act::caption)
+    if (o.captions.isNotEmpty()) ChipGroup("In this video", listOf<Track?>(null) + o.captions, o.captions.find { it.label == o.caption }, { it?.label ?: "Off" }, act::caption)
     Group(footer = "SRT, WebVTT and ASS files work.") {
         Line(if (o.file == null) "Open a caption file" else "Open another file", o.file, act::openCaptions)
         if (o.file != null) Line("Remove the file", onClick = { o.file = null; o.lines = emptyList(); o.delay = 0 })
@@ -129,28 +130,24 @@ internal fun ColumnScope.CaptionOptions(o: Options, act: Actions) {
         Line("Show later", "By half a second", { o.delay += 500 })
         if (o.delay != 0L) Line("Back to the file's timing", "Now ${kotlin.math.abs(o.delay) / 1000.0} seconds ${if (o.delay < 0) "earlier" else "later"}", { o.delay = 0 })
     }
-    Chips("Text size", listOf(0, 1, 2), o.size, { listOf("Small", "Medium", "Large")[it] }, act::size)
+    ChipGroup("Text size", listOf(0, 1, 2), o.size, { listOf("Small", "Medium", "Large")[it] }, act::size)
 }
 
 @Composable
 internal fun ColumnScope.SoundOptions(o: Options, act: Actions) {
     Titled("Sound") { act.go(Panel.More) }
-    if (o.sounds.size > 1) Chips("Track", listOf<Track?>(null) + o.sounds, o.sounds.find { it.label == o.sound }, { it?.label ?: "Original" }, act::sound)
-    Chips("Loudness", listOf(0, 1, 2), o.louder, { listOf("Normal", "Louder", "Loudest")[it] }) { o.louder = it }
+    if (o.sounds.size > 1) ChipGroup("Track", listOf<Track?>(null) + o.sounds, o.sounds.find { it.label == o.sound }, { it?.label ?: "Original" }, act::sound)
+    ChipGroup("Loudness", listOf(0, 1, 2), o.louder, { listOf("Normal", "Louder", "Loudest")[it] }) { o.louder = it }
     Group { Line("Play in background", "Only the sound, with the screen off or in another app", trailing = { Switch(o.listen, { o.listen = it }) }) }
 }
 
 @Composable
 internal fun ColumnScope.Details(o: Options, act: Actions) {
     Titled("Video details") { act.go(Panel.More) }
-    Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-        o.details.forEach { (name, value) ->
-            Column {
-                Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(value, style = MaterialTheme.typography.bodyLarge)
-            }
-        }
-    }
+    Group { o.details.forEach { (name, value) -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)) {
+        Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+    } } }
 }
 
 /** A made-up video's choices, for the screenshot tests. */

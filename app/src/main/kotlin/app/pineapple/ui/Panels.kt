@@ -117,7 +117,10 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions, scroll: androi
     if (tab != null) {
         Spacer(Modifier.height(4.dp))
         Group {
-            if (tab.video != null || app.pineapple.core.HdrSite.forUrl(tab.info.url) != null) Line("Play or download video", "In HDR when the site has it", { go.close(); browser.playHdr(tab) }, Symbol(Glyphs.Play))
+            if (tab.video != null || app.pineapple.core.HdrSite.forUrl(tab.info.url) != null) {
+                Line("Play in the player", "In HDR when the site has it", { go.close(); browser.playHdr(tab) }, Symbol(Glyphs.Play))
+                Line("Download video", "Straight from the page, in the quality you choose", { go.close(); browser.savePageVideo(tab) }, Symbol(Glyphs.Download))
+            }
             app.pineapple.browser.Addons.slug(tab.info.url)?.let { slug -> Line("Add to Pineapple", "Installs this add-on", { go.close(); browser.addons?.install(slug) }, Symbol(Glyphs.Puzzle)) }
             Line("Add to Home screen", "Opens this site like an app", onClick = { go.close(); browser.pinToHome(tab) }, leading = Symbol(Glyphs.Home))
             Line("Pin tab", "Other tabs close after a day unused", leading = Symbol(Glyphs.Pin), trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
@@ -226,12 +229,13 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Back up everything", "One locked file, saved where you choose", { browser.move(false) }, Symbol(app.pineapple.ui.Glyphs.Download))
                 Line("Restore a backup", "Move to a new phone with your sign-ins", { browser.move(true) }, Symbol(Glyphs.Reload))
             }
-            Group("HDR", "The HDR player opens a page's video outside the page. The label in its corner says HDR only for real HDR video. Everything else plays exactly as the site made it. Copy-protected video, as on Netflix, only plays in its own page or app.") {
+            Group("Video and photos", "The HDR player opens a page's video outside the page. The label in its corner says HDR only for real HDR video. Everything else plays exactly as the site made it. Copy-protected video, as on Netflix, only plays in its own page or app.") {
+                Line("Download button on videos", "On the site's own player, in the corner, when its video can be saved", leading = Symbol(Glyphs.Download), trailing = { Switch(browser.saveButton, browser::chooseSaveButton) })
                 Line("Photos", "HDR photos open in HDR, normal ones as they are", leading = Symbol(Glyphs.Sun))
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Glyphs.Play))
             }
             Group("About") {
-                Line("Pineapple 0.16.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Glyphs.Info))
+                Line("Pineapple 0.17.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Glyphs.Info))
                 Line("Credits", "Everyone whose work is in here", { credits = !credits }, Symbol(Glyphs.Heart))
                 val new = browser.update
                 Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Glyphs.Reload), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }
@@ -285,6 +289,19 @@ fun HistoryPage(browser: Browser, onClose: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Dialogs(browser: Browser) {
+    browser.pageSave?.let { s ->
+        ModalBottomSheet(browser::stopSaving, containerColor = MaterialTheme.colorScheme.surface, sheetState = rememberModalBottomSheetState(true)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(4.dp)) {
+                    Text("Download video", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Text(s.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                if (s.failed != null) Text(s.failed, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
+                else if (s.choices == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp).semantics { contentDescription = "Looking up qualities" })
+                else Group(footer = "Saved to Downloads, in the original quality. Keep to videos you have the right to save.") { s.choices.forEach { c -> Line(c.label, onClick = { browser.keepVideo(s.title, c) }, leading = Symbol(Glyphs.Download)) } }
+            }
+        }
+    }
     browser.ask?.let { ask -> androidx.compose.runtime.key(ask) { AskDialog(ask, browser::answered) } }
     browser.menu?.let { m ->
         val close = { browser.menu = null }

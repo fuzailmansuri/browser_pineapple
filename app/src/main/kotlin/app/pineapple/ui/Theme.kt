@@ -82,11 +82,15 @@ private fun quiet(h: Float, dark: Boolean): ColorScheme {
 @Composable
 fun swatch(space: Int): Color = if (space == WALLPAPER && Build.VERSION.SDK_INT >= 31) dynamicLightColorScheme(LocalContext.current).primary else if (space == SKY) Color(0xFFFFC21A) else Color.hsl(hue(space), 0.72f, 0.56f)
 
-/** Material You colours, on the same white or black page as the built-in ones. */
+/** Material You's accents on the surfaces every other color has. The system's own surfaces can be grey or strongly tinted, depending on the wallpaper and the style chosen on the phone. */
 @RequiresApi(31)
-private fun wallpaperScheme(context: Context, dark: Boolean): ColorScheme =
-    if (dark) dynamicDarkColorScheme(context).let { it.copy(background = Color.Black, onBackground = it.onSurface, surface = it.surfaceContainerLow, surfaceContainerLow = it.surfaceContainer, surfaceContainerHigh = it.surfaceContainerHigh, tertiaryContainer = it.primaryContainer, onTertiaryContainer = it.onPrimaryContainer) }
-    else dynamicLightColorScheme(context).let { it.copy(background = Color.White, onBackground = it.onSurface, surface = Color.White, surfaceContainerLow = it.surfaceContainer, surfaceContainerHigh = it.surfaceContainerHigh, tertiaryContainer = it.primaryContainer, onTertiaryContainer = it.onPrimaryContainer) }
+private fun wallpaperScheme(context: Context, dark: Boolean): ColorScheme = accents(if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context), dark)
+
+internal fun accents(it: ColorScheme, dark: Boolean): ColorScheme = (if (dark) SkyNight else SkyDay).copy(
+    primary = it.primary, onPrimary = it.onPrimary, primaryContainer = it.primaryContainer, onPrimaryContainer = it.onPrimaryContainer,
+    secondary = it.primary, onSecondary = it.onPrimary, secondaryContainer = it.primaryContainer, onSecondaryContainer = it.onPrimaryContainer,
+    tertiary = it.primary, onTertiary = it.onPrimary, tertiaryContainer = it.primaryContainer, onTertiaryContainer = it.onPrimaryContainer,
+)
 
 /** The frame colour, animated between spaces. Read it while drawing so a change repaints without recomposing. */
 val LocalFrame = staticCompositionLocalOf<State<Color>> { error("No theme") }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Pineapple page helper",
-  "version": "1.7",
+  "version": "1.8",
   "browser_specific_settings": {
     "gecko": {
       "id": "helper@pineapple.app"
@@ -25,6 +25,16 @@
         "page.js"
       ],
       "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "save.js"
+      ],
+      "run_at": "document_end",
+      "all_frames": true
     }
   ],
   "background": {

@@ -14,7 +14,7 @@ document.addEventListener("playing", e => {
 }, true);
 // A link straight to a video file. The engine opens it even when it can't decode what is inside.
 if (/^video\//.test(document.contentType)) browser.runtime.sendMessage({ type: "file", url: location.href }).then(send);
-browser.runtime.onMessage.addListener(m => { if (m.type === "video") send(m); });
+browser.runtime.onMessage.addListener(m => { if (m.type === "video" || m.type === "save") send(m); });
 browser.runtime.sendMessage({ type: "found" }).then(m => { if (m) send(m); }).catch(() => {});
 
 // The page's passages of text: for searching pages by content, and for marking what is new since last time.
