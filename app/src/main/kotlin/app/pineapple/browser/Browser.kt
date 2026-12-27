@@ -994,7 +994,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
                 withTimeoutOrNull(400) { suspendCancellableCoroutine { c -> tab.onTime = { t -> tab.onTime = null; if (c.isActive) c.resume(t) }; port.postMessage(JSONObject().put("type", "time")) } }
             }
             tab.onTime = null
-            openVideo(VideoRequest(id, stream.takeIf { id == null }, tab.info.title, ((at ?: 0.0) * 1000).toLong(), tab.info.private))
+            openVideo(VideoRequest(id, stream.takeIf { id == null }, tab.info.title, ((at ?: 0.0) * 1000).toLong(), tab.info.private, spaceOf().color))
         }
     }
 
@@ -1025,11 +1025,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
     fun openVideo(url: String) {
         PlaybackService.pause()
         val page = current?.info
-        openVideo(VideoRequest(null, Stream(url, Stream.Kind.FILE, headers = page?.let { mapOf("Referer" to it.url) }.orEmpty()), page?.title.orEmpty(), 0, page?.private == true))
+        openVideo(VideoRequest(null, Stream(url, Stream.Kind.FILE, headers = page?.let { mapOf("Referer" to it.url) }.orEmpty()), page?.title.orEmpty(), 0, page?.private == true, spaceOf().color))
     }
 
     /** Plays a video already saved on the phone. */
-    fun openSaved(uri: String, name: String) { PlaybackService.pause(); openVideo(VideoRequest(null, Stream(uri, Stream.Kind.FILE), name.substringBeforeLast('.'), 0)) }
+    fun openSaved(uri: String, name: String) { PlaybackService.pause(); openVideo(VideoRequest(null, Stream(uri, Stream.Kind.FILE), name.substringBeforeLast('.'), 0, space = spaceOf().color)) }
 
     /** A link straight to a video the engine can't show. One the site means to be downloaded stays a download. */
     private fun isFilm(r: WebResponse): Boolean {

@@ -59,7 +59,7 @@ class HdrActivity : ComponentActivity() {
         if (video?.private == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         if (photo == null && video == null) return finish()
         setContent {
-            PlayerTheme {
+            PlayerTheme(video?.space ?: 0, video?.private == true) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     if (photo != null) Photo(File(photo)) else if (video != null) Video(video)
                 }

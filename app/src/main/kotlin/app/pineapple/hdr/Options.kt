@@ -79,20 +79,28 @@ internal interface Actions {
 @Composable
 private fun Next() = Icon(Glyphs.Next, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
+/** [onBack] only where there is a panel to go back to. */
 @Composable
-internal fun Titled(title: String, onBack: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-    IconButton(onBack) { Icon(Glyphs.Return, "Back to player settings") }
-    Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+internal fun Titled(title: String, onBack: (() -> Unit)? = null) = Row(verticalAlignment = Alignment.CenterVertically) {
+    if (onBack != null) IconButton(onBack) { Icon(Glyphs.Return, "Back to player settings") }
+    Text(title, Modifier.padding(start = if (onBack == null) 16.dp else 4.dp, top = if (onBack == null) 8.dp else 0.dp).semantics { heading() }, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
+}
+
+@Composable
+internal fun SpeedOptions(o: Options) { Titled("Speed"); ChipGroup("Now ${speedName(o.speed)}", SPEEDS, o.speed, ::speedName) { o.speed = it } }
+internal fun speedName(s: Float) = "${s}x".replace(".0x", "x")
+private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f)
+
+@Composable
+internal fun ColumnScope.QualityOptions(o: Options, act: Actions) {
+    Titled("Quality")
+    val now = o.qualities.find { it.label == o.quality }
+    Group(footer = "Automatic follows your connection.") { (listOf<Track?>(null) + o.qualities).forEach { q -> Line(q?.label ?: "Automatic", onClick = { act.quality(q) }, on = q == now) { if (q == now) Icon(Glyphs.Check, "Selected") } } }
 }
 
 @Composable
 internal fun MainOptions(o: Options, can: Abilities, act: Actions) {
-    ChipGroup("Speed", listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f), o.speed, { "${it}x".replace(".0x", "x") }) { o.speed = it }
-    if (o.qualities.size > 1) ChipGroup("Quality", listOf<Track?>(null) + o.qualities, o.qualities.find { it.label == o.quality }, { it?.label ?: "Auto" }, act::quality)
-    Group("Captions and sound") {
-        Line("Captions", o.file ?: o.caption ?: "Off", { act.go(Panel.Captions) }) { Next() }
-        Line("Sound", if (o.sounds.size > 1) o.sound ?: "Original" else null, { act.go(Panel.Sound) }) { Next() }
-    }
+    Titled("Player settings")
     Group("Repeat") {
         Line("Whole video", trailing = { Switch(o.repeat, { o.repeat = it }) })
         val part = o.part
@@ -102,9 +110,7 @@ internal fun MainOptions(o: Options, can: Abilities, act: Actions) {
             when { part != null -> "${clock(part.first)} to ${clock(part.last)}"; from != null -> "Starts at ${clock(from)}"; else -> "For a song, a move or a sentence" }, act::part,
         )
     }
-    Group("Picture") {
-        Line("Fill screen", "Or pinch the video", trailing = { Switch(o.fill, { o.fill = it }) })
-        Line("Turn the screen", onClick = act::turn)
+    if (can.brighten || can.picture) Group("Picture") {
         if (can.brighten) Line("Brighten highlights", "An effect for ordinary video, not real HDR", trailing = { Switch(o.boost, { o.boost = it }) })
         if (can.picture) Line("Save this picture", if (can.hdr) "In ordinary color, without HDR" else null, act::picture)
     }
@@ -119,7 +125,7 @@ internal fun MainOptions(o: Options, can: Abilities, act: Actions) {
 
 @Composable
 internal fun ColumnScope.CaptionOptions(o: Options, act: Actions) {
-    Titled("Captions") { act.go(Panel.More) }
+    Titled("Captions")
     if (o.captions.isNotEmpty()) ChipGroup("In this video", listOf<Track?>(null) + o.captions, o.captions.find { it.label == o.caption }, { it?.label ?: "Off" }, act::caption)
     Group(footer = "SRT, WebVTT and ASS files work.") {
         Line(if (o.file == null) "Open a caption file" else "Open another file", o.file, act::openCaptions)
@@ -135,7 +141,7 @@ internal fun ColumnScope.CaptionOptions(o: Options, act: Actions) {
 
 @Composable
 internal fun ColumnScope.SoundOptions(o: Options, act: Actions) {
-    Titled("Sound") { act.go(Panel.More) }
+    Titled("Sound")
     if (o.sounds.size > 1) ChipGroup("Track", listOf<Track?>(null) + o.sounds, o.sounds.find { it.label == o.sound }, { it?.label ?: "Original" }, act::sound)
     ChipGroup("Loudness", listOf(0, 1, 2), o.louder, { listOf("Normal", "Louder", "Loudest")[it] }) { o.louder = it }
     Group { Line("Play in background", "Only the sound, with the screen off or in another app", trailing = { Switch(o.listen, { o.listen = it }) }) }

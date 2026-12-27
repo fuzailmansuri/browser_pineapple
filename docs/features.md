@@ -135,6 +135,9 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | A download button on a site's own player | In any frame, on any site whose video can be saved: a file, HLS, DASH or YouTube. Comes with the start of the video and with a touch on it, goes after 3.5 seconds. Not on copy-protected video, silent decoration or anything small. The page can't press it itself. Full screen: it goes with the player, but not onto a bare video. Settings, Video and photos turns it off. Not through Tor | `docs/save-button.cjs`, T `pageVideoCanBeSaved` |
 | Download video, in the page menu | One quality starts at once, several are offered. Live and copy-protected video say why not. Going back while it looks stops it | T `pageVideoCanBeSaved` |
 | The player's settings in sections | Every section has its title and card on the same lines, chips too | T player tests, looked at |
+| The player wears your color | The space's, private violet, or the wallpaper's. The fruit's yellow is never used there: it takes the wallpaper's, or white below Android 12. Panels stay neutral dark, and the picture is never tinted | T `playerColors`, looked at |
+| The player's controls | Title and download above; play in the middle, square while it plays and round while it rests; speed, quality, captions, sound, fill, turn, window and lock in one row under the thumb, each one tap away. Narrow: the row scrolls. The played part is a wave that lies flat when paused, while dragging, or when the phone has animations off | T `playerUpright`, looked at |
+| Player panels | Beside the video when it lies, from below when it stands. Back closes; from Video details it returns to the settings | T player tests |
 | Wallpaper colors keep our surfaces | The phone's accents, on the same cards as every other color, whatever style the phone uses. What is chosen takes the color made for its ground | T `wallpaperKeepsSurfaces`, looked at |
 
 ## New in 0.16.0

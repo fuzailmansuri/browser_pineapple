@@ -78,7 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** What to play. Held in memory rather than sent through the system, since it can carry a site's cookies. */
-class VideoRequest(val youTube: String?, val stream: Stream?, val title: String, val startMs: Long, val private: Boolean = false)
+class VideoRequest(val youTube: String?, val stream: Stream?, val title: String, val startMs: Long, val private: Boolean = false, val space: Int = 0)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -302,7 +302,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
     LaunchedEffect(panel) { if (panel == Panel.Details) activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { o.details = details(player, pictureDecoder, soundDecoder, kind, screen); delay(1000) } } }
     LaunchedEffect(o.softer, view, hdr) { if (android.os.Build.VERSION.SDK_INT >= 35 && hdr == true) view?.setDesiredHdrHeadroom(floatArrayOf(0f, 3f, 1.6f)[o.softer]) }
     val levels = remember { Levels(activity, activity.window) }
-    BackHandler(locked || panel != null) { if (panel in listOf(Panel.Captions, Panel.Sound, Panel.Details)) panel = Panel.More else if (panel != null) panel = null else { controls = true; touched++; hint = Hint("Controls are locked") } }
+    BackHandler(locked || panel != null) { if (panel == Panel.Details) panel = Panel.More else if (panel != null) panel = null else { controls = true; touched++; hint = Hint("Controls are locked") } }
     fun jump(ms: Long) { player.seekTo((player.currentPosition + ms).coerceIn(0, if (length > 0) length else Long.MAX_VALUE)); position = player.currentPosition; touched++; hint = Hint(if (ms < 0) "10 seconds back" else "10 seconds ahead") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -351,7 +351,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
         if (waiting && !controls) LoadingIndicator(Modifier.align(Alignment.Center))
         hint?.let { HintPill(it, Modifier.align(Alignment.TopCenter)) }
         if (controls && locked) FilledIconButton({ locked = false; touched++ }, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(24.dp)) { Icon(Glyphs.Lock, "Unlock controls") }
-        if (controls && !locked) Controls(
+        androidx.compose.animation.AnimatedVisibility(controls && !locked, Modifier.fillMaxSize(), androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(120)), androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))) { Box(Modifier.fillMaxSize()) { Controls(
             title = playable.title,
             badge = (if (hdr == null) "" else pictureLabel(if (hdr == true) kind ?: "HDR" else null, isSoftware(pictureDecoder), screenHdr, boosting)) + if (size > 0) "  ${size}p" else "",
             playing, waiting, position, length, player.bufferedPosition,
@@ -360,11 +360,6 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
             onJump = ::jump,
             onSeek = { position = it; player.seekTo(it); touched++ },
             onScrub = { touched++ },
-            onLock = { locked = true; panel = null; touched++; hint = Hint("Locked. Tap the lock to unlock") },
-            onWindow = {
-                panel = null; controls = false
-                if (!remote.float(ratio)) hint = Hint("This phone doesn't allow a floating window")
-            },
             onDownload = if (local) null else ({
                 // One tap saves what is on screen; other sizes are in the player's settings.
                 hint = Hint("Starting download")
@@ -375,9 +370,13 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
                 }
             }),
             onMore = { panel = Panel.More },
-        )
+            bar = Bar(speedName(o.speed), if (o.qualities.size > 1) o.quality ?: "Auto" else null, o.caption != null || o.file != null, o.fill, panel,
+                onOpen = { panel = it; touched++ }, onFill = { o.fill = !o.fill; touched++ }, onTurn = { act.turn(); touched++ },
+                onWindow = { panel = null; controls = false; if (!remote.float(ratio)) hint = Hint("This phone doesn't allow a floating window") },
+                onLock = { locked = true; panel = null; touched++; hint = Hint("Locked. Tap the lock to unlock") }),
+        ) } }
         panel?.let { open ->
-            SidePanel({ panel = null }, Modifier.align(Alignment.CenterEnd)) {
+            SidePanel({ panel = null }) {
                 when (open) {
                     Panel.Finding -> LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                     is Panel.Failed -> Text(open.reason, Modifier.padding(16.dp), Color.White)
@@ -386,6 +385,8 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
                     Panel.Captions -> CaptionOptions(o, act)
                     Panel.Sound -> SoundOptions(o, act)
                     Panel.Details -> Details(o, act)
+                    Panel.Speed -> SpeedOptions(o)
+                    Panel.Quality -> QualityOptions(o, act)
                 }
             }
         }

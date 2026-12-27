@@ -547,9 +547,19 @@ class ScreensTest {
         val all = listOf("2160p60 HDR, 1127 MB", "1440p60 HDR, 541 MB", "1080p60 HDR, 260 MB", "720p60 HDR, 141 MB", "Sound only, 4 MB").map { app.pineapple.hdr.Choice(it, 0, true, "", { emptyMap() }) { emptyList() } }
         playerPanel(app.pineapple.hdr.Panel.Save(all), "player-download", "w890dp-h411dp-land-night-xhdpi"); rule.onNodeWithText("2160p60 HDR, 1127 MB").assertExists()
     }
-    @Test fun playerQuality() { playerPanel(app.pineapple.hdr.Panel.More, "player-quality", "w890dp-h411dp-land-night-xhdpi"); rule.onNodeWithText("2160p60 HDR").assertExists() }
+    @Test fun playerQuality() { playerPanel(app.pineapple.hdr.Panel.Quality, "player-quality", "w890dp-h411dp-land-night-xhdpi"); rule.onNodeWithText("2160p60 HDR").assertExists() }
     @Test fun playerCaptions() { playerPanel(app.pineapple.hdr.Panel.Captions, "player-captions"); rule.onNodeWithText("Now 0.5 seconds earlier").assertExists() }
     @Test fun playerSound() { playerPanel(app.pineapple.hdr.Panel.Sound, "player-sound"); rule.onNodeWithText("Hindi, AAC stereo").assertExists() }
+    @Test fun playerSpeed() { playerPanel(app.pineapple.hdr.Panel.Speed, "player-speed", "w890dp-h411dp-land-night-xhdpi"); rule.onNodeWithText("1.75x").assertExists() }
+    /** Upright, the panel comes from below, and the row under the video reaches every tool by scrolling. */
+    @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun playerUpright() {
+        rule.setContent { app.pineapple.hdr.PlayerTheme(4) { androidx.compose.foundation.layout.Box(Modifier.background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(app.pineapple.hdr.Panel.Speed) } } }; shot("player-upright")
+        assertTrue(rule.onNodeWithText("1.75x").fetchSemanticsNode().boundsInRoot.top > rule.onRoot().fetchSemanticsNode().boundsInRoot.height * 0.6f)
+    }
+    @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun playerColors() {
+        rule.setContent { androidx.compose.foundation.layout.Column { listOf(1, 3, 6).forEach { c -> app.pineapple.hdr.PlayerTheme(c) { androidx.compose.foundation.layout.Box(Modifier.weight(1f).background(Color(0xFF223344))) { app.pineapple.hdr.PlayerPreview(null) } } } } }; shot("player-colors")
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Lock controls"))[0].performScrollTo().assertExists()
+    }
     @Test fun playerDetails() { playerPanel(app.pineapple.hdr.Panel.Details, "player-details"); rule.onNodeWithText("Built-in software decoder").assertExists() }
 
     @Test fun answersAndShortcutsWhileTyping() {

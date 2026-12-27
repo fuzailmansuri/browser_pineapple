@@ -92,6 +92,22 @@ internal fun accents(it: ColorScheme, dark: Boolean): ColorScheme = (if (dark) S
     tertiary = it.primary, onTertiary = it.onPrimary, tertiaryContainer = it.primaryContainer, onTertiaryContainer = it.onPrimaryContainer,
 )
 
+/** The player: the space's color, or the wallpaper's where that would be yellow, on neutral dark so nothing tints what surrounds the picture. */
+@Composable
+internal fun playerScheme(space: Int, private: Boolean): ColorScheme {
+    val context = LocalContext.current; val configuration = LocalConfiguration.current
+    return remember(space, private, configuration) {
+        val own = space == SKY || space == OWN
+        val accent = when {
+            private -> Night
+            (own || space == WALLPAPER) && Build.VERSION.SDK_INT >= 31 -> dynamicDarkColorScheme(context)
+            own || space == WALLPAPER -> SkyNight.copy(primary = Color.White, onPrimary = Color.Black, primaryContainer = Color(0xFF3A3A3E), onPrimaryContainer = Color.White, secondaryContainer = Color(0xFF3A3A3E), onSecondaryContainer = Color.White, tertiary = Color.White, onTertiary = Color.Black, tertiaryContainer = Color(0xFF3A3A3E), onTertiaryContainer = Color.White)
+            else -> { val h = hue(space); val t = (h + 60f) % 360f; quiet(h, true).copy(secondaryContainer = Color.hsl(h, .24f, .24f), onSecondaryContainer = Color.hsl(h, .7f, .91f), tertiary = Color.hsl(t, .75f, .78f), onTertiary = Color.hsl(t, .6f, .13f), tertiaryContainer = Color.hsl(t, .4f, .26f), onTertiaryContainer = Color.hsl(t, .8f, .91f)) }
+        }
+        accent.copy(background = Color(0xFF111214), onBackground = Color(0xFFECECEE), surface = Color(0xFF111214), onSurface = Color(0xFFECECEE), surfaceContainerLow = Color(0xFF1C1D20), surfaceContainer = Color(0xFF1C1D20), surfaceContainerHigh = Color(0xFF28292D), surfaceContainerHighest = Color(0xFF36373C), onSurfaceVariant = Color(0xFFB9BABF), outline = Color(0xFF8A8B90), outlineVariant = Color(0xFF2C2D31))
+    }
+}
+
 /** The frame colour, animated between spaces. Read it while drawing so a change repaints without recomposing. */
 val LocalFrame = staticCompositionLocalOf<State<Color>> { error("No theme") }
 
