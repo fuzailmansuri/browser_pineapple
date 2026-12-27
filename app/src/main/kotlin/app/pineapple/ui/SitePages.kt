@@ -17,15 +17,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -89,7 +84,7 @@ fun ReaderPage(browser: Browser, url: String, title: String, text: String, onOpe
         }
         SelectionContainer {
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(20.dp, 8.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { Text(title, Modifier.semantics { heading() }.padding(bottom = 8.dp), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold) }
+                item { Text(title, Modifier.semantics { heading() }.padding(bottom = 8.dp), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Normal) }
                 itemsIndexed(words) { i, w ->
                     Text(w, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(if (i == at) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent).padding(if (i == at) 10.dp else 0.dp), fontSize = (18 * browser.textSize).sp, lineHeight = (28 * browser.textSize).sp)
                 }
@@ -107,7 +102,7 @@ fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier
     LaunchedEffect(Unit) { browser.permissions(tab) { found -> all.clear(); on.clear(); found.filter { name(it.permission) != null && it.value != ContentPermission.VALUE_PROMPT }.forEach { all.add(it); on.add(it.value == ContentPermission.VALUE_ALLOW) } } }
     Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Urls.host(tab.info.url), Modifier.weight(1f).semantics { heading() }, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text(Urls.host(tab.info.url), Modifier.weight(1f).semantics { heading() }, fontSize = 28.sp, fontWeight = FontWeight.Normal)
             IconButton(onClose) { Icon(Glyphs.Close, "Close site settings") }
         }
         Group("Allowed or blocked", if (all.isEmpty()) "This site hasn't asked for anything yet. It always asks before using your camera or microphone." else "It always asks before using your camera or microphone.") {
@@ -115,7 +110,7 @@ fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier
         }
         val host = Urls.host(tab.info.url)
         if (!tab.info.private) Group {
-            Line("JavaScript", if (host in browser.scriptless) "Off. Many pages won't work." else "Turn off to stop pop-ups and make pages lighter", leading = Symbol(Icons.Default.Settings), trailing = { Switch(host !in browser.scriptless, { browser.chooseScripts(tab, it) }) })
+            Line("JavaScript", if (host in browser.scriptless) "Off. Many pages won't work." else "Turn off to stop pop-ups and make pages lighter", leading = Symbol(Glyphs.Settings), trailing = { Switch(host !in browser.scriptless, { browser.chooseScripts(tab, it) }) })
             Line("Forget on close", "Signs you out and deletes its data half a minute after its last tab closes", leading = Symbol(Glyphs.Close), trailing = { Switch(host in browser.fleeting, { browser.chooseFleeting(host, it) }) })
         }
         if (!tab.info.private && browser.spaces.size > 1) Group("Links from other apps", "Where links to $host open when another app sends them.") {
@@ -123,7 +118,7 @@ fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier
                 app.pineapple.hdr.Chips("Open in", listOf(null) + browser.spaces.map { it.id }, browser.homes[host]?.takeIf { id -> browser.spaces.any { it.id == id } }, { id -> browser.spaces.find { it.id == id }?.name ?: "Current space" }) { browser.chooseHome(host, it) }
             }
         }
-        Group { Line("Delete this site's data", "Signs you out of it", { browser.forgetSite(tab); onClose() }, Symbol(Icons.Default.Delete)) }
+        Group { Line("Delete this site's data", "Signs you out of it", { browser.forgetSite(tab); onClose() }, Symbol(Glyphs.Trash)) }
     }
 }
 

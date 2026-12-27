@@ -57,7 +57,7 @@ fun SiteIcon(url: String, icons: Map<String, Bitmap>, size: Dp = 28.dp) {
     if (icon != null) Image(remember(icon) { icon.asImageBitmap() }, null, Modifier.size(size).clip(RoundedCornerShape(size / 4)))
     else Badge(size) {
         val letter = host.removePrefix("m.").removePrefix("en.").firstOrNull()?.uppercase() ?: "•"
-        Text(letter, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.48f).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+        Text(letter, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.48f).sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -89,7 +89,7 @@ fun Preview(url: String, preview: Bitmap?, icons: Map<String, Bitmap>, modifier:
 @Composable
 fun TabsGlyph(color: Color) = Canvas(Modifier.size(24.dp)) {
     val u = size.width / 24
-    val line = Stroke(2 * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    val line = Stroke(1.6f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
     drawRoundRect(color, Offset(4 * u, 8.5f * u), Size(11.5f * u, 11.5f * u), CornerRadius(3.4f * u), line)
     drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(8.5f * u, 4 * u); lineTo(16.5f * u, 4 * u); quadraticTo(20 * u, 4 * u, 20 * u, 7.5f * u); lineTo(20 * u, 15.5f * u) }, color, style = line)
 }

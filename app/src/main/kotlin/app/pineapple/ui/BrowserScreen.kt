@@ -64,11 +64,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -186,7 +181,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
         LaunchedEffect(browser.opened) { if (browser.opened != seen[0]) { seen[0] = browser.opened; layer = Layer.None; if (overview.value > 0f) showOverview(false) } }
         LaunchedEffect(secret) { conceal(secret) }
 
-        Box(Modifier.fillMaxSize().drawBehind { if (tab == null) backdrop(frame.value, glow, intro.value, skyward) else drawRect(frame.value) }.onSizeChanged { width = it.width; height = it.height }) {
+        Box(Modifier.fillMaxSize().stirs(tab == null).drawBehind { if (tab == null) backdrop(frame.value, glow, intro.value, skyward) else drawRect(frame.value) }.onSizeChanged { width = it.width; height = it.height }) {
             // The keyboard for our own search covers the page. Making room for it would lay the whole page out again on every frame.
             val covering = layer != Layer.None && layer != Layer.Find
             var ours by remember { mutableStateOf(false) }
@@ -428,10 +423,14 @@ private fun Neighbour(browser: Browser, step: Int, modifier: Modifier) {
 /** Lets a row run to the edges of the screen, past the padding around it. */
 private fun Modifier.bleed(by: androidx.compose.ui.unit.Dp) = layout { m, c -> val x = by.roundToPx(); val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * x, maxWidth = c.maxWidth + 2 * x)); layout(c.maxWidth, p.height) { p.place(-x, 0) } }
 
+/** A few words for the hour. */
+private fun greeting() = when (java.time.LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; in 18..22 -> "Good evening"; else -> "Still up?" }
+
 @Composable
 private fun Start(browser: Browser) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.Bottom) {
-    Row(Modifier.enter(0).fillMaxWidth().padding(start = 6.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(browser.spaceOf().name, Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(greeting(), Modifier.enter(0).fillMaxWidth().padding(top = 48.dp, bottom = 88.dp), color = MaterialTheme.colorScheme.onBackground, fontSize = 32.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
+    Row(Modifier.enter(0).fillMaxWidth().padding(start = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(browser.spaceOf().name, Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (browser.spaces.size > 1) Row(Modifier.horizontalScroll(rememberScrollState())) {
             browser.spaces.forEach { s ->
                 val on = s.id == browser.space
@@ -562,8 +561,8 @@ private fun Dock(
         listOf(RoundRect(Rect((s.width - w) / 2, y - h / 2, (s.width + w) / 2, y + h / 2), CornerRadius(h / 2)))
     }
     Box(Modifier.enter(5).fillMaxWidth().then(gestures).height(BAR).then(pane)) {
-        // Always colored. The colors pass by on the home page and while a page loads, and rest while someone reads.
-        if (scheme.sky && !hidden) Box(Modifier.matchParentSize().padding(start = 10.dp, end = 10.dp, top = 3.dp, bottom = 5.dp).then(away).clip(CircleShape).tide(tab == null || tab.progress < 1f))
+        // Colors pass while a page loads.
+        if (scheme.sky && !hidden) Box(Modifier.matchParentSize().padding(start = 10.dp, end = 10.dp, top = 3.dp, bottom = 5.dp).then(away).clip(CircleShape).tide(tab != null && tab.progress < 1f))
         CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) {
             // Says that the bar can be pulled up. The whole bar listens for the pull.
             if (!rest) Box(Modifier.align(Alignment.TopCenter).then(away).size(72.dp, 14.dp).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Show tabs", onClick = onTabs).semantics { contentDescription = "Pull up for tabs" }, Alignment.Center) { Box(Modifier.padding(top = 4.dp).size(32.dp, 4.dp).clip(CircleShape).background(ink.copy(alpha = 0.28f))) }
@@ -574,7 +573,7 @@ private fun Dock(
             ) {
                 if (tab == null) Text(if (hidden) "Search privately" else "Search or ask", Modifier.weight(1f), color = ink.copy(alpha = 0.62f), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                 else {
-                    if (tab.secure || tab.progress < 1f) TabIcon(tab.info, browser.icons, 22.dp) else Icon(Icons.Default.Warning, "Not secure", tint = scheme.error)
+                    if (tab.secure || tab.progress < 1f) TabIcon(tab.info, browser.icons, 22.dp) else Icon(Glyphs.Warning, "Not secure", tint = scheme.error)
                     Text(Urls.host(tab.info.url).removePrefix("www.").ifEmpty { tab.info.title }, Modifier.weight(1f, false), color = ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!rest) {
                         if (tab.changes > 0) Chip("${tab.changes} new", "${tab.changes} new since your last visit. Show next") { browser.nextChange(tab) }
@@ -606,7 +605,7 @@ private fun HdrButton(browser: Browser, tab: Tab) {
 @Composable
 private fun Chip(label: String, description: String, onClick: () -> Unit) = Box(
     Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = onClick).semantics { contentDescription = description }.padding(horizontal = 12.dp, vertical = 7.dp),
-) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimaryContainer) }
 
 @Composable
 private fun Notice(browser: Browser, modifier: Modifier) {
@@ -618,7 +617,7 @@ private fun Notice(browser: Browser, modifier: Modifier) {
         val say = if (glass == null) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f, false).padding(start = 20.dp, end = if (undo == null) 20.dp else 4.dp).padding(vertical = 14.dp), color = say, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-            if (undo != null) TextButton({ browser.notice = null; undo() }) { Text("Undo", color = say, fontWeight = FontWeight.Bold) }
+            if (undo != null) TextButton({ browser.notice = null; undo() }) { Text("Undo", color = say, fontWeight = FontWeight.Medium) }
         }
     }
 }

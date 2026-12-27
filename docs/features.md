@@ -125,8 +125,18 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | Under Glass, pages draw straight to the screen, as in Material. The glass looks at small copies | Copies stop in the background, under a sheet, and when the glass has gone solid. A private page's copy is dropped on leaving private tabs. Protected video can't be copied | On the emulator: scrolling, menu, Settings, tabs and search. Smoothness on a phone: - |
 | The ad blocker and other add-ons run in a process of their own | If it crashes, it starts again; after several crashes, 10 seconds later. It uses some more memory | On the emulator: blocking works, and the crash with a slow ad blocker is gone |
 | The menu is a popup of at most four fifths of the screen, and the bar steps aside for it | Small screens: the rest scrolls | On the emulator |
-| Hear me on this phone: a 60 MB model, downloaded only if asked for | Not in the APK or in backups. Damaged, cut or too large a download is thrown away; no space says so. Not offered on phones with little memory. Freed after two minutes. Leaving stops it. Chips without the fast instructions use a plain build | T `damagedVoiceIsThrownAway`; recordings through the app's own code; the 190 MB model did no better in English, and neither is good at Hindi |
+| Hear me on this phone: a 60 MB model, downloaded only if asked for | Not in the APK or in backups. Damaged, cut or too large a download is thrown away; no space says so. Not offered on phones with little memory. Freed after two minutes. Leaving stops it. Chips without the fast instructions use a plain build | T `damagedVoiceIsThrownAway`; recordings through the app's own code; a later, larger measurement is in Mango's `docs/voice.md`: the 190 MB model does better in English, and neither is good at Hindi |
 | The phone's own recognizer is told names it may hear, asked for punctuation, and may switch between the phone's languages | Android 13 and 14 or later; older ones ignore it | - (needs a phone with one) |
+
+## New in 0.15.0
+
+| Feature | Edge cases | Checked by |
+| --- | --- | --- |
+| One light | Pages are plain white or black. A glow stands at the foot of the page, behind the bar: gold by day, dark amber with fine dots by night. It rises once when the app opens, comes to the finger and goes home when it lifts | Touches are only watched, never taken. Nothing is drawn while it rests, or while a finger holds still. Still if animations or "Light where I touch" are off. Only in the app's own color | T `ScreensTest`, looked at by day and by night; motion on a phone - |
+| Touch leaves a light | A light in the fruit's color spreads from the finger and fades. Touch and voice, Light where I touch turns it off, and then it is the grey ripple | A quick tap is still seen | T `ScreensTest`, looked at by day and by night; motion on a phone - |
+| Font and icons | Google Sans Flex comes with the app (247 KB), icons are Material Symbols in outline, weight 300 | Scripts the font does not have, such as Hindi, are written in the phone's own | T `ScreensTest`, looked at by day and by night; motion on a phone - |
+| Looks for the voice | Dots, Wave, Bars or Glow, under Touch and voice | The choice is shown moving, with a voice that isn't there. Still if animations are off | T `ScreensTest`, looked at by day and by night; motion on a phone - |
+| The bar is plain | Colors pass inside it only while a page loads. Not in private tabs | T `ScreensTest`, looked at by day and by night; motion on a phone - |
 
 ## New in 0.14.0
 
@@ -139,10 +149,7 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | Heard by Mango, our keyboard, if it is installed and has a voice | It has no model or no microphone: the next way is used, without a word | - |
 | Whisper Small for this phone, 190 MB, next to the 60 MB one | Offered first only where there is memory for it | T `PilotTest` |
 | One bar for pages and home, with a handle to pull up for tabs | Tapping the handle does the same | T `ScreensTest` |
-| Sky: the whole screen is a sky, cards are frosted, buttons black by day and white by night | It is one small picture, stretched. Other colors and the wallpaper's stay as they were. Private tabs keep their own look | R by day and by night |
-| Touch leaves a light: a color spreads from the finger and fades | One of four in turn in the sky theme, elsewhere the theme's own. Buttons of Material keep their ripple |
 | Settings in whole cards, choices as pills, symbols each with a color | In other themes the symbols keep the theme's color |
-| Soft colors in the search bar | They pass by on the home page, in search and while a page loads, about 20 steps a second, and rest while someone reads, to save the battery. Still if animations are off. Not in private tabs | R; battery on a phone - |
 
 ## Next, already questioned
 

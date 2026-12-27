@@ -1,13 +1,11 @@
 package app.pineapple.hdr
 
+import app.pineapple.ui.Glyphs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -78,11 +76,11 @@ internal interface Actions {
 }
 
 @Composable
-private fun Next() = Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Next() = Icon(Glyphs.Next, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 internal fun Titled(title: String, onBack: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-    IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to player settings") }
+    IconButton(onBack) { Icon(Glyphs.Return, "Back to player settings") }
     Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 }
 

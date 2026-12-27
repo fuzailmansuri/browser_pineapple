@@ -6,7 +6,6 @@ import app.pineapple.ui.Glyphs
 import app.pineapple.ui.FilledIconButton
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -352,7 +350,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
         if (small) return@BoxWithConstraints
         if (waiting && !controls) LoadingIndicator(Modifier.align(Alignment.Center))
         hint?.let { HintPill(it, Modifier.align(Alignment.TopCenter)) }
-        if (controls && locked) FilledIconButton({ locked = false; touched++ }, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(24.dp)) { Icon(Icons.Default.Lock, "Unlock controls") }
+        if (controls && locked) FilledIconButton({ locked = false; touched++ }, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(24.dp)) { Icon(Glyphs.Lock, "Unlock controls") }
         if (controls && !locked) Controls(
             title = playable.title,
             badge = (if (hdr == null) "" else pictureLabel(if (hdr == true) kind ?: "HDR" else null, isSoftware(pictureDecoder), screenHdr, boosting)) + if (size > 0) "  ${size}p" else "",

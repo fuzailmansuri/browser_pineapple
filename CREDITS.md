@@ -37,7 +37,9 @@ Sponsor skipping uses SponsorBlock data licensed under CC BY-NC-SA 4.0 from <htt
 
 - [Skydive](https://openai.com/index/meet-skydive/) by OpenAI, and its Android port [Joyride](https://github.com/fundotinc/joyride), are what Pilot answers to. No code was taken.
 - Arc, by The Browser Company: spaces, and a browser that stays out of the way.
-- [Antigravity](https://antigravity.google) and the Gemini app, by Google: the sky colors and the soft lights. Drawn by our own code; no picture, logo or code was taken.
+- The Gemini app for Android, by Google: a plain page with one glow at its foot. The colors are our own. Drawn by our own code; no picture, logo or code was taken.
+- [Google Sans Flex](https://github.com/googlefonts/googlesans-flex), SIL Open Font License 1.1: the font, cut down to Latin letters and the weights used here.
+- [Material Symbols](https://fonts.google.com/icons) by Google, Apache License 2.0: the icons.
 - Liquid Glass, by Apple: the Glass look. The lens is our own code.
 
 ## Design guidance

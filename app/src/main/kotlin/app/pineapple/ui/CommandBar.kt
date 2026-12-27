@@ -32,11 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -125,7 +120,7 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, speak: 
     val ride = if (LocalGlass.current != null) Modifier.offset { val floor = bars.getBottom(this); IntOffset(0, maxOf(target.getBottom(this), floor) - maxOf(ime.getBottom(this), floor)) }
         else Modifier.graphicsLayer { val floor = bars.getBottom(this); translationY = (maxOf(target.getBottom(this), floor) - maxOf(ime.getBottom(this), floor)).toFloat() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = if (LocalGlass.current == null) 0.45f else 0.2f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().windowInsetsPadding(target).padding(10.dp), Alignment.BottomCenter) {
-        Pane(ride.appear().fillMaxWidth().clickable(null, null) {}, 28f, inner = if (MaterialTheme.colorScheme.sky) Modifier.tide(round = 28f, strength = 0.4f) else Modifier) {
+        Pane(ride.appear().fillMaxWidth().clickable(null, null) {}, 28f, inner = if (MaterialTheme.colorScheme.sky) Modifier else Modifier) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 if (listening) Text(pilot.saying.ifEmpty { "Listening" }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.titleLarge, color = if (pilot.saying.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                 else if (speaking) pilot.unheard?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
@@ -187,8 +182,8 @@ fun FindBar(browser: Browser, onClose: () -> Unit) {
                 if (text.isNotEmpty()) Text(if (at.second == 0) "None" else "${at.first} of ${at.second}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        IconButton({ find(true) }) { Icon(Icons.Default.KeyboardArrowUp, "Previous") }
-        IconButton({ find() }) { Icon(Icons.Default.KeyboardArrowDown, "Next") }
+        IconButton({ find(true) }) { Icon(Glyphs.Up, "Previous") }
+        IconButton({ find() }) { Icon(Glyphs.Down, "Next") }
         IconButton(onClose) { Icon(Glyphs.Close, "Close") }
     }
 }

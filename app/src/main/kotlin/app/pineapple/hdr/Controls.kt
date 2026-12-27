@@ -21,10 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -109,20 +105,20 @@ internal fun BoxScope.Controls(
     onClose: () -> Unit, onPlay: () -> Unit, onJump: (Long) -> Unit, onSeek: (Long) -> Unit, onScrub: () -> Unit, onLock: () -> Unit, onWindow: () -> Unit, onDownload: (() -> Unit)?, onMore: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Shade, Color.Transparent))).safeDrawingPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClose) { Icon(Icons.Default.Close, "Close player", tint = Color.White) }
+        IconButton(onClose) { Icon(Glyphs.Close, "Close player", tint = Color.White) }
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
             Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-            Text(badge, color = MaterialTheme.colorScheme.primary, maxLines = 1, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+            Text(badge, color = MaterialTheme.colorScheme.primary, maxLines = 1, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.labelLarge)
         }
         if (onDownload != null) IconButton(onDownload) { val p = Transfers.running.firstOrNull()?.share?.takeIf { it >= 0 }; if (p == null) Icon(Glyphs.Download, "Download", tint = Color.White) else Text("${(p * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.labelMedium) }
         IconButton(onWindow) { Icon(Glyphs.Window, "Floating window", tint = Color.White) }
         IconButton(onLock) { Icon(Glyphs.Unlock, "Lock controls", tint = Color.White) }
-        IconButton(onMore) { Icon(Icons.Default.Settings, "Player settings", tint = Color.White) }
+        IconButton(onMore) { Icon(Glyphs.Settings, "Player settings", tint = Color.White) }
     }
     Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(36.dp), Alignment.CenterVertically) {
         Jump("−10", "Back 10 seconds") { onJump(-10_000) }
         FilledIconButton(onPlay, Modifier.size(76.dp)) {
-            if (waiting) LoadingIndicator(color = MaterialTheme.colorScheme.onPrimary) else Icon(if (playing) Glyphs.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Play", Modifier.size(38.dp))
+            if (waiting) LoadingIndicator(color = MaterialTheme.colorScheme.onPrimary) else Icon(if (playing) Glyphs.Pause else Glyphs.Play, if (playing) "Pause" else "Play", Modifier.size(38.dp))
         }
         Jump("+10", "Ahead 10 seconds") { onJump(10_000) }
     }
@@ -151,7 +147,7 @@ private fun SeekTrack(played: Float, loaded: Float) = Canvas(Modifier.fillMaxWid
 
 @Composable
 private fun Jump(label: String, description: String, onClick: () -> Unit) = Box(Modifier.size(56.dp).background(Color.Black.copy(alpha = 0.4f), CircleShape).clickable(onClick = onClick).semantics { contentDescription = description }, Alignment.Center) {
-    Text(label, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+    Text(label, color = Color.White, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable

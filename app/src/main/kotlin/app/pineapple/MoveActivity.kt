@@ -68,7 +68,7 @@ class MoveActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun Screen(restore: Boolean) = Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(16.dp)) {
-        Text(if (restore) "Restore a backup" else "Back up everything", fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
+        Text(if (restore) "Restore a backup" else "Back up everything", fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Normal)
         when (val s = state) {
             State.Ask -> {
                 Text(if (restore) "This replaces everything now in Pineapple: tabs, spaces, favorites, history, settings and sign-ins."

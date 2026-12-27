@@ -34,19 +34,11 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,7 +88,7 @@ fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDr
             SpacePage(browser, space, { editing = space }, chosen, pick, onClose)
         }
         if (chosen.isNotEmpty()) ChosenBar(browser, chosen) { picked = emptySet() } else Row(handle.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onSettings) { Icon(Icons.Default.Settings, "Settings") }
+            IconButton(onSettings) { Icon(Glyphs.Settings, "Settings") }
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterVertically) {
                 browser.spaces.forEach { s ->
                     val on = s.id == browser.space
@@ -117,13 +109,12 @@ fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDr
     }
 }
 
-/** A space's colour: a small circle that springs into a larger cookie shape when chosen. */
+/** A space's colour: a small circle that grows and gets a ring when chosen. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Dot(color: Color, on: Boolean, ring: Color) {
     val size by animateDpAsState(if (on) 28.dp else 16.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "dot")
-    val shape = if (on) MaterialShapes.Cookie9Sided.toShape() else CircleShape
-    Box(Modifier.size(size).clip(shape).background(color).then(if (on) Modifier.border(2.dp, ring, shape) else Modifier))
+    Box(Modifier.size(size).then(if (on) Modifier.border(2.dp, ring.copy(alpha = 0.7f), CircleShape).padding(5.dp) else Modifier).background(color, CircleShape))
 }
 
 @Composable
@@ -136,10 +127,10 @@ private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, chosen
         item("title", { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(space.name, Modifier.semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground)
+                    Text(space.name, Modifier.semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp, color = MaterialTheme.colorScheme.onBackground)
                     if (space.ownLogins) Text("Separate sign-ins", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onEdit) { Icon(Icons.Default.Edit, "Edit ${space.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onEdit) { Icon(Glyphs.Edit, "Edit ${space.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
         item("favorites", { GridItemSpan(maxLineSpan) }) { FavoriteGrid(browser, space.id, onClose) }
@@ -210,7 +201,7 @@ private fun ChosenBar(browser: Browser, chosen: List<Tab>, onDone: () -> Unit) {
                 val links = open.joinToString("\n") { Urls.clean(it.info.url) }
                 context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, links), null))
                 onDone()
-            }) { Icon(Icons.Default.Share, "Share links") }
+            }) { Icon(Glyphs.Share, "Share links") }
         }
         androidx.compose.material3.Button({ browser.dismiss(chosen); onDone() }) { Text("Close") }
     }

@@ -8,18 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,7 +39,7 @@ import app.pineapple.core.Urls
 private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) = Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
     Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+            Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
             IconButton(onClose) { Icon(Glyphs.Close, "Close ${title.lowercase()}") }
         }
         content()
@@ -60,7 +54,7 @@ fun AddonsPage(browser: Browser, onClose: () -> Unit) = Sheet("Add-ons", onClose
         mine.forEach { e ->
             Line(e.metaData.name ?: e.id, "Version ${e.metaData.version}", { onClose(); addons?.show(e) }, Symbol(Glyphs.Puzzle)) {
                 Switch(e.metaData.enabled, { addons?.turn(e, it) })
-                IconButton({ addons?.remove(e) }) { Icon(Icons.Default.Delete, "Remove ${e.metaData.name}") }
+                IconButton({ addons?.remove(e) }) { Icon(Glyphs.Trash, "Remove ${e.metaData.name}") }
             }
         }
     }
@@ -78,7 +72,7 @@ fun LaterPage(browser: Browser, onClose: () -> Unit) {
     var reading by remember { mutableStateOf<Later?>(null) }
     Sheet("Read later", onClose) {
         if (browser.later.isEmpty()) Text("Save a page from its menu and its words stay here, even without a connection.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else Group { browser.later.forEach { l -> Line(l.title.ifEmpty { Urls.host(l.url) }, Urls.host(l.url), { reading = l }, { SiteIcon(l.url, browser.icons) }) { IconButton({ browser.removeLater(l) }) { Icon(Icons.Default.Delete, "Remove ${l.title}") } } } }
+        else Group { browser.later.forEach { l -> Line(l.title.ifEmpty { Urls.host(l.url) }, Urls.host(l.url), { reading = l }, { SiteIcon(l.url, browser.icons) }) { IconButton({ browser.removeLater(l) }) { Icon(Glyphs.Trash, "Remove ${l.title}") } } } }
     }
     reading?.let { l ->
         androidx.activity.compose.BackHandler { reading = null }

@@ -11,20 +11,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import app.pineapple.core.Urls
 import kotlin.math.roundToInt
-import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ButtonGroupScope
@@ -47,13 +34,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -61,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -111,18 +90,18 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions, scroll: androi
         val starred = browser.isFavorite(tab)
         val loading by remember(tab) { derivedStateOf { tab.progress < 1f } }
         ButtonGroup({}, Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action("Forward", Icons.AutoMirrored.Default.ArrowForward, tab.canGoForward) { browser.forward(); go.close() }
-            if (loading) Action("Stop", Glyphs.Close) { tab.session?.stop(); go.close() } else Action("Reload", Icons.Default.Refresh) { browser.reload(); go.close() }
-            Action(if (starred) "Starred" else "Favorite", Icons.Default.Star, on = starred) { browser.toggleFavorite(tab) }
-            Action("Share", Icons.Default.Share) { go.close(); browser.host?.share(tab.info.url) }
+            Action("Forward", Glyphs.Forward, tab.canGoForward) { browser.forward(); go.close() }
+            if (loading) Action("Stop", Glyphs.Close) { tab.session?.stop(); go.close() } else Action("Reload", Glyphs.Reload) { browser.reload(); go.close() }
+            Action(if (starred) "Starred" else "Favorite", Glyphs.Star, on = starred) { browser.toggleFavorite(tab) }
+            Action("Share", Glyphs.Share) { go.close(); browser.host?.share(tab.info.url) }
         }
     }
     val busy = app.pineapple.Transfers.running.firstOrNull()
     ButtonGroup({}, Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Action(busy?.share?.takeIf { it >= 0 }?.let { "${(it * 100).toInt()}%" } ?: "Downloads", Glyphs.Download, on = busy != null, onClick = go.downloads)
-        Action("History", Icons.Default.DateRange, onClick = go.history)
+        Action("History", Glyphs.Calendar, onClick = go.history)
         if (tab != null) Action("Find", Glyphs.Search, onClick = go.find)
-        Action("Settings", Icons.Default.Settings, onClick = go.settings)
+        Action("Settings", Glyphs.Settings, onClick = go.settings)
     }
     Reopen(browser, go.close)
     Group {
@@ -132,25 +111,25 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions, scroll: androi
         Line("New private tab", "Locks, burns, and never remembers", { go.close(); browser.startPrivate() }, Symbol(Glyphs.Hidden))
         if (tab?.info?.private == true) {
             Line("Burn private tabs", "All of them, with everything they stored", { go.close(); browser.burn() }, Symbol(Glyphs.Fire))
-            Line("Keep this page", "Moves it to a normal tab", { go.close(); browser.keep(tab) }, Symbol(Icons.Default.Star))
+            Line("Keep this page", "Moves it to a normal tab", { go.close(); browser.keep(tab) }, Symbol(Glyphs.Star))
         } else if (tab != null) Line("Make this page private", "Moves it and takes it out of your history", { go.close(); browser.makePrivate(tab) }, Symbol(Glyphs.Hidden))
     }
     if (tab != null) {
         Spacer(Modifier.height(4.dp))
         Group {
-            if (tab.video != null || app.pineapple.core.HdrSite.forUrl(tab.info.url) != null) Line("Play or download video", "In HDR when the site has it", { go.close(); browser.playHdr(tab) }, Symbol(Icons.Default.PlayArrow))
+            if (tab.video != null || app.pineapple.core.HdrSite.forUrl(tab.info.url) != null) Line("Play or download video", "In HDR when the site has it", { go.close(); browser.playHdr(tab) }, Symbol(Glyphs.Play))
             app.pineapple.browser.Addons.slug(tab.info.url)?.let { slug -> Line("Add to Pineapple", "Installs this add-on", { go.close(); browser.addons?.install(slug) }, Symbol(Glyphs.Puzzle)) }
-            Line("Add to Home screen", "Opens this site like an app", onClick = { go.close(); browser.pinToHome(tab) }, leading = Symbol(Icons.Default.Home))
+            Line("Add to Home screen", "Opens this site like an app", onClick = { go.close(); browser.pinToHome(tab) }, leading = Symbol(Glyphs.Home))
             Line("Pin tab", "Other tabs close after a day unused", leading = Symbol(Glyphs.Pin), trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
             Line("Desktop site", leading = Symbol(Glyphs.Desktop), trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
-            if (!tab.text.isNullOrBlank() && !tab.info.private) Line("Save for later", "Keeps the words, for reading offline", { go.close(); browser.saveLater(tab) }, Symbol(Icons.Default.Star))
+            if (!tab.text.isNullOrBlank() && !tab.info.private) Line("Save for later", "Keeps the words, for reading offline", { go.close(); browser.saveLater(tab) }, Symbol(Glyphs.Star))
             if (!tab.text.isNullOrBlank()) Line("Reader", "Just the words. Can read them aloud", go.reader, Symbol(Glyphs.Page))
             if (tab.translated) Line("Show original", "Undo the translation", { go.close(); browser.showOriginal(tab) }, Symbol(Glyphs.Language))
             else tab.language?.let { l -> Line("Translate from ${java.util.Locale.forLanguageTag(l).displayLanguage}", "Done on this phone. The page is not sent anywhere", { go.close(); browser.translate(tab) }, Symbol(Glyphs.Language)) }
-            Line("Site settings", "Permissions and stored data", go.site, Symbol(Icons.Default.Settings))
-            Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { go.close(); browser.engine.showPanel() }, Symbol(Icons.Default.Lock))
-            Line("Ask Coconut about this page", "Your own AI, offline on this phone", { go.close(); browser.askCoconut(tab) }, Symbol(Icons.Default.Face))
-            Line("Page speed", (tab.speed ?: "Not measured yet") + ". Tap for a full test", { go.close(); browser.open("https://browserbench.org/Speedometer3.1/") }, Symbol(Icons.Default.Info))
+            Line("Site settings", "Permissions and stored data", go.site, Symbol(Glyphs.Settings))
+            Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { go.close(); browser.engine.showPanel() }, Symbol(Glyphs.Lock))
+            Line("Ask Coconut about this page", "Your own AI, offline on this phone", { go.close(); browser.askCoconut(tab) }, Symbol(Glyphs.Face))
+            Line("Page speed", (tab.speed ?: "Not measured yet") + ". Tap for a full test", { go.close(); browser.open("https://browserbench.org/Speedometer3.1/") }, Symbol(Glyphs.Info))
             Line("Save as a picture", "The whole page, to Downloads", { go.close(); browser.savePicture(tab) }, Symbol(Glyphs.Page))
             Line("Save as PDF", "Goes to Downloads", { go.close(); browser.savePdf(tab) }, Symbol(Glyphs.File))
             Line("Close tab", onClick = { go.close(); browser.dismiss(listOf(tab)) }, leading = Symbol(Glyphs.Close))
@@ -162,7 +141,7 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions, scroll: androi
 @Composable
 private fun Reopen(browser: Browser, onClose: () -> Unit) {
     val last = browser.closed.lastOrNull()?.first ?: return
-    Group { Line("Reopen closed tab", last.title.ifEmpty { Urls.host(last.url) }, { onClose(); browser.reopen() }, Symbol(Icons.Default.Refresh)) }
+    Group { Line("Reopen closed tab", last.title.ifEmpty { Urls.host(last.url) }, { onClose(); browser.reopen() }, Symbol(Glyphs.Reload)) }
 }
 
 /** The pressed button widens and squares off while its neighbours give way. */
@@ -190,10 +169,10 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
     Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Settings", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+                Text("Settings", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
                 IconButton(onClose) { Icon(Glyphs.Close, "Close settings") }
             }
-            Group { Line("Make Pineapple the default browser", "Links from other apps will open here", becomeDefault, Symbol(Icons.Default.Home)) }
+            Group { Line("Make Pineapple the default browser", "Links from other apps will open here", becomeDefault, Symbol(Glyphs.Home)) }
             val space = browser.spaceOf()
             Group("Theme", "Every space has its own color. This one is for ${space.name}.") {
                 Segment { Column(Modifier.fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Light or dark", Hour.entries, hour, { it.label }, browser::chooseHour) } }
@@ -209,13 +188,14 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
             Group("Look", "Glass bends the page behind it, which takes a little more battery. If the phone can't keep up, it makes itself simpler." + if (android.os.Build.VERSION.SDK_INT < 33) " This phone can blur or tint it, but bending light needs Android 13." else "") {
                 Look.entries.forEach { l -> Line(l.label, when (l) { Look.MATERIAL -> "Solid and calm. The fastest"; Look.CLEAR -> "Shows the most of the page"; Look.TINTED -> "Easier to read over busy pages" }, { browser.chooseLook(l) }, on = browser.look == l) { if (browser.look == l) Icon(Glyphs.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } }
             }
+            FeelRows()
             Group("Search engine") {
                 SearchEngine.entries.forEach { e ->
                     Line(e.label, onClick = { browser.chooseSearch(e) }, on = browser.searchEngine == e) { if (browser.searchEngine == e) Icon(Glyphs.Check, "Selected", tint = MaterialTheme.colorScheme.primary) }
                 }
             }
             Group("Search shortcuts", "Type the shortcut, a space, then what you're looking for: !w pineapple") {
-                Line("Search one site directly", browser.shortcuts.joinToString(", ") { it.word }.ifEmpty { "None yet" }, { listing = !listing }, Symbol(Glyphs.Search)) { Icon(if (listing) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, if (listing) "Hide" else "Show", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Line("Search one site directly", browser.shortcuts.joinToString(", ") { it.word }.ifEmpty { "None yet" }, { listing = !listing }, Symbol(Glyphs.Search)) { Icon(if (listing) Glyphs.Up else Glyphs.Down, if (listing) "Hide" else "Show", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (listing) {
                     browser.shortcuts.forEach { s -> Line(s.name, s.word, { editing = s }) }
                     Line("Add a shortcut", "For any site with a search page", { adding = true })
@@ -226,35 +206,35 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
             Group("Search suggestions") { Line("Suggest searches as I type", "Sends what you type to ${browser.searchEngine.label}, without cookies. Never in private tabs.", leading = Symbol(Glyphs.Search), trailing = { Switch(browser.webSuggestions, browser::chooseWebSuggestions) }) }
             Group("Pages") { Column(Modifier.fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Text size", listOf(0.85f, 1f, 1.2f, 1.5f), browser.textSize, { "${(it * 100).roundToInt()}%" }, browser::chooseTextSize) } }
             Group("Ad blocking", "uBlock Origin blocks ads and trackers on every site, including YouTube.") {
-                Line("Filter lists and rules", onClick = { onClose(); browser.blockerSettings() }, leading = Symbol(Icons.Default.Lock))
+                Line("Filter lists and rules", onClick = { onClose(); browser.blockerSettings() }, leading = Symbol(Glyphs.Lock))
                 Line("Hide cookie notices", "Opens the list for it. Tap Subscribe once.", { onClose(); browser.hideCookieNotices() }, Symbol(Glyphs.Close))
             }
             Group("Private tabs", "Every private tab is separate from the others. They never appear in history, screenshots or the recent apps view.") { PrivateSettings(browser) }
             Group("Privacy", "Clearing history keeps you signed in to your sites.") {
-                Line("History", onClick = onHistory, leading = Symbol(Icons.Default.DateRange))
+                Line("History", onClick = onHistory, leading = Symbol(Glyphs.Calendar))
                 Line("Remember what pages say", "Search by content and see what changed. Stays on this phone; skips private tabs and pages with password or card fields.", leading = Symbol(Glyphs.Search), trailing = { Switch(browser.remembers, browser::rememberPages) })
-                Line("Secure pages only", "Refuses pages that aren't encrypted", leading = Symbol(Icons.Default.Lock), trailing = { Switch(browser.httpsOnly, browser::chooseHttpsOnly) })
-                Line("Clear history and cache", onClick = browser::clearBrowsingData, leading = Symbol(Icons.Default.Delete))
-                Line("Sign out of all sites", onClick = { sure = true }, leading = Symbol(Icons.AutoMirrored.Default.ExitToApp))
+                Line("Secure pages only", "Refuses pages that aren't encrypted", leading = Symbol(Glyphs.Lock), trailing = { Switch(browser.httpsOnly, browser::chooseHttpsOnly) })
+                Line("Clear history and cache", onClick = browser::clearBrowsingData, leading = Symbol(Glyphs.Trash))
+                Line("Sign out of all sites", onClick = { sure = true }, leading = Symbol(Glyphs.Exit))
             }
             Group("Private DNS", if (browser.dns.address == null) "Site addresses are looked up the way the rest of your phone does it." else "${browser.dns.label} looks up site addresses over an encrypted connection. If it can't be reached, your phone's way is used.") {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Look up addresses with", app.pineapple.browser.PrivateDns.entries, browser.dns, { it.label }, browser::chooseDns) }
             }
             Group("Your data", "Android doesn't let one browser read another's data, so it comes through a file from Google. On Google's page tap Next step, then Create export, and wait for its email. Download the zip from there, then come back and open it. Passwords are never in it.") {
-                Line("1. Export from Google", "Opens Takeout with only Chrome chosen", { onClose(); browser.open("https://takeout.google.com/settings/takeout/custom/chrome") }, Symbol(Icons.Default.Home))
-                Line("2. Open the zip here", "A bookmarks page or a computer's History file works too", { onClose(); browser.importChrome() }, Symbol(Icons.Default.DateRange))
+                Line("1. Export from Google", "Opens Takeout with only Chrome chosen", { onClose(); browser.open("https://takeout.google.com/settings/takeout/custom/chrome") }, Symbol(Glyphs.Home))
+                Line("2. Open the zip here", "A bookmarks page or a computer's History file works too", { onClose(); browser.importChrome() }, Symbol(Glyphs.Calendar))
                 Line("Back up everything", "One locked file, saved where you choose", { browser.move(false) }, Symbol(app.pineapple.ui.Glyphs.Download))
-                Line("Restore a backup", "Move to a new phone with your sign-ins", { browser.move(true) }, Symbol(Icons.Default.Refresh))
+                Line("Restore a backup", "Move to a new phone with your sign-ins", { browser.move(true) }, Symbol(Glyphs.Reload))
             }
             Group("HDR", "The HDR player opens a page's video outside the page. The label in its corner says HDR only for real HDR video. Everything else plays exactly as the site made it. Copy-protected video, as on Netflix, only plays in its own page or app.") {
-                Line("Photos", "HDR photos open in HDR, normal ones as they are", leading = Symbol(Icons.Default.Star))
-                Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Icons.Default.PlayArrow))
+                Line("Photos", "HDR photos open in HDR, normal ones as they are", leading = Symbol(Glyphs.Star))
+                Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Glyphs.Play))
             }
             Group("About") {
-                Line("Pineapple 0.14.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Icons.Default.Info))
-                Line("Credits", "Everyone whose work is in here", { credits = !credits }, Symbol(Icons.Default.Favorite))
+                Line("Pineapple 0.15.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Glyphs.Info))
+                Line("Credits", "Everyone whose work is in here", { credits = !credits }, Symbol(Glyphs.Heart))
                 val new = browser.update
-                Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Icons.Default.Refresh), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }
+                Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Glyphs.Reload), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }
             }
             if (credits) Credits { onClose(); browser.open(it) }
         }
@@ -276,7 +256,7 @@ fun HistoryPage(browser: Browser, onClose: () -> Unit) {
     Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("History", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+                Text("History", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
                 IconButton(onClose) { Icon(Glyphs.Close, "Close history") }
             }
             LazyColumn(Modifier.weight(1f)) {

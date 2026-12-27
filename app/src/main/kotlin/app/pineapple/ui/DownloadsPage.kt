@@ -12,11 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -67,7 +62,7 @@ fun DownloadsContent(running: List<Transfer>, files: List<Saved>?, onClose: () -
     Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Downloads", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+                Text("Downloads", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
                 IconButton(onClose) { Icon(Glyphs.Close, "Close downloads") }
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -93,10 +88,10 @@ fun DownloadsContent(running: List<Transfer>, files: List<Saved>?, onClose: () -
                     items(all, { it.uri.toString() }) { f ->
                         Row(Modifier.animateItem().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Line(f.name, Formatter.formatShortFileSize(context, f.size), { onOpen(f) }, Symbol(if (f.type.startsWith("video") || f.type.startsWith("audio")) Icons.Default.PlayArrow else Glyphs.File)) {
+                                Line(f.name, Formatter.formatShortFileSize(context, f.size), { onOpen(f) }, Symbol(if (f.type.startsWith("video") || f.type.startsWith("audio")) Glyphs.Play else Glyphs.File)) {
                                     Row {
-                                        IconButton({ onShare(f) }) { Icon(Icons.Default.Share, "Share ${f.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                                        IconButton({ gone = f }) { Icon(Icons.Default.Delete, "Delete ${f.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        IconButton({ onShare(f) }) { Icon(Glyphs.Share, "Share ${f.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        IconButton({ gone = f }) { Icon(Glyphs.Trash, "Delete ${f.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     }
                                 }
                             }

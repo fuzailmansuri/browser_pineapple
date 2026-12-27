@@ -19,16 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +48,7 @@ import app.pineapple.browser.Browser
 fun PrivateStart(browser: Browser) = Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp), Arrangement.spacedBy(16.dp, Alignment.Bottom)) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Private", Modifier.weight(1f).semantics { heading() }, fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+        Text("Private", Modifier.weight(1f).semantics { heading() }, fontSize = 40.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
         IconButton({ browser.home() }) { Icon(Glyphs.Close, "Leave private") }
     }
     val open = browser.privateTabs()
@@ -74,7 +69,7 @@ fun PrivateSettings(browser: Browser) {
     val rules = browser.privacy
     val tor = browser.tor
     Line("Tor", when { !rules.tor -> "Hides your address by passing pages through three volunteers around the world. Free"; tor.ready -> "Connected. Every tab takes its own path"; tor.stuck -> "Stuck at ${tor.progress} %. This network may be blocking Tor"; tor.progress != null -> "Connecting, ${tor.progress} %"; else -> "Connects when you open a private page" }, leading = Symbol(Glyphs.Onion), trailing = { Switch(rules.tor, browser::chooseTor) })
-    Line("Lock when I leave", "Opens with your fingerprint, face or PIN", leading = Symbol(Icons.Default.Lock), trailing = { Switch(rules.locks, rules::chooseLocks) })
+    Line("Lock when I leave", "Opens with your fingerprint, face or PIN", leading = Symbol(Glyphs.Lock), trailing = { Switch(rules.locks, rules::chooseLocks) })
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         app.pineapple.hdr.Chips("Burn after I've been away for", listOf(0, 1, 10, 60), rules.burnAfter, { when (it) { 0 -> "Never"; 60 -> "1 hour"; else -> "$it min" } }, rules::chooseBurnAfter)
     }

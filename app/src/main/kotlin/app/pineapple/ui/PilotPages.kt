@@ -87,7 +87,7 @@ fun PilotContent(pilot: Pilot, words: String, onPage: Boolean, open: (String) ->
     var setting by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Pilot", Modifier.semantics { heading() }, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+            Text("Pilot", Modifier.semantics { heading() }, fontSize = 28.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
             Text(if (pilot.ready && !setting) "Say what you want done. Watch it happen." else "Choose who does the thinking", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (pilot.ready) TextButton({ setting = !setting }) { Text(if (setting) "Back" else pilot.maker!!.label) }

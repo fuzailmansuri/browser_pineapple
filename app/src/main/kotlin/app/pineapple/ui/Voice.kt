@@ -65,13 +65,15 @@ fun DotWave(level: () -> Float, beat: () -> Int, color: Color, modifier: Modifie
     var tick by remember { mutableIntStateOf(0) }
     val at = beat()
     LaunchedEffect(at) { levels.copyInto(levels, 0, 1, levels.size); levels[levels.lastIndex] = level().coerceIn(0f, 1f); tick++ }
-    Canvas(modifier) {
-        val step = 5.dp.toPx(); val columns = (size.width / step).toInt().coerceAtLeast(1); val radius = 0.95f.dp.toPx(); val t = tick
-        for (x in 0 until columns) {
-            val l = levels[(x * levels.size / columns).coerceAtMost(levels.lastIndex)]
-            val wave = l * kotlin.math.sin((x + t) * .55f) * 2.65f
-            for (y in -3..3) drawCircle(color, radius, Offset((x + .5f) * size.width / columns, size.height / 2f + y * step * .72f), (26 + 220 * (1f - abs(y - wave)).coerceIn(0f, 1f)) / 255f)
-        }
+    Canvas(modifier) { dots(levels, tick, color) }
+}
+
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.dots(levels: FloatArray, t: Int, color: Color) {
+    val step = 5.dp.toPx(); val columns = (size.width / step).toInt().coerceAtLeast(1); val radius = 0.95f.dp.toPx()
+    for (x in 0 until columns) {
+        val l = levels[(x * levels.size / columns).coerceAtMost(levels.lastIndex)]
+        val wave = l * kotlin.math.sin((x + t) * .55f) * 2.65f
+        for (y in -3..3) drawCircle(color, radius, Offset((x + .5f) * size.width / columns, size.height / 2f + y * step * .72f), (26 + 220 * (1f - abs(y - wave)).coerceIn(0f, 1f)) / 255f)
     }
 }
 
@@ -86,7 +88,7 @@ fun VoiceStrip(level: () -> Float, beat: () -> Int, writing: Boolean, onCancel: 
     LaunchedEffect(Unit) { grown.animateTo(1f, tween(240, easing = Slowing)) }
     Row(modifier.height(52.dp).clip(CircleShape).blobs(level).padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).height(34.dp).drawWithContent { clipRect(left = size.width * (1 - grown.value)) { this@drawWithContent.drawContent() } }.clip(CircleShape).background(hex.well).semantics { contentDescription = if (writing) "Writing it down" else "Recording"; liveRegion = LiveRegionMode.Polite }) {
-            DotWave(level, beat, hex.ink, Modifier.fillMaxSize().padding(horizontal = 10.dp))
+            VoiceWave(level, beat, hex.ink, Modifier.fillMaxSize().padding(horizontal = 10.dp))
         }
         Round(Glyphs.Close, "Throw it away", hex.modifier, hex.ink, Modifier.graphicsLayer { alpha = grown.value }, onCancel)
         if (writing) Box(Modifier.size(48.dp), Alignment.Center) { Box(Modifier.size(34.dp).clip(CircleShape).background(hex.key)); CircularProgressIndicator(Modifier.size(18.dp), hex.onKey, 2.dp, Color.Transparent) }
@@ -107,6 +109,6 @@ fun VoiceWell(label: String, level: () -> Float, beat: () -> Int, waving: Boolea
     val hex = hexInk()
     Row(modifier.height(34.dp).clip(CircleShape).blobs(level).background(hex.well), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.padding(start = 12.dp, end = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = hex.quiet, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        Box(Modifier.weight(1f).height(34.dp).padding(end = 8.dp)) { if (waving) DotWave(level, beat, hex.ink, Modifier.fillMaxSize()) }
+        Box(Modifier.weight(1f).height(34.dp).padding(end = 8.dp)) { if (waving) VoiceWave(level, beat, hex.ink, Modifier.fillMaxSize()) }
     }
 }

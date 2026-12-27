@@ -1,5 +1,10 @@
 package app.pineapple
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
@@ -179,6 +184,14 @@ class ScreensTest {
 
     @Test fun menu() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { PageMenuContent(b, b.current!!, app.pineapple.ui.MenuActions({}, {}, {}, {}, {})) } } }; shot("menu") }
 
+    @Test fun touchAndVoice() {
+        rule.setContent { PineappleTheme(0) { Surface { Column(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp)) { app.pineapple.ui.FeelRows(); app.pineapple.ui.Wave.entries.forEach { w -> val n = remember { mutableIntStateOf(0) }
+            LaunchedEffect(Unit) { repeat(64) { n.intValue++; withFrameNanos { } } }
+            app.pineapple.ui.VoiceWave({ 0.5f + 0.4f * kotlin.math.sin(n.intValue * 0.6f) }, { n.intValue }, MaterialTheme.colorScheme.onSurface, Modifier.fillMaxWidth().height(40.dp), w) } } } } }
+        shot("feel"); rule.onNodeWithText("Bars").performClick(); rule.waitForIdle(); assertEquals(app.pineapple.ui.Wave.BARS, app.pineapple.ui.Feel.wave)
+        rule.onNode(androidx.compose.ui.test.isToggleable()).performClick(); rule.waitForIdle(); assertEquals(false, app.pineapple.ui.Feel.light)
+        app.pineapple.ui.Feel.chooseLight(true); app.pineapple.ui.Feel.chooseWave(app.pineapple.ui.Wave.DOTS)
+    }
     @Test fun settings() { val b = browser("3"); rule.setContent { PineappleTheme(0) { SettingsPage(b, {}, {}, {}, {}) } }; shot("settings") }
 
     private fun settingsIn(space: Int, look: app.pineapple.ui.Look, name: String) { val b = wears(browser("3"), look); rule.setContent { PineappleTheme(space) { SettingsPage(b, {}, {}, {}, {}) } }; shot(name) }

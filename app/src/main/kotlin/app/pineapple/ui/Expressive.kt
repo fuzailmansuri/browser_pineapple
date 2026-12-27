@@ -18,9 +18,7 @@ import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -82,21 +80,19 @@ fun Segment(source: MutableInteractionSource = remember { MutableInteractionSour
 @Composable
 fun Modifier.tap(source: MutableInteractionSource, onClick: () -> Unit) = clickable(source, LocalIndication.current, onClick = onClick)
 
-/** A symbol on one of Material's shapes. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** A quiet round place for a letter or a symbol. */
 @Composable
-fun Badge(size: Dp = 40.dp, light: androidx.compose.ui.graphics.Color? = null, content: @Composable () -> Unit) =
-    Box(Modifier.size(size).clip(MaterialShapes.Cookie9Sided.toShape()).then(
-        if (light == null) Modifier.background(MaterialTheme.colorScheme.tertiaryContainer)
-        else Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(light, androidx.compose.ui.graphics.Color.White, 0.22f), light)))), Alignment.Center) { content() }
+fun Badge(size: Dp = 40.dp, content: @Composable () -> Unit) = Box(Modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), Alignment.Center) { content() }
 
-/** Deep enough for a white symbol to be read on. */
-private val BADGES = listOf(0xFF2F7BFF, 0xFF7A54F0, 0xFF0E93B8, 0xFFDB4A86, 0xFFD9692B, 0xFF2B9A66).map { androidx.compose.ui.graphics.Color(it) }
-
-/** A symbol on a light of its own. The same symbol always has the same color. Themes with a color of their own keep to it. */
+/** The symbol in front of a row. */
 @Composable
-fun Mark(icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    val sky = MaterialTheme.colorScheme.sky
-    Badge(light = if (sky) BADGES[Math.floorMod(icon.name.hashCode(), BADGES.size)] else null) {
-        androidx.compose.material3.Icon(icon, null, Modifier.size(20.dp), tint = if (sky) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onTertiaryContainer) }
+fun Mark(icon: androidx.compose.ui.graphics.vector.ImageVector) = androidx.compose.material3.Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** Quiet when it is off, the color of the app when it is on, and the thumb keeps its size. */
+@Composable
+fun Switch(on: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val s = MaterialTheme.colorScheme; val white = androidx.compose.ui.graphics.Color.White
+    androidx.compose.material3.Switch(on, onChange, modifier, { Box(Modifier) }, enabled, androidx.compose.material3.SwitchDefaults.colors(
+        checkedThumbColor = s.onPrimary, checkedTrackColor = s.primary, checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+        uncheckedThumbColor = white, uncheckedTrackColor = s.onSurfaceVariant.copy(alpha = 0.32f), uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent))
 }

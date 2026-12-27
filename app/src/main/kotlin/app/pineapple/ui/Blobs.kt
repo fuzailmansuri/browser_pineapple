@@ -30,10 +30,10 @@ import kotlin.math.sin
 private class Blob(val color: Color, val x: Float, val reach: Float, val pace: Float, val turn: Float, val size: Float)
 private val BLOBS = listOf(
     Blob(LIGHTS[1], 0.5f, 0.2f, 0.7f, 2.1f, 1.05f), Blob(LIGHTS[0], 0.16f, 0.16f, 0.9f, 0f, 1.1f),
-    Blob(LIGHTS[2], 0.84f, 0.15f, 1.1f, 4f, 1.05f), Blob(LIGHTS[3], 0.64f, 0.24f, 0.55f, 5.2f, 0.66f), Blob(Color(0xFFFFB07A), 0.34f, 0.18f, 0.45f, 3.3f, 0.4f),
+    Blob(LIGHTS[2], 0.84f, 0.15f, 1.1f, 4f, 1.05f), Blob(LIGHTS[3], 0.64f, 0.24f, 0.55f, 5.2f, 0.66f), Blob(LIGHTS[2], 0.34f, 0.18f, 0.45f, 3.3f, 0.5f),
 )
 /** Falls off like real light, so no ring shows where a color ends. */
-private fun light(c: Color, a: Float): Array<Pair<Float, Color>> { val core = androidx.compose.ui.graphics.lerp(c, Color.White, 0.22f)
+private fun light(c: Color, a: Float): Array<Pair<Float, Color>> { val core = androidx.compose.ui.graphics.lerp(c, Color.White, 0.1f)
     return arrayOf(0f to core.copy(alpha = a), 0.2f to c.copy(alpha = a * 0.86f), 0.4f to c.copy(alpha = a * 0.55f), 0.6f to c.copy(alpha = a * 0.26f), 0.8f to c.copy(alpha = a * 0.08f), 1f to c.copy(alpha = 0f)) }
 
 /** The lights along the bottom edge. [t] is in seconds; [loud], 0 to 1, makes them swell. */
@@ -56,7 +56,7 @@ fun Modifier.blobs(level: () -> Float = { 0f }, strength: Float = 1f): Modifier 
 
 /** Time for the lights, in seconds. [rest] is how many milliseconds to wait between two steps, for what is on screen all the time. */
 @Composable
-private fun drift(level: () -> Float, held: FloatArray, moving: Boolean, rest: Long): () -> Float {
+internal fun drift(level: () -> Float, held: FloatArray, moving: Boolean, rest: Long): () -> Float {
     val loud by rememberUpdatedState(level); val t = remember { mutableFloatStateOf(1.5f) }
     LaunchedEffect(moving) {
         if (!moving || !android.animation.ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
@@ -70,16 +70,9 @@ private fun drift(level: () -> Float, held: FloatArray, moving: Boolean, rest: L
     return { t.floatValue }
 }
 
-private val RIM = (LIGHTS + LIGHTS[0]).map { it.copy(alpha = 0.78f) }
-
-/** For a search bar, over its own fill: the same colors, always there and slowly passing, with a rim of them. About 20 steps a second in a layer of their own, so that it costs the phone little. */
+/** The same inside a bar, while something in it works: a page loads, a command runs. Otherwise the bar is plain. */
 @Composable
-fun Modifier.tide(moving: Boolean = true, round: Float = 100f, strength: Float = 0.34f): Modifier {
-    val held = remember { floatArrayOf(0f) }; val t = drift({ 0f }, held, moving, 34)
-    return graphicsLayer().drawBehind {
-        blobs(t(), 0f, strength)
-        val w = 1.4f.dp.toPx(); val at = size.width * 2 * (t() / 14f % 1f)
-        drawRoundRect(Brush.linearGradient(RIM, Offset(at, 0f), Offset(at + size.width * 2, 0f), TileMode.Repeated), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(minOf(round.dp.toPx(), size.height / 2)), style = Stroke(w))
-    }
+fun Modifier.tide(working: Boolean): Modifier {
+    val held = remember { floatArrayOf(0f) }; val t = drift({ 0f }, held, working, 34); val come by androidx.compose.animation.core.animateFloatAsState(if (working) 1f else 0f, tween(400), label = "tide")
+    return graphicsLayer().drawBehind { if (come > 0.01f) blobs(t(), 0f, 0.5f * come) }
 }
-

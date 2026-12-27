@@ -22,11 +22,10 @@ import androidx.compose.ui.node.DrawModifierNode
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
 
-/** The lights of the app: blue, violet, cyan and rose. */
-internal val LIGHTS = listOf(Color(0xFF2F7BFF), Color(0xFF8B66FF), Color(0xFF1FCBF2), Color(0xFFFF6FAE))
-private var turn = 0
+/** The lights of the app: one family, from sky blue to violet. */
+internal val LIGHTS = listOf(Color(0xFFFFC21A), Color(0xFFFFA733), Color(0xFFFFDD55), Color(0xFFFFE58A))
 
-/** A light of color spreads from the finger and fades when it lifts, in place of the grey ripple. The next touch has the next color. */
+/** A light of color spreads from the finger and fades when it lifts, in place of the grey ripple. */
 data class Bloom(val colors: List<Color> = LIGHTS) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = BloomNode(interactionSource, colors)
 }
@@ -39,7 +38,7 @@ private class BloomNode(private val source: InteractionSource, private val color
         val held = HashMap<PressInteraction.Press, Drop>()
         coroutineScope.launch { source.interactions.collect { i ->
             when (i) {
-                is PressInteraction.Press -> { val d = Drop(i.pressPosition, colors[turn++ % colors.size]); held[i] = d; drops.add(d)
+                is PressInteraction.Press -> { val d = Drop(i.pressPosition, colors[0]); held[i] = d; drops.add(d)
                     launch { d.shine.animateTo(1f, tween(90)) }; launch { d.grow.animateTo(1f, tween(480, easing = LinearOutSlowInEasing)) } }
                 is PressInteraction.Release -> held.remove(i.press)?.let { fade(it) }
                 is PressInteraction.Cancel -> held.remove(i.press)?.let { fade(it) }
@@ -56,7 +55,7 @@ private class BloomNode(private val source: InteractionSource, private val color
         if (focused) drawRect(colors[0], alpha = 0.14f)
         if (drops.isEmpty()) return
         val far = hypot(size.width, size.height)
-        clipRect { for (d in drops) { val at = if (d.at.x.isFinite() && d.at.y.isFinite()) d.at else Offset(size.width / 2, size.height / 2); val r = far * (0.2f + 0.7f * d.grow.value); val a = 0.36f * d.shine.value
+        clipRect { for (d in drops) { val at = if (d.at.x.isFinite() && d.at.y.isFinite()) d.at else Offset(size.width / 2, size.height / 2); val r = far * (0.2f + 0.7f * d.grow.value); val a = 0.26f * d.shine.value
             drawCircle(Brush.radialGradient(0f to d.color.copy(alpha = a), 0.35f to d.color.copy(alpha = a * 0.7f), 0.7f to d.color.copy(alpha = a * 0.22f), 1f to d.color.copy(alpha = 0f), center = at, radius = r), r, at) } }
     }
 }
