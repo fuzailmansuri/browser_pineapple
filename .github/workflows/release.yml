@@ -1,0 +1,61 @@
+name: Release
+# Actions > Release > Run workflow. Tests, builds, signs and publishes the version in app/build.gradle.kts.
+# Needs two repository secrets, SIGNING_KEY (the keystore as base64) and SIGNING_PASSWORD. See docs/releasing.md.
+on:
+  workflow_dispatch:
+    inputs:
+      notes: { description: "What's new, in a sentence or two", required: false }
+      draft: { description: "Only a draft, to look at first", type: boolean, default: true }
+permissions: { contents: write }
+concurrency: { group: release }
+jobs:
+  release:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { LC_ALL: C.UTF-8 }
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: Read the version, and stop early if something is missing
+        env: { GH_TOKEN: "${{ github.token }}", KEY: "${{ secrets.SIGNING_KEY }}", PASS: "${{ secrets.SIGNING_PASSWORD }}" }
+        run: |
+          set -euo pipefail
+          [ -n "$KEY" ] && [ -n "$PASS" ] || { echo "::error::Add the secrets SIGNING_KEY and SIGNING_PASSWORD first (docs/releasing.md)"; exit 1; }
+          v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          if gh release view "v$v" >/dev/null 2>&1; then echo "::error::v$v is already released. Raise versionCode and versionName first"; exit 1; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      # Nothing another run left behind goes into a signed app.
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-disabled: true }
+      - run: rustup target add aarch64-linux-android
+      - run: ./gradlew :core:test :app:testDebugUnitTest --continue --console=plain
+      - name: Build and sign
+        env: { KEY: "${{ secrets.SIGNING_KEY }}", PINEAPPLE_KEYSTORE_PASSWORD: "${{ secrets.SIGNING_PASSWORD }}" }
+        run: |
+          set -euo pipefail
+          export PINEAPPLE_KEYSTORE="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$PINEAPPLE_KEYSTORE"' EXIT
+          printf %s "$KEY" | base64 -d > "$PINEAPPLE_KEYSTORE"
+          ./gradlew :app:assembleRelease --console=plain
+      - name: Check that phones will accept it as an update
+        run: |
+          set -euo pipefail
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk="Pineapple-$VERSION-arm64.apk"
+          cp app/build/outputs/apk/release/*.apk "$apk"
+          "$tools/apksigner" verify --print-certs "$apk" | grep dc7804dfddd4787887457c7f13535928d5031f81edd674740db416f5a9687509 >/dev/null || { echo "::error::Signed with another key"; exit 1; }
+          "$tools/aapt2" dump badging "$apk" | grep "^package: name='app.pineapple' .*versionName='$VERSION'"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          sha256sum "$apk" | tee "$apk.sha256"
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}", NOTES: "${{ inputs.notes }}", DRAFT: "${{ inputs.draft }}" }
+        run: |
+          set -euo pipefail
+          last=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          { [ -z "$NOTES" ] || printf '%s\n\n' "$NOTES"
+            [ -z "$last" ] || { echo "### Changes"; git log --no-merges --format='- %s' "$last..HEAD"; }; } > notes.md
+          [ -s notes.md ] || echo "First release." > notes.md
+          gh release create "v$VERSION" "Pineapple-$VERSION-arm64.apk" "Pineapple-$VERSION-arm64.apk.sha256" --target "$GITHUB_SHA" --title "Pineapple $VERSION" --notes-file notes.md --draft="$DRAFT"

@@ -35,7 +35,7 @@ You need the Android SDK (platform 37.2, NDK 29.0.14206865), a JDK and Rust.
     ./gradlew -Pabi=x86_64 :app:assembleRelease   # emulators
     ./gradlew :core:test :app:testDebugUnitTest   # tests; screens land in app/build/screens
 
-A release needs `PINEAPPLE_KEYSTORE` and `PINEAPPLE_KEYSTORE_PASSWORD`, and stops without them. `-Punsigned` builds one only to check that it builds.
+Releases are made on GitHub: [Releasing](docs/releasing.md). By hand, a release needs `PINEAPPLE_KEYSTORE` and `PINEAPPLE_KEYSTORE_PASSWORD`, and stops without them. `-Punsigned` builds one only to check that it builds.
 
 ## State of the project
 
