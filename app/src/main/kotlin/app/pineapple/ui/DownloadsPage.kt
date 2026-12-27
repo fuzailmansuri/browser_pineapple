@@ -62,7 +62,7 @@ fun DownloadsContent(running: List<Transfer>, files: List<Saved>?, onClose: () -
     Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Downloads", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
+                Text("Downloads", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
                 IconButton(onClose) { Icon(Glyphs.Close, "Close downloads") }
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -1,5 +1,7 @@
 package app.pineapple.ui
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ShaderBrush
 import android.graphics.Bitmap
@@ -105,35 +107,52 @@ internal class Lights(private val glows: List<Glow>, private val top: Long, priv
 }
 
 /** The sky of the whole app: every page shows the same one, so the lights stay where they are when a page changes. */
-private class Living(glows: List<Glow>, top: Long, foot: Long) {
+internal class Living(glows: List<Glow>, top: Long, foot: Long) {
     val lights = Lights(glows, top, foot, 60, 108); private val seen = HashMap<Bitmap, ImageBitmap>()
     var frame by mutableIntStateOf(0); var awake by mutableStateOf(false); private var risen = false
     val image get() = lights.picture.let { b -> seen.getOrPut(b) { b.asImageBitmap() } }
     fun wake() { awake = lights.moving }
     fun rise() { if (!risen) { risen = true; lights.rise(); wake() } }
 }
-private val day by lazy { Living(DAY, 0xFFFFFF, 0xFFFFFF) }
-private val night by lazy { Living(NIGHT, 0x000000, 0x000000) }
 
-private var dotted: Triple<Any, Any, Boolean>? = null; private var dotting: ShaderBrush? = null
+/** The light of one color: what glows at the foot of the page, and [lights] for touches and the voice. */
+class Shine internal constructor(val dark: Boolean, ground: Long, glows: List<Glow>, internal val dots: Int, val lights: List<Color>) { internal val sky by lazy { Living(glows, ground, ground) } }
+val LocalShine = androidx.compose.runtime.staticCompositionLocalOf<Shine> { error("No theme") }
+
+private val shines = HashMap<Pair<Int, Int>, Shine>()
+/** Every color has its own light, the wallpaper's and private tabs too. It is worked out from what the color marks things with. */
+internal fun shine(s: ColorScheme): Shine = shines.getOrPut(s.background.toArgb() to s.primary.toArgb()) {
+    val dark = s.background.luminance() < .4f; val ground = s.background.toArgb().toLong() and 0xFFFFFF
+    if (s.primary == SkyDay.primary && !dark) return@getOrPut Shine(false, ground, DAY, 0x8CFFFFFF.toInt(), LIGHTS)
+    if (s.primary == SkyNight.primary && dark) return@getOrPut Shine(true, ground, NIGHT, 0x6EFFD35C, LIGHTS)
+    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(s.primary.toArgb(), it) }; val h = hsv[0]
+    val grey = hsv[1] < .08f // a wallpaper in black and white
+    fun c(turn: Float, sat: Float, light: Float) = Color.hsl((h + turn + 360f) % 360f, if (grey) 0f else sat, light)
+    fun g(turn: Float, sat: Float, light: Float) = c(turn, sat, light).toArgb().toLong() and 0xFFFFFF
+    val from = if (dark) NIGHT else DAY
+    val colors = if (dark) listOf(g(-10f, .7f, .27f), g(18f, .65f, .26f), g(0f, .72f, .34f)) else listOf(g(0f, .9f, .9f), g(16f, .85f, .76f), g(-12f, .85f, .77f), g(0f, .88f, .68f))
+    Shine(dark, ground, from.mapIndexed { i, o -> Glow(o.x, o.y, o.wide, o.tall, colors[i], o.strength) }, if (dark) c(0f, .85f, .75f).copy(alpha = .43f).toArgb() else 0x8CFFFFFF.toInt(),
+        listOf(c(0f, .85f, .58f), c(20f, .85f, .6f), c(-14f, .85f, .66f), c(0f, .8f, .78f)))
+}
+
+private var dotted: Triple<Any, Any, Int>? = null; private var dotting: ShaderBrush? = null
 /** Fine dots that show where the light is. They also keep it from showing steps. Made once for a size. */
-private fun dots(size: Size, density: Float, dark: Boolean): ShaderBrush {
-    val key = Triple(size, density, dark); dotting?.let { if (dotted == key) return it }
+private fun dots(size: Size, density: Float, ink: Int): ShaderBrush {
+    val key = Triple(size, density, ink); dotting?.let { if (dotted == key) return it }
     val step = (5 * density).toInt().coerceAtLeast(3); val tile = Bitmap.createBitmap(step, step, Bitmap.Config.ARGB_8888)
-    Canvas(tile).drawCircle(step / 2f, step / 2f, .62f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (dark) 0x6EFFD35C else 0x8CFFFFFF.toInt() })
+    Canvas(tile).drawCircle(step / 2f, step / 2f, .62f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
     val where = LinearGradient(0f, size.height * .74f, 0f, size.height * .97f, 0, -1, Shader.TileMode.CLAMP)
     return ShaderBrush(android.graphics.ComposeShader(android.graphics.BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT), where, android.graphics.PorterDuff.Mode.DST_IN)).also { dotted = key; dotting = it }
 }
 
 /** One small picture stretched over the page, as cheap to show as any photo. */
-fun DrawScope.paintSky(dark: Boolean) { val sky = if (dark) night else day; sky.frame; drawImage(sky.image, dstSize = IntSize(size.width.toInt() + 1, size.height.toInt() + 1), filterQuality = FilterQuality.High); drawRect(dots(size, density, dark)) }
+fun DrawScope.paintSky(shine: Shine) { val sky = shine.sky; sky.frame; drawImage(sky.image, dstSize = IntSize(size.width.toInt() + 1, size.height.toInt() + 1), filterQuality = FilterQuality.High); drawRect(dots(size, density, shine.dots)) }
 
 /** The lights follow a finger on this. It takes no touch away from what lies on it, and draws only while something moves. */
 @Composable
 fun Modifier.stirs(on: Boolean = true): Modifier {
-    val s = MaterialTheme.colorScheme
-    if (!on || !s.sky || !Feel.light || !android.animation.ValueAnimator.areAnimatorsEnabled()) return this
-    val sky = if (s.skyNight) night else day
+    if (!on || !Feel.light || !android.animation.ValueAnimator.areAnimatorsEnabled()) return this
+    val sky = LocalShine.current.sky
     LaunchedEffect(sky) { sky.rise() }
     LaunchedEffect(sky, sky.awake) { while (sky.awake) withFrameNanos { sky.lights.step(it); sky.frame++; sky.wake() } }
     return pointerInput(sky) { awaitPointerEventScope {
@@ -143,14 +162,9 @@ fun Modifier.stirs(on: Boolean = true): Modifier {
     } }
 }
 
-/** Whether this is the sky by day or by night, and not one of the plain colors. */
-val ColorScheme.skyDay get() = background == SkyDay.background
-val ColorScheme.skyNight get() = background == SkyNight.background
-val ColorScheme.sky get() = skyDay || skyNight
-
 /** What a whole page is painted with. */
 @Composable
-fun Modifier.page(): Modifier { val s = MaterialTheme.colorScheme; val frame = LocalFrame.current; return stirs().drawBehind { if (s.sky) paintSky(s.skyNight) else drawRect(frame.value) } }
+fun Modifier.page(): Modifier { val shine = LocalShine.current; return stirs().drawBehind { paintSky(shine) } }
 
 /** What a card is made of. */
 @Composable

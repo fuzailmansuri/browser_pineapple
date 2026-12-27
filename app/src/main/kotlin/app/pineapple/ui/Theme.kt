@@ -71,14 +71,22 @@ internal val SkyNight = darkColorScheme(
     onSurfaceVariant = Color(0xFFB4B8BC), outline = Color(0xFF8E918F), outlineVariant = Color(0xFF34363A), error = Color(0xFFF2B8B5), errorContainer = Color(0xFF601410), onErrorContainer = Color(0xFFF9DEDC),
 )
 
+/** Any other color on the same quiet page. */
+private fun quiet(h: Float, dark: Boolean): ColorScheme {
+    val mark = if (dark) Color.hsl(h, .8f, .76f) else Color.hsl(h, .75f, .27f); val onMark = if (dark) Color.hsl(h, .6f, .13f) else Color.White
+    val soft = if (dark) Color.hsl(h, .42f, .22f) else Color.hsl(h, .85f, .88f); val onSoft = if (dark) Color.hsl(h, .85f, .9f) else Color.hsl(h, .8f, .13f)
+    return (if (dark) SkyNight else SkyDay).copy(primary = mark, onPrimary = onMark, primaryContainer = soft, onPrimaryContainer = onSoft, secondary = mark, onSecondary = onMark, secondaryContainer = soft, onSecondaryContainer = onSoft, tertiary = mark, onTertiary = onMark, tertiaryContainer = soft, onTertiaryContainer = onSoft)
+        .let { if (dark) it else it.copy(surfaceContainerLow = Color.hsl(h, .22f, .96f), surfaceContainer = Color.hsl(h, .22f, .96f), surfaceContainerHigh = Color.hsl(h, .18f, .92f), surfaceContainerHighest = Color.hsl(h, .16f, .88f), outlineVariant = Color.hsl(h, .14f, .88f)) }
+}
+
 @Composable
 fun swatch(space: Int): Color = if (space == WALLPAPER && Build.VERSION.SDK_INT >= 31) dynamicLightColorScheme(LocalContext.current).primary else if (space == SKY) Color(0xFFFFC21A) else Color.hsl(hue(space), 0.72f, 0.56f)
 
-/** Material You colours, arranged so the frame is the strongest surface, as in the built-in colours. */
+/** Material You colours, on the same white or black page as the built-in ones. */
 @RequiresApi(31)
 private fun wallpaperScheme(context: Context, dark: Boolean): ColorScheme =
-    if (dark) dynamicDarkColorScheme(context).let { it.copy(background = it.surfaceContainer, onBackground = it.onSurface, surface = it.surfaceContainerLow, surfaceContainerLow = it.surfaceContainerHigh, surfaceContainer = it.surfaceContainerHigh, surfaceContainerHigh = it.surfaceContainerHighest) }
-    else dynamicLightColorScheme(context).let { it.copy(background = it.primaryContainer, onBackground = it.onPrimaryContainer, surface = it.surfaceContainer, surfaceContainerLow = it.surfaceContainerLowest, surfaceContainer = it.surfaceContainerLowest, primaryContainer = it.secondaryContainer, onPrimaryContainer = it.onSecondaryContainer) }
+    if (dark) dynamicDarkColorScheme(context).let { it.copy(background = Color.Black, onBackground = it.onSurface, surface = it.surfaceContainerLow, surfaceContainerLow = it.surfaceContainer, surfaceContainerHigh = it.surfaceContainerHigh, tertiaryContainer = it.primaryContainer, onTertiaryContainer = it.onPrimaryContainer) }
+    else dynamicLightColorScheme(context).let { it.copy(background = Color.White, onBackground = it.onSurface, surface = Color.White, surfaceContainerLow = it.surfaceContainer, surfaceContainerHigh = it.surfaceContainerHigh, tertiaryContainer = it.primaryContainer, onTertiaryContainer = it.onPrimaryContainer) }
 
 /** The frame colour, animated between spaces. Read it while drawing so a change repaints without recomposing. */
 val LocalFrame = staticCompositionLocalOf<State<Color>> { error("No theme") }
@@ -93,15 +101,16 @@ private val Night = darkColorScheme(
     onSurfaceVariant = Color(0xFFADA6C0), outline = Color(0xFF7F7894), outlineVariant = Color(0xFF353048), error = Color(0xFFFF8F86),
 )
 
-/** Figtree (SIL Open Font License), with the Latin letters and the weights we use. Other scripts are written in the phone's own font, and so is all of Vietnamese, as Figtree lacks some of its letters. */
+/** Inter (SIL Open Font License), with Latin, Greek and Cyrillic letters and the weights we use. Other scripts are written in the phone's own font. */
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-internal val Sans: androidx.compose.ui.text.font.FontFamily = if (java.util.Locale.getDefault().language == "vi") androidx.compose.ui.text.font.FontFamily.Default else androidx.compose.ui.text.font.FontFamily(listOf(300, 400, 500, 600, 700).map { w -> androidx.compose.ui.text.font.Font(app.pineapple.R.font.sans, androidx.compose.ui.text.font.FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w))) })
+internal val Sans: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily(listOf(400, 500, 600, 700).map { w -> androidx.compose.ui.text.font.Font(app.pineapple.R.font.sans, androidx.compose.ui.text.font.FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w))) })
 
 /** Material spaces its small text widely. Closer letters read calmer in lists. */
 private val Letters = androidx.compose.material3.Typography().run {
     fun androidx.compose.ui.text.TextStyle.close(by: Float = 0f) = copy(fontFamily = Sans, letterSpacing = by.sp)
-    copy(displayLarge = displayLarge.close(), displayMedium = displayMedium.close(), displaySmall = displaySmall.close(), headlineLarge = headlineLarge.close(), headlineMedium = headlineMedium.close(), headlineSmall = headlineSmall.close(), titleLarge = titleLarge.close(), titleMedium = titleMedium.close(), titleSmall = titleSmall.close(),
-        bodyLarge = bodyLarge.close(), bodyMedium = bodyMedium.close(), bodySmall = bodySmall.close(), labelLarge = labelLarge.close(), labelMedium = labelMedium.close(), labelSmall = labelSmall.close(0.1f))
+    fun androidx.compose.ui.text.TextStyle.bold(by: Float = 0f) = close(by).copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    copy(displayLarge = displayLarge.bold(-0.4f), displayMedium = displayMedium.bold(-0.4f), displaySmall = displaySmall.bold(-0.4f), headlineLarge = headlineLarge.bold(-0.4f), headlineMedium = headlineMedium.bold(-0.4f), headlineSmall = headlineSmall.bold(-0.4f), titleLarge = titleLarge.bold(-0.4f), titleMedium = titleMedium.bold(), titleSmall = titleSmall.bold(),
+        bodyLarge = bodyLarge.close(), bodyMedium = bodyMedium.close(), bodySmall = bodySmall.close(), labelLarge = labelLarge.bold(), labelMedium = labelMedium.close(), labelSmall = labelSmall.close(0.1f))
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -113,7 +122,7 @@ fun PineappleTheme(space: Int, dark: Boolean = when (hour) { Hour.LIGHT -> false
     Feel.load(context)
     val configuration = LocalConfiguration.current // Changes when the wallpaper colours do.
     val scheme = remember(space, dark, private, configuration) {
-        if (private) Night else if (space == WALLPAPER && Build.VERSION.SDK_INT >= 31) wallpaperScheme(context, dark) else if (space == SKY) (if (dark) SkyNight else SkyDay) else if (dark) darkColorScheme(
+        if (private) Night else if (space == WALLPAPER && Build.VERSION.SDK_INT >= 31) wallpaperScheme(context, dark) else if (space == SKY) (if (dark) SkyNight else SkyDay) else if (space != OWN) quiet(h, dark) else if (dark) darkColorScheme(
             secondary = Color.hsl(h, 0.35f, 0.75f), onSecondary = Color.hsl(h, 0.4f, 0.14f), tertiary = Color.hsl(t, 0.5f, 0.75f), onTertiary = Color.hsl(t, 0.5f, 0.12f),
             tertiaryContainer = Color.hsl(t, 0.35f, 0.24f), onTertiaryContainer = Color.hsl(t, 0.6f, 0.9f), outline = Color.hsl(h, 0.12f, 0.55f),
             primary = Color.hsl(h, 0.72f, 0.72f), onPrimary = Color.hsl(h, 0.6f, 0.12f), primaryContainer = Color.hsl(h, 0.42f, 0.24f), onPrimaryContainer = Color.hsl(h, 0.8f, 0.9f),
@@ -131,11 +140,12 @@ fun PineappleTheme(space: Int, dark: Boolean = when (hour) { Hour.LIGHT -> false
             onSurfaceVariant = Color.hsl(h, 0.22f, 0.32f), outlineVariant = Color.hsl(h, 0.3f, 0.84f), error = Color(0xFFB3261E),
         )
     }
+    val shine = remember(scheme) { shine(scheme) }
     val frame = animateColorAsState(scheme.background, label = "frame")
     MaterialExpressiveTheme(
         colorScheme = scheme,
         motionScheme = MotionScheme.expressive(),
         typography = Letters,
         shapes = Shapes(medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp)),
-    ) { CompositionLocalProvider(LocalFrame provides frame, androidx.compose.foundation.LocalIndication provides if (!Feel.light) androidx.compose.material3.ripple() else if (space == SKY && !private) Bloom() else Bloom(listOf(scheme.tertiary, scheme.secondary)), LocalContentColor provides scheme.onBackground, content = content) }
+    ) { CompositionLocalProvider(LocalFrame provides frame, LocalShine provides shine, androidx.compose.foundation.LocalIndication provides if (!Feel.light) androidx.compose.material3.ripple() else Bloom(shine.lights), LocalContentColor provides scheme.onBackground, content = content) }
 }

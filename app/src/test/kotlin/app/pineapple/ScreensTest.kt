@@ -1,5 +1,6 @@
 package app.pineapple
 
+import app.pineapple.ui.page
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -198,6 +199,23 @@ class ScreensTest {
     @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun settingsDark() = settingsIn(0, app.pineapple.ui.Look.MATERIAL, "settings-dark")
     @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun settingsDarkGlass() = settingsIn(4, app.pineapple.ui.Look.CLEAR, "settings-dark-glass")
     @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun settingsDarkWallpaper() = settingsIn(app.pineapple.ui.WALLPAPER, app.pineapple.ui.Look.TINTED, "settings-dark-wallpaper")
+
+    /** Every color must have its glow: the foot of the page is colored, and not as the middle is. */
+    private fun glows(space: Int, private: Boolean, name: String) {
+        rule.setContent { PineappleTheme(space, private = private) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().page()) } }; rule.waitForIdle()
+        val b = rule.onRoot().captureToImage().asAndroidBitmap(); val foot = b.getPixel(b.width / 2 + 3, b.height - 6); val top = b.getPixel(b.width / 2 + 3, b.height / 4)
+        val far = listOf(16, 8, 0).sumOf { kotlin.math.abs((foot shr it and 255) - (top shr it and 255)) }; shot(name); assertTrue("$name: $far", far > 40)
+    }
+    @Test fun glowCoral() = glows(1, false, "glow-1")
+    @Test fun glowGrape() = glows(3, false, "glow-3")
+    @Test fun glowOcean() = glows(4, false, "glow-4")
+    @Test fun glowPalm() = glows(6, false, "glow-6")
+    @Test fun glowLime() = glows(7, false, "glow-7")
+    @Test fun glowTinted() = glows(app.pineapple.ui.OWN, false, "glow-tinted")
+    @Test fun glowWallpaper() = glows(app.pineapple.ui.WALLPAPER, false, "glow-wallpaper")
+    @Test fun glowPrivate() = glows(0, true, "glow-private")
+    @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun glowRoseDark() = glows(2, false, "glow-2-dark")
+    @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun glowWallpaperDark() = glows(app.pineapple.ui.WALLPAPER, false, "glow-wallpaper-dark")
 
     @Test fun history() { val b = browser("3"); b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.isNotEmpty() }; rule.setContent { PineappleTheme(0) { HistoryPage(b) {} } }
         rule.onNodeWithText("GitLab").assertExists()

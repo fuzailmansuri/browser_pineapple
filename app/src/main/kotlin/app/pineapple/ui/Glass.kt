@@ -307,9 +307,10 @@ fun Modifier.glass(style: GlassStyle, tint: Color, touch: Touch? = null, depth: 
 @Composable
 fun Modifier.sheet(style: GlassStyle?, tint: Color, radius: Float, away: () -> Float): Modifier {
     val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val shine = LocalShine.current
     if (style == null) return graphicsLayer { translationY = away() }.drawBehind {
         val k = CornerRadius(28 * density); val shape = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, size.width, size.height + 200 * density), k, k)) }
-        if (scheme.sky) clipPath(shape) { drawRect(tint, size = Size(size.width, size.height + 200 * density)); paintSky(scheme.skyNight) } else drawPath(shape, tint)
+        clipPath(shape) { drawRect(tint, size = Size(size.width, size.height + 200 * density)); paintSky(shine) }
     }
     @Suppress("NAME_SHADOWING") val tint = clearer(tint)
     val behind = rememberGraphicsLayer()

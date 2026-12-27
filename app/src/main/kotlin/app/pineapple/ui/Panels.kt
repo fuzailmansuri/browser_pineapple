@@ -169,7 +169,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
     Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Settings", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
+                Text("Settings", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
                 IconButton(onClose) { Icon(Glyphs.Close, "Close settings") }
             }
             Group { Line("Make Pineapple the default browser", "Links from other apps will open here", becomeDefault, Symbol(Glyphs.Home)) }
@@ -178,7 +178,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Segment { Column(Modifier.fillMaxWidth().padding(16.dp)) { app.pineapple.hdr.Chips("Light or dark", Hour.entries, hour, { it.label }, browser::chooseHour) } }
                 Segment {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
-                        Text("Color: ${colorName(space.color)}", style = MaterialTheme.typography.bodyLarge)
+                        Text("Color: ${colorName(space.color)}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
                         FlowRow { COLOR_CHOICES.forEach { i ->
                             Box(Modifier.size(48.dp).clip(CircleShape).selectable(space.color == i, role = Role.RadioButton) { browser.editSpace(space.id, space.name, i) }.semantics { contentDescription = colorName(i) }, Alignment.Center) { Dot(swatch(i), space.color == i, MaterialTheme.colorScheme.onSurface) }
                         } }
@@ -231,7 +231,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Glyphs.Play))
             }
             Group("About") {
-                Line("Pineapple 0.15.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Glyphs.Info))
+                Line("Pineapple 0.15.1", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Glyphs.Info))
                 Line("Credits", "Everyone whose work is in here", { credits = !credits }, Symbol(Glyphs.Heart))
                 val new = browser.update
                 Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Glyphs.Reload), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }
@@ -256,7 +256,7 @@ fun HistoryPage(browser: Browser, onClose: () -> Unit) {
     Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("History", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
+                Text("History", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
                 IconButton(onClose) { Icon(Glyphs.Close, "Close history") }
             }
             LazyColumn(Modifier.weight(1f)) {

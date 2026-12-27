@@ -22,7 +22,7 @@ import androidx.compose.ui.node.DrawModifierNode
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
 
-/** The lights of the app: one family, from sky blue to violet. */
+/** The lights of the app: one family, for the app's own color. Other colors make theirs in [shine]. */
 internal val LIGHTS = listOf(Color(0xFFFFC21A), Color(0xFFFFA733), Color(0xFFFFDD55), Color(0xFFFFE58A))
 
 /** A light of color spreads from the finger and fades when it lifts, in place of the grey ripple. */

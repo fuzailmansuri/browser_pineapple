@@ -127,7 +127,7 @@ private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, chosen
         item("title", { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(space.name, Modifier.semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp, color = MaterialTheme.colorScheme.onBackground)
+                    Text(space.name, Modifier.semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground)
                     if (space.ownLogins) Text("Separate sign-ins", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onEdit) { Icon(Glyphs.Edit, "Edit ${space.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }

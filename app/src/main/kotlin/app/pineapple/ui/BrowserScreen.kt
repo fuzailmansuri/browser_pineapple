@@ -170,8 +170,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
         fun showOverview(open: Boolean, speed: Float = 0f) { if (open) browser.capture() else browser.settle(); scope.launch { overview.animateTo(if (open) 1f else 0f, land(0.5f / height), speed) } }
 
         val tab = browser.current
-        val glow = MaterialTheme.colorScheme.primaryContainer
-        val skyward = !secret && browser.spaceOf().color == SKY
+        val shine = LocalShine.current
         val full = browser.fullScreen
         LaunchedEffect(browser.showDownloads) { if (browser.showDownloads) { layer = Layer.Downloads; browser.showDownloads = false } }
         LaunchedEffect(browser.pilot.wanted) { browser.pilot.wanted?.let { layer = Layer.Pilot(it); browser.pilot.wanted = null } }
@@ -181,7 +180,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
         LaunchedEffect(browser.opened) { if (browser.opened != seen[0]) { seen[0] = browser.opened; layer = Layer.None; if (overview.value > 0f) showOverview(false) } }
         LaunchedEffect(secret) { conceal(secret) }
 
-        Box(Modifier.fillMaxSize().stirs(tab == null).drawBehind { if (tab == null) backdrop(frame.value, glow, intro.value, skyward) else drawRect(frame.value) }.onSizeChanged { width = it.width; height = it.height }) {
+        Box(Modifier.fillMaxSize().stirs(tab == null).drawBehind { if (tab == null) backdrop(shine, intro.value) else drawRect(frame.value) }.onSizeChanged { width = it.width; height = it.height }) {
             // The keyboard for our own search covers the page. Making room for it would lay the whole page out again on every frame.
             val covering = layer != Layer.None && layer != Layer.Find
             var ours by remember { mutableStateOf(false) }
@@ -228,7 +227,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
             val floating = glass != null
             val nav = if (floating) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
             Column((if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).then(nav).then(room)).backdrop(glass?.takeIf { !full && tab == null })) {
-                Box(Modifier.weight(1f).fillMaxWidth().drawBehind { if (floating && tab == null) backdrop(frame.value, glow, intro.value, skyward) }.padding(horizontal = if (full || floating && tab != null) 0.dp else 6.dp).then(if (floating && tab == null) Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(bottom = BAR) else Modifier)) {
+                Box(Modifier.weight(1f).fillMaxWidth().drawBehind { if (floating && tab == null) backdrop(shine, intro.value) }.padding(horizontal = if (full || floating && tab != null) 0.dp else 6.dp).then(if (floating && tab == null) Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(bottom = BAR) else Modifier)) {
                     if (tab != null) {
                         // A touch lets go of a held page, so what is under the finger is always live.
                         Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), 0) }.pointerInput(tab) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.positionChange().getDistance() > 2f }) { tab.release(); tab.shown = true } } } }) {
@@ -428,9 +427,9 @@ private fun greeting() = when (java.time.LocalTime.now().hour) { in 5..11 -> "Go
 
 @Composable
 private fun Start(browser: Browser) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.Bottom) {
-    Text(greeting(), Modifier.enter(0).fillMaxWidth().padding(top = 48.dp, bottom = 88.dp), color = MaterialTheme.colorScheme.onBackground, fontSize = 32.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
+    Text(greeting(), Modifier.enter(0).fillMaxWidth().padding(top = 48.dp, bottom = 88.dp), color = MaterialTheme.colorScheme.onBackground, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp, textAlign = TextAlign.Center)
     Row(Modifier.enter(0).fillMaxWidth().padding(start = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(browser.spaceOf().name, Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(browser.spaceOf().name, Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (browser.spaces.size > 1) Row(Modifier.horizontalScroll(rememberScrollState())) {
             browser.spaces.forEach { s ->
                 val on = s.id == browser.space
@@ -562,7 +561,7 @@ private fun Dock(
     }
     Box(Modifier.enter(5).fillMaxWidth().then(gestures).height(BAR).then(pane)) {
         // Colors pass while a page loads.
-        if (scheme.sky && !hidden) Box(Modifier.matchParentSize().padding(start = 10.dp, end = 10.dp, top = 3.dp, bottom = 5.dp).then(away).clip(CircleShape).tide(tab != null && tab.progress < 1f))
+        if (!hidden) Box(Modifier.matchParentSize().padding(start = 10.dp, end = 10.dp, top = 3.dp, bottom = 5.dp).then(away).clip(CircleShape).tide(tab != null && tab.progress < 1f))
         CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) {
             // Says that the bar can be pulled up. The whole bar listens for the pull.
             if (!rest) Box(Modifier.align(Alignment.TopCenter).then(away).size(72.dp, 14.dp).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Show tabs", onClick = onTabs).semantics { contentDescription = "Pull up for tabs" }, Alignment.Center) { Box(Modifier.padding(top = 4.dp).size(32.dp, 4.dp).clip(CircleShape).background(ink.copy(alpha = 0.28f))) }

@@ -65,23 +65,24 @@ fun VoiceWave(level: () -> Float, beat: () -> Int, color: Color, modifier: Modif
     val levels = remember { FloatArray(64) }; var tick by remember { mutableIntStateOf(0) }; val at = beat()
     LaunchedEffect(at) { levels.copyInto(levels, 0, 1, levels.size); levels[levels.lastIndex] = level().coerceIn(0f, 1f); tick++ }
     val held = remember { floatArrayOf(0f) }; val t = drift(level, held, wave != Wave.BARS, 0)
-    Canvas(modifier) { tick; wave(wave, levels, held[0], t()) }
+    val lights = LocalShine.current.lights
+    Canvas(modifier) { tick; wave(lights, wave, levels, held[0], t()) }
 }
 
 /** [levels] are the latest ones, [loud] is how loud it is now, both 0 to 1. [t] is in seconds. */
-private fun DrawScope.wave(wave: Wave, levels: FloatArray, loud: Float, t: Float) {
+private fun DrawScope.wave(lights: List<Color>, wave: Wave, levels: FloatArray, loud: Float, t: Float) {
     val w = size.width; val h = size.height; val mid = h / 2
     when (wave) {
-        Wave.CURVES -> LIGHTS.forEachIndexed { i, color ->
+        Wave.CURVES -> lights.forEachIndexed { i, color ->
             val path = Path(); val high = h * 0.44f * (0.12f + 0.88f * loud) * (1f - 0.17f * i); val turns = 1.6f + 0.45f * i; val pace = 3.2f + 0.7f * i
             for (n in 0..60) { val x = n / 60f; val y = mid + sin(x * turns * 2 * PI.toFloat() - t * pace + i * 1.3f) * high * sin(x * PI.toFloat()); if (n == 0) path.moveTo(0f, y) else path.lineTo(x * w, y) }
             drawPath(path, color, 0.9f, Stroke(2.2f.dp.toPx(), cap = StrokeCap.Round))
         }
         Wave.BARS -> {
-            val step = 6.dp.toPx(); val thick = 3.dp.toPx(); val all = (w / step).toInt().coerceIn(1, levels.size); val left = (w - all * step + step - thick) / 2; val fill = Brush.horizontalGradient(LIGHTS, 0f, w)
+            val step = 6.dp.toPx(); val thick = 3.dp.toPx(); val all = (w / step).toInt().coerceIn(1, levels.size); val left = (w - all * step + step - thick) / 2; val fill = Brush.horizontalGradient(lights, 0f, w)
             for (n in 0 until all) { val tall = maxOf(thick, h * 0.82f * levels[levels.size - all + n]); drawRoundRect(fill, Offset(left + n * step, mid - tall / 2), Size(thick, tall), CornerRadius(thick / 2)) }
         }
-        else -> LIGHTS.forEachIndexed { i, color ->
+        else -> lights.forEachIndexed { i, color ->
             val c = Offset(w * (0.2f + 0.2f * i + 0.07f * sin(t * (0.9f + 0.2f * i) + i * 2f)), mid); val r = h * (0.42f + 0.5f * loud) * (1f + 0.1f * sin(t * 1.7f + i)); val a = 0.5f + 0.45f * loud
             scale(2.6f, 1f, c) { drawCircle(Brush.radialGradient(0f to color.copy(alpha = a), 0.4f to color.copy(alpha = a * 0.6f), 0.75f to color.copy(alpha = a * 0.15f), 1f to color.copy(alpha = 0f), center = c, radius = r), r, c) }
         }
@@ -104,10 +105,10 @@ fun FeelRows() = Group("Touch and voice") {
 @Composable
 private fun Sample(wave: Wave, modifier: Modifier) {
     val on = Feel.wave == wave; val shape = RoundedCornerShape(18.dp); val s = MaterialTheme.colorScheme
-    val levels = remember { FloatArray(64) { voice(it * 0.31f) } }; val held = remember { floatArrayOf(0f) }; val t = drift({ 0f }, held, true, 34)
+    val levels = remember { FloatArray(64) { voice(it * 0.31f) } }; val held = remember { floatArrayOf(0f) }; val t = drift({ 0f }, held, true, 34); val lights = LocalShine.current.lights
     Column(modifier.clip(shape).background(s.surfaceContainerHigh.copy(alpha = 0.6f)).border(if (on) 2.dp else 1.dp, if (on) s.primary else s.outlineVariant.copy(alpha = 0.6f), shape).selectable(on, role = Role.RadioButton) { Feel.chooseWave(wave) }.padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Canvas(Modifier.fillMaxWidth().height(34.dp)) { val now = t()
-            if (wave == Wave.DOTS) dots(levels, 0, s.onSurface) else wave(wave, FloatArray(64) { levels[(it + (now * 12).toInt()) % 64] }, 0.35f + 0.4f * voice(now), now) }
+            if (wave == Wave.DOTS) dots(levels, 0, s.onSurface) else wave(lights, wave, FloatArray(64) { levels[(it + (now * 12).toInt()) % 64] }, 0.35f + 0.4f * voice(now), now) }
         Text(wave.label, style = MaterialTheme.typography.labelLarge, color = if (on) s.onSurface else s.onSurfaceVariant)
     }
 }

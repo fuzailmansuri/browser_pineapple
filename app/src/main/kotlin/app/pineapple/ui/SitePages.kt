@@ -84,7 +84,7 @@ fun ReaderPage(browser: Browser, url: String, title: String, text: String, onOpe
         }
         SelectionContainer {
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(20.dp, 8.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { Text(title, Modifier.semantics { heading() }.padding(bottom = 8.dp), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Normal) }
+                item { Text(title, Modifier.semantics { heading() }.padding(bottom = 8.dp), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp) }
                 itemsIndexed(words) { i, w ->
                     Text(w, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(if (i == at) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent).padding(if (i == at) 10.dp else 0.dp), fontSize = (18 * browser.textSize).sp, lineHeight = (28 * browser.textSize).sp)
                 }
@@ -102,7 +102,7 @@ fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier
     LaunchedEffect(Unit) { browser.permissions(tab) { found -> all.clear(); on.clear(); found.filter { name(it.permission) != null && it.value != ContentPermission.VALUE_PROMPT }.forEach { all.add(it); on.add(it.value == ContentPermission.VALUE_ALLOW) } } }
     Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Urls.host(tab.info.url), Modifier.weight(1f).semantics { heading() }, fontSize = 28.sp, fontWeight = FontWeight.Normal)
+            Text(Urls.host(tab.info.url), Modifier.weight(1f).semantics { heading() }, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
             IconButton(onClose) { Icon(Glyphs.Close, "Close site settings") }
         }
         Group("Allowed or blocked", if (all.isEmpty()) "This site hasn't asked for anything yet. It always asks before using your camera or microphone." else "It always asks before using your camera or microphone.") {

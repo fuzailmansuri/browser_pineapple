@@ -27,31 +27,31 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /** One soft light: its color, where it rests, how far and how fast it drifts. */
-private class Blob(val color: Color, val x: Float, val reach: Float, val pace: Float, val turn: Float, val size: Float)
+private class Blob(val color: Int, val x: Float, val reach: Float, val pace: Float, val turn: Float, val size: Float)
 private val BLOBS = listOf(
-    Blob(LIGHTS[1], 0.5f, 0.2f, 0.7f, 2.1f, 1.05f), Blob(LIGHTS[0], 0.16f, 0.16f, 0.9f, 0f, 1.1f),
-    Blob(LIGHTS[2], 0.84f, 0.15f, 1.1f, 4f, 1.05f), Blob(LIGHTS[3], 0.64f, 0.24f, 0.55f, 5.2f, 0.66f), Blob(LIGHTS[2], 0.34f, 0.18f, 0.45f, 3.3f, 0.5f),
+    Blob(1, 0.5f, 0.2f, 0.7f, 2.1f, 1.05f), Blob(0, 0.16f, 0.16f, 0.9f, 0f, 1.1f),
+    Blob(2, 0.84f, 0.15f, 1.1f, 4f, 1.05f), Blob(3, 0.64f, 0.24f, 0.55f, 5.2f, 0.66f), Blob(2, 0.34f, 0.18f, 0.45f, 3.3f, 0.5f),
 )
 /** Falls off like real light, so no ring shows where a color ends. */
 private fun light(c: Color, a: Float): Array<Pair<Float, Color>> { val core = androidx.compose.ui.graphics.lerp(c, Color.White, 0.1f)
     return arrayOf(0f to core.copy(alpha = a), 0.2f to c.copy(alpha = a * 0.86f), 0.4f to c.copy(alpha = a * 0.55f), 0.6f to c.copy(alpha = a * 0.26f), 0.8f to c.copy(alpha = a * 0.08f), 1f to c.copy(alpha = 0f)) }
 
 /** The lights along the bottom edge. [t] is in seconds; [loud], 0 to 1, makes them swell. */
-fun DrawScope.blobs(t: Float, loud: Float, strength: Float) {
+fun DrawScope.blobs(lights: List<Color>, t: Float, loud: Float, strength: Float) {
     if (size.width <= 0f || size.height <= 0f) return
     for (b in BLOBS) {
         val x = size.width * (b.x + b.reach * sin(t * b.pace + b.turn)); val r = size.width * 0.34f * b.size * (1f + 0.35f * loud)
         val tall = minOf(size.height, 190.dp.toPx()) * (0.72f + 0.1f * sin(t * b.pace * 0.8f + b.turn * 2) + 0.3f * loud) / r
         val c = Offset(x, size.height * 1.02f); val a = strength * (0.62f + 0.38f * loud)
-        scale(1f, tall, c) { drawCircle(Brush.radialGradient(*light(b.color, a), center = c, radius = r), r, c) }
+        scale(1f, tall, c) { drawCircle(Brush.radialGradient(*light(lights[b.color], a), center = c, radius = r), r, c) }
     }
 }
 
 /** Colors that drift behind while something listens or works, and swell with the voice. They stand still if the phone's animations are off. */
 @Composable
-fun Modifier.blobs(level: () -> Float = { 0f }, strength: Float = 1f): Modifier { val held = remember { floatArrayOf(0f) }; val t = drift(level, held, true, 0); val come = remember { Animatable(0f) }
+fun Modifier.blobs(level: () -> Float = { 0f }, strength: Float = 1f): Modifier { val lights = LocalShine.current.lights; val held = remember { floatArrayOf(0f) }; val t = drift(level, held, true, 0); val come = remember { Animatable(0f) }
     LaunchedEffect(Unit) { come.animateTo(1f, tween(420)) }
-    return drawBehind { blobs(t(), held[0], strength * come.value) }
+    return drawBehind { blobs(lights, t(), held[0], strength * come.value) }
 }
 
 /** Time for the lights, in seconds. [rest] is how many milliseconds to wait between two steps, for what is on screen all the time. */
@@ -73,6 +73,7 @@ internal fun drift(level: () -> Float, held: FloatArray, moving: Boolean, rest: 
 /** The same inside a bar, while something in it works: a page loads, a command runs. Otherwise the bar is plain. */
 @Composable
 fun Modifier.tide(working: Boolean): Modifier {
+    val lights = LocalShine.current.lights
     val held = remember { floatArrayOf(0f) }; val t = drift({ 0f }, held, working, 34); val come by androidx.compose.animation.core.animateFloatAsState(if (working) 1f else 0f, tween(400), label = "tide")
-    return graphicsLayer().drawBehind { if (come > 0.01f) blobs(t(), 0f, 0.5f * come) }
+    return graphicsLayer().drawBehind { if (come > 0.01f) blobs(lights, t(), 0f, 0.5f * come) }
 }

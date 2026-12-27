@@ -48,7 +48,7 @@ import app.pineapple.browser.Browser
 fun PrivateStart(browser: Browser) = Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp), Arrangement.spacedBy(16.dp, Alignment.Bottom)) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Private", Modifier.weight(1f).semantics { heading() }, fontSize = 40.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
+        Text("Private", Modifier.weight(1f).semantics { heading() }, fontSize = 40.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
         IconButton({ browser.home() }) { Icon(Glyphs.Close, "Leave private") }
     }
     val open = browser.privateTabs()
@@ -77,7 +77,7 @@ fun PrivateSettings(browser: Browser) {
 
 /** Covers everything while private tabs are locked. */
 @Composable
-fun Locked(browser: Browser) = Surface(Modifier.fillMaxSize().clickable(null, null) {}, color = MaterialTheme.colorScheme.background) {
+fun Locked(browser: Browser) = Surface(Modifier.fillMaxSize().page().clickable(null, null) {}, color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
     fun unlock() { browser.host?.unlock { if (it) browser.privacy.locked = false } }
     LaunchedEffect(Unit) { unlock() }
     Column(Modifier.safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {

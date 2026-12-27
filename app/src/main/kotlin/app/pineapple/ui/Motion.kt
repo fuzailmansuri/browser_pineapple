@@ -58,19 +58,17 @@ fun Modifier.enter(order: Int): Modifier {
     }
 }
 
-/** The home backdrop: the space's color, warmer at the top, with the logo's diamonds. While opening they spread out from the fruit. */
-fun DrawScope.backdrop(frame: Color, glow: Color, intro: Float, sky: Boolean = false) {
-    if (sky) { paintSky(frame.luminance() < 0.4f); if (intro >= 1f) return }
-    else drawRect(Brush.verticalGradient(listOf(glow, frame), endY = size.height * 0.6f))
+/** The home backdrop: the page with its glow. While opening, the logo's diamonds spread out from the fruit. */
+fun DrawScope.backdrop(shine: Shine, intro: Float) {
+    paintSky(shine); if (intro >= 1f) return
     val step = size.width / 5
     val side = step * 0.62f
-    val rows = if (intro < 1f) (size.height / step * 2).toInt() + 1 else 7
+    val rows = (size.height / step * 2).toInt() + 1
     for (row in 0..rows) for (column in 0..5) {
         val center = Offset(column * step + if (row % 2 == 0) 0f else step / 2, row * step / 2)
         val far = hypot(center.x - size.width / 2, center.y - size.height / 2) / size.height
         val t = ((intro * 1.5f - far) / 0.6f).coerceIn(0f, 1f)
-        val stays = (1f - row / 7.2f).coerceAtLeast(0f)
-        val shown = (if (sky) 0f else 0.07f * stays * t) + 0.4f * 4 * t * (1 - t) * (1 - intro)
+        val shown = 0.4f * 4 * t * (1 - t) * (1 - intro)
         if (shown < 0.004f) continue
         val s = side * (0.35f + 0.65f * Out.transform(t))
         rotate(45f, center) { drawRoundRect(Color.White.copy(alpha = shown.coerceAtMost(1f)), center - Offset(s / 2, s / 2), Size(s, s), CornerRadius(s * 0.22f)) }
