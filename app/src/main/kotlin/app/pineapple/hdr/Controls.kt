@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +76,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.graphicsLayer
 import app.pineapple.ui.FilledIconButton
 import app.pineapple.ui.Glyphs
 import app.pineapple.Transfers
@@ -108,9 +111,9 @@ private val Shade = Color.Black.copy(alpha = 0.72f)
 
 @Composable
 internal fun HintPill(h: Hint, modifier: Modifier) = Surface(modifier.safeDrawingPadding().padding(top = 16.dp), CircleShape, Color.Black.copy(alpha = 0.75f), Color.White) {
-    Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         if (h.icon != null) Icon(h.icon, null, Modifier.size(20.dp))
-        if (h.level != null) LinearProgressIndicator({ h.level }, Modifier.width(120.dp))
+        if (h.level != null) LinearProgressIndicator({ h.level }, Modifier.width(96.dp))
         Text(h.text, style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -125,45 +128,45 @@ internal fun BoxScope.Controls(
     title: String, badge: String, playing: Boolean, waiting: Boolean, position: Long, length: Long, buffered: Long,
     onClose: () -> Unit, onPlay: () -> Unit, onJump: (Long) -> Unit, onSeek: (Long) -> Unit, onScrub: () -> Unit, onDownload: (() -> Unit)?, onMore: () -> Unit, bar: Bar,
 ) {
-    Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Shade, Color.Transparent))).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Shade, Color.Transparent))).safeDrawingPadding().padding(horizontal = 8.dp, vertical = 2.dp), Arrangement.spacedBy(0.dp), Alignment.CenterVertically) {
         IconButton(onClose) { Icon(Glyphs.Close, "Close player", tint = Color.White) }
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-            Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-            if (badge.isNotBlank()) Text(badge.trim(), color = MaterialTheme.colorScheme.tertiary, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+            Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+            if (badge.isNotBlank()) Text(badge.trim(), color = MaterialTheme.colorScheme.tertiary, maxLines = 1, style = MaterialTheme.typography.labelMedium)
         }
         if (onDownload != null) IconButton(onDownload) { val p = Transfers.running.firstOrNull()?.share?.takeIf { it >= 0 }; if (p == null) Icon(Glyphs.Download, "Download", tint = Color.White) else Text("${(p * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.labelMedium) }
         IconButton(onMore) { Icon(Glyphs.Settings, "Player settings", tint = Color.White) }
     }
-    Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(32.dp), Alignment.CenterVertically) {
         val s = MaterialTheme.colorScheme
-        Key({ onJump(-10_000) }, "Back 10 seconds", 68.dp, 64.dp, 32.dp, s.secondaryContainer) { Text("−10", color = s.onSecondaryContainer, style = MaterialTheme.typography.titleMedium) }
+        Skip(Glyphs.Rewind, "Back 10 seconds", -1f) { onJump(-10_000) }
         // Square while it plays, round while it waits for you.
-        Key(onPlay, if (playing) "Pause" else "Play", 104.dp, 84.dp, if (playing) 28.dp else 42.dp, s.primary) {
-            if (waiting) LoadingIndicator(color = s.onPrimary) else Icon(if (playing) Glyphs.Paused else Glyphs.Playing, null, Modifier.size(34.dp), tint = s.onPrimary)
+        Key(onPlay, if (playing) "Pause" else "Play", 64.dp, 64.dp, if (playing) 22.dp else 32.dp, s.primary) {
+            if (waiting) LoadingIndicator(Modifier.size(36.dp), color = s.onPrimary) else Icon(if (playing) Glyphs.Paused else Glyphs.Playing, null, Modifier.size(28.dp), tint = s.onPrimary)
         }
-        Key({ onJump(10_000) }, "Ahead 10 seconds", 68.dp, 64.dp, 32.dp, s.secondaryContainer) { Text("+10", color = s.onSecondaryContainer, style = MaterialTheme.typography.titleMedium) }
+        Skip(Glyphs.Ahead, "Ahead 10 seconds", 1f) { onJump(10_000) }
     }
-    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Shade))).safeDrawingPadding().padding(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Shade))).safeDrawingPadding().padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
         if (length > 0) {
             // The video moves once, when the finger lifts. Seeking all the way along would start and drop a download at every step.
             var held by remember { mutableStateOf<Float?>(null) }
             val at = (held ?: position.toFloat()).coerceIn(0f, length.toFloat())
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Text(clock(at.toLong()), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                Text(clock(length), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelLarge)
-            }
             val state = remember(length) { SliderState(at / length) }
             SideEffect { state.value = at / length }
-            Slider(state, { held = it * length; onScrub() }, Modifier.fillMaxWidth().height(40.dp).semantics { contentDescription = "Position. ${clock(buffered)} loaded" }, onValueChangeFinished = { held?.let { onSeek(it.toLong()) }; held = null },
-                thumb = { Box(Modifier.size(5.dp, 26.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) },
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Text(clock(at.toLong()), color = Color.White, style = MaterialTheme.typography.labelMedium)
+            Slider(state, { held = it * length; onScrub() }, Modifier.weight(1f).height(32.dp).semantics { contentDescription = "Position. ${clock(buffered)} loaded" }, onValueChangeFinished = { held?.let { onSeek(it.toLong()) }; held = null },
+                thumb = { Box(Modifier.size(4.dp, 18.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) },
                 track = { SeekTrack(at / length, buffered.toFloat() / length, playing && !waiting && held == null) })
+            Text(clock(length), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium)
+            }
         } else Text("Live", color = Color.White, style = MaterialTheme.typography.labelLarge)
         ToolRow(bar)
     }
 }
 
 @Composable
-private fun ToolRow(b: Bar) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+private fun ToolRow(b: Bar) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
     Tool("Speed", b.open == Panel.Speed || b.speed != "1x", { b.onOpen(Panel.Speed) }, text = b.speed)
     if (b.quality != null) Tool("Quality", b.open == Panel.Quality, { b.onOpen(Panel.Quality) }, text = b.quality)
     Tool("Captions", b.open == Panel.Captions || b.captions, { b.onOpen(Panel.Captions) }, Glyphs.Captions)
@@ -174,13 +177,27 @@ private fun ToolRow(b: Bar) = Row(Modifier.fillMaxWidth().horizontalScroll(remem
     Tool("Lock controls", false, b.onLock, Glyphs.Unlock)
 }
 
-/** Round at rest, squarer and in color while it is on. */
+/** Plain at rest, on a colored shape while it is on. What can be touched is larger than what is seen. */
 @Composable
 private fun Tool(name: String, on: Boolean, onClick: () -> Unit, icon: ImageVector? = null, text: String? = null) {
     val s = MaterialTheme.colorScheme; val source = remember { MutableInteractionSource() }
-    val shape = app.pineapple.ui.morph(source, 24.dp, 14.dp, on); val ink = if (on) s.onTertiaryContainer else Color.White
-    Box(Modifier.height(48.dp).widthIn(min = 52.dp).clip(shape).background(if (on) s.tertiaryContainer else s.surfaceContainerHigh.copy(alpha = 0.72f)).clickable(source, androidx.compose.foundation.LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { contentDescription = if (text == null) name else "$name, $text"; selected = on }.padding(horizontal = 14.dp), Alignment.Center) {
-        if (text != null) Text(text, Modifier.clearAndSetSemantics {}, color = ink, maxLines = 1, style = MaterialTheme.typography.labelLarge) else Icon(icon!!, null, Modifier.size(21.dp), tint = ink)
+    val shape = app.pineapple.ui.morph(source, 17.dp, 10.dp, on); val ink = if (on) s.onTertiaryContainer else Color.White
+    Box(Modifier.height(48.dp).widthIn(min = 48.dp).clickable(source, null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { contentDescription = if (text == null) name else "$name, $text"; selected = on }, Alignment.Center) {
+        Box(Modifier.height(34.dp).widthIn(min = 42.dp).clip(shape).background(if (on) s.tertiaryContainer else Color.Transparent).indication(source, androidx.compose.foundation.LocalIndication.current).padding(horizontal = 10.dp), Alignment.Center) {
+            if (text != null) Text(text, Modifier.clearAndSetSemantics {}, color = ink, maxLines = 1, style = MaterialTheme.typography.labelLarge) else Icon(icon!!, null, Modifier.size(20.dp), tint = ink)
+        }
+    }
+}
+
+/** An arrow around the seconds. It turns a little the way it goes, then swings back. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Skip(arrow: ImageVector, name: String, way: Float, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }; val pressed by source.collectIsPressedAsState()
+    val turn = animateFloatAsState(if (pressed) 40f * way else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "turn")
+    Box(Modifier.size(56.dp).clip(CircleShape).clickable(source, androidx.compose.foundation.LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { contentDescription = name }, Alignment.Center) {
+        Icon(arrow, null, Modifier.size(42.dp).graphicsLayer { rotationZ = turn.value }, tint = Color.White)
+        Text("10", Modifier.padding(top = 3.dp).clearAndSetSemantics {}, color = Color.White, fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -189,7 +206,7 @@ private fun Tool(name: String, on: Boolean, onClick: () -> Unit, icon: ImageVect
 @Composable
 private fun Key(onClick: () -> Unit, name: String, width: Dp, height: Dp, corner: Dp, color: Color, content: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }; val pressed by source.collectIsPressedAsState(); val spring = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
-    val round by animateDpAsState(if (pressed) 18.dp else corner, spring, label = "corner"); val wide by animateDpAsState(if (pressed) width + 14.dp else width, spring, label = "width")
+    val round by animateDpAsState(if (pressed) 14.dp else corner, spring, label = "corner"); val wide by animateDpAsState(if (pressed) width + 8.dp else width, spring, label = "width")
     Box(Modifier.size(wide.coerceAtLeast(48.dp), height).clip(RoundedCornerShape(round.coerceAtLeast(0.dp))).background(color).clickable(source, androidx.compose.foundation.LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { contentDescription = name }, Alignment.Center) { content() }
 }
 
@@ -202,12 +219,12 @@ private fun SeekTrack(played: Float, loaded: Float, moving: Boolean) {
     // Runs only while it is seen to move, and is read only while drawing.
     val run = if (moving) rememberInfiniteTransition(label = "wave").animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "run") else null
     val path = remember { Path() }
-    Canvas(Modifier.fillMaxWidth().height(16.dp)) {
-        val thick = 4.dp.toPx(); val mid = size.height / 2; val gap = 7.dp.toPx(); val x = size.width * played.coerceIn(0f, 1f)
+    Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+        val thick = 3.dp.toPx(); val mid = size.height / 2; val gap = 6.dp.toPx(); val x = size.width * played.coerceIn(0f, 1f)
         fun line(from: Float, to: Float, alpha: Float) { if (to > from) drawLine(Color.White.copy(alpha = alpha), Offset(from, mid), Offset(to, mid), thick, StrokeCap.Round) }
         line(x + gap, size.width, 0.26f); line(x + gap, size.width * loaded.coerceIn(0f, 1f), 0.34f)
         val end = x - gap; if (end <= 0f) return@Canvas
-        val high = 3.dp.toPx() * swell.value; val long = 32.dp.toPx(); val shift = (run?.value ?: 0f) * 2f * PI.toFloat()
+        val high = 2.dp.toPx() * swell.value; val long = 24.dp.toPx(); val shift = (run?.value ?: 0f) * 2f * PI.toFloat()
         path.rewind(); path.moveTo(0f, mid + high * sin(-shift))
         var at = 0f; while (at < end) { at = minOf(at + 3.dp.toPx(), end); path.lineTo(at, mid + high * sin(at / long * 2f * PI.toFloat() - shift)) }
         drawPath(path, color, style = Stroke(thick, cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -221,9 +238,9 @@ internal fun BoxScope.SidePanel(onClose: () -> Unit, content: @Composable Column
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val beside = maxWidth >= 600.dp; val tall = maxHeight
         Surface(
-            (if (beside) Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(12.dp).width(360.dp) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = tall * 0.64f)).appear().clickable(null, null) {},
-            color = MaterialTheme.colorScheme.background, shape = if (beside) RoundedCornerShape(28.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        ) { Column(Modifier.verticalScroll(rememberScrollState()).then(if (beside) Modifier else Modifier.navigationBarsPadding()).padding(16.dp), Arrangement.spacedBy(20.dp), content = content) }
+            (if (beside) Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(12.dp).width(320.dp) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = tall * 0.64f)).appear().clickable(null, null) {},
+            color = MaterialTheme.colorScheme.background, shape = if (beside) RoundedCornerShape(22.dp) else RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        ) { Column(Modifier.verticalScroll(rememberScrollState()).then(if (beside) Modifier else Modifier.navigationBarsPadding()).padding(12.dp), Arrangement.spacedBy(14.dp), content = content) }
     }
 }
 
@@ -240,7 +257,7 @@ internal fun <T> ChipGroup(title: String, all: List<T>, now: T?, label: (T) -> S
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> ChipRow(all: List<T>, now: T?, label: (T) -> String, onPick: (T) -> Unit) =
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { all.forEach { FilterChip(it == now, { onPick(it) }, { Text(label(it)) }, Modifier.heightIn(min = 40.dp), shape = androidx.compose.foundation.shape.CircleShape, border = null,
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { all.forEach { FilterChip(it == now, { onPick(it) }, { Text(label(it)) }, Modifier.heightIn(min = 34.dp), shape = androidx.compose.foundation.shape.CircleShape, border = null,
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary)) } }
 
 /** Every quality the video can be saved in. */

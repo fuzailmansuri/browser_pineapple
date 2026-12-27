@@ -128,7 +128,7 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | Hear me on this phone: a 60 MB model, downloaded only if asked for | Not in the APK or in backups. Damaged, cut or too large a download is thrown away; no space says so. Not offered on phones with little memory. Freed after two minutes. Leaving stops it. Chips without the fast instructions use a plain build | T `damagedVoiceIsThrownAway`; recordings through the app's own code; a later, larger measurement is in Mango's `docs/voice.md`: the 190 MB model does better in English, and neither is good at Hindi |
 | The phone's own recognizer is told names it may hear, asked for punctuation, and may switch between the phone's languages | Android 13 and 14 or later; older ones ignore it | - (needs a phone with one) |
 
-## New in 0.17.0
+## New in 0.17.1
 
 | Feature | Edge cases | Checked by |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | Download video, in the page menu | One quality starts at once, several are offered. Live and copy-protected video say why not. Going back while it looks stops it | T `pageVideoCanBeSaved` |
 | The player's settings in sections | Every section has its title and card on the same lines, chips too | T player tests, looked at |
 | The player wears your color | The space's, private violet, or the wallpaper's. The fruit's yellow is never used there: it takes the wallpaper's, or white below Android 12. Panels stay neutral dark, and the picture is never tinted | T `playerColors`, looked at |
-| The player's controls | Title and download above; play in the middle, square while it plays and round while it rests; speed, quality, captions, sound, fill, turn, window and lock in one row under the thumb, each one tap away. Narrow: the row scrolls. The played part is a wave that lies flat when paused, while dragging, or when the phone has animations off | T `playerUpright`, looked at |
+| The player's controls | Title and download above; play in the middle, squarer while it plays and round while it rests, with an arrow around 10 seconds on each side; plain icons, so the picture stays free; speed, quality, captions, sound, fill, turn, window and lock in one row under the thumb, each one tap away. Narrow: the row scrolls. The played part is a wave that lies flat when paused, while dragging, or when the phone has animations off | T `playerUpright`, looked at |
 | Player panels | Beside the video when it lies, from below when it stands. Back closes; from Video details it returns to the settings | T player tests |
 | Wallpaper colors keep our surfaces | The phone's accents, on the same cards as every other color, whatever style the phone uses. What is chosen takes the color made for its ground | T `wallpaperKeepsSurfaces`, looked at |
 
