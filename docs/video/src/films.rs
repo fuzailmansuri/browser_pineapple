@@ -12,7 +12,14 @@ const fn night(a: u32, b: u32, c: u32) -> Look { Look { dark: true, glow: [a, b,
 fn scene(beats: f32, place: Place, look: Look, title: &'static str, sub: &'static str, tall: &'static str, shots: Vec<Shot>) -> Scene { Scene { beats, place, look, title, sub, tall, shots } }
 const N: i8 = -99;
 
-pub fn film(name: &str) -> Film { match name { "pineapple" => pineapple(), "coconut" => coconut(), "mango" => mango(), "papaya" => papaya(), x => panic!("no film called {x}") } }
+pub fn film(name: &str) -> Film { match name { "pineapple-poster" => poster(pineapple(), day(0xffc93c, 0xffd977, 0xffb14a), "Pineapple", "The Android browser with uBlock Origin built in."), "mango-poster" => poster(mango(), day(0xffb45a, 0xffd08a, 0xff9a7a), "Mango", "The Android keyboard with no internet permission."), "pineapple" => pineapple(), "coconut" => coconut(), "mango" => mango(), "papaya" => papaya(), x => panic!("no film called {x}") } }
+
+/// The picture at the top of a repository: `reel <app>-poster still 7`.
+fn poster(mut f: Film, look: Look, title: &'static str, sub: &'static str) -> Film {
+    let shots = if f.name == "Pineapple" { ["private", "overview", "start", "pilot-live", "overview-dark"] } else { ["theme1", "emoji2", "type5", "voice", "theme4"] };
+    f.scenes = vec![scene(4., Place::Open, look, "", sub, sub, vec![]), scene(12., Place::Fan, look, title, sub, sub, shots.iter().map(|s| (0., *s, Fade, None)).collect()), scene(4., Place::Close, look, "", sub, sub, vec![])];
+    f
+}
 
 fn pineapple() -> Film {
     let sun = day(0xffc93c, 0xffd977, 0xffb14a);

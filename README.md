@@ -1,14 +1,15 @@
-<p align="center"><img src="docs/logo.png" width="140" alt="Pineapple logo"></p>
+<p align="center"><img src="docs/poster.png" width="900" alt="Pineapple, an open source Android browser with uBlock Origin built in: private tabs, tab list, start page and the Pilot assistant"></p>
 <h1 align="center">Pineapple</h1>
-<p align="center">A fast, one-handed Android browser that blocks ads and plays video in real HDR.</p>
-<p align="center"><img src="docs/start-tabs.png" width="200" alt="Start page"> <img src="docs/menu.png" width="200" alt="Page menu"> <img src="docs/downloads.png" width="200" alt="Downloads"></p>
+<p align="center">A free, open source <b>Android browser with uBlock Origin built in</b>, private tabs that don't know each other, a video player for the whole web, and an AI assistant you choose.</p>
+<p align="center"><a href="https://github.com/fuzailmansuri/browser_pineapple/releases"><b>Download</b></a> · <a href="docs/compare.md">Compared with Chrome, Brave and Firefox</a> · <a href="docs/using.md">Every feature</a> · <a href="docs/privacy.md">Privacy</a></p>
+<p align="center"><img src="docs/film.gif" width="520" alt="Pineapple in motion"></p>
 
 Pineapple runs on GeckoView, the engine of Firefox for Android, so it can carry the full uBlock Origin and Firefox add-ons. Everything you touch sits at the bottom of the screen: tap to type, drag sideways to change tabs, drag up to see them all.
 
 ## Why use it
 
 - **Ads are gone from the first page.** uBlock Origin is built in and running before anything loads.
-- **HDR that is really HDR.** A page's video opens in Pineapple's own player, which plays the HDR version when the site has one and never fakes it.
+- **One player for the whole web.** Quality, captions, speed, repeat, floating window and downloads, on any site whose video it can read. It asks for the HDR version when the site has one, and never calls ordinary video HDR.
 - **Private tabs are private from each other.** Each has its own cookies, locks when you leave, and can burn with everything it stored.
 - **Spaces.** Sets of tabs with their own color, favorites and, if you like, their own sign-ins.
 - **Search finds what you read.** Every key searches your whole history, and pages can be found by what they said, all on the phone.
@@ -18,6 +19,22 @@ Pineapple runs on GeckoView, the engine of Firefox for Android, so it can carry 
 - **We collect nothing about you.** No account, server or analytics of ours. Some features ask others, such as search suggestions and a daily check for updates, and can be turned off. [Privacy](docs/privacy.md) lists every address it contacts.
 
 [Using Pineapple](docs/using.md) covers the rest: shortcuts, link previews, reader, translation, downloads, add-ons, moving in from Chrome.
+
+## Why not Chrome, Brave or Firefox?
+
+| | Pineapple | Chrome | Brave | Firefox |
+| --- | --- | --- | --- | --- |
+| Full ad blocker | uBlock Origin, from the first page | No | Built in | uBlock Origin, once you add it |
+| Add-ons | Yes | No | Behind a flag | Yes |
+| Private tabs kept apart from each other | Yes | No | Not checked | No |
+| Tor in private tabs | Yes | No | Not on phones | No |
+| Assistant that works the page | Any provider, or your own model | Gemini, on a paid plan | Not checked | Not checked |
+| Sync and passkeys | **Not yet** | Yes | Sync | Sync |
+
+They are good browsers, and there are reasons to stay with them. [The full comparison](docs/compare.md) has the sources, what each feature contains, and when to use something else.
+
+<p align="center"><img src="docs/start-tabs.png" width="180" alt="Start page with open tabs"> <img src="docs/tabs.png" width="180" alt="Tab list with spaces"> <img src="docs/private.png" width="180" alt="Private tabs with Tor and Burn"> <img src="docs/downloads.png" width="180" alt="Downloads"></p>
+<p align="center"><img src="docs/player.png" width="600" alt="Video player with quality, captions, speed and download"></p>
 
 ## Install
 
@@ -47,15 +64,28 @@ It can't do these things:
 - Open copy-protected video (Netflix and similar) in the player. It plays in its own page if the service allows this browser.
 - Download live or copy-protected video.
 - Remove ads that a site stitches into the video itself.
-- Read Chrome's passwords, or sync with Chrome or Firefox accounts.
+- Read Chrome's passwords, use passkeys, or sync with Chrome or Firefox accounts.
 
 YouTube video is fetched signed out, the way its headset app asks. That is outside YouTube's terms, private and age-restricted videos won't open, and it can stop working whenever YouTube changes. Only save what you have the right to.
+
+## Questions
+
+**Can I use uBlock Origin on Android?** Yes. In Pineapple it is built in and on. Chrome for Android has no add-ons.
+
+**Is it a Chrome or a Firefox?** Neither. It is its own app on Mozilla's GeckoView engine, and is not made or endorsed by Mozilla.
+
+**Do I need an AI account?** No. Pilot stays quiet until you connect a provider, and the browser is complete without it.
+
+**Why is the app about 120 MB?** It carries its own engine, so it doesn't depend on the one on your phone.
+
+**Why isn't it on Google Play?** It is new. Get it from Releases; it tells you when there is a newer one.
 
 ## Find your way around
 
 | | |
 | --- | --- |
 | [Using Pineapple](docs/using.md) | Every feature, for people who use it |
+| [Compared](docs/compare.md) | Chrome, Brave and Firefox next to it, with sources |
 | [Privacy](docs/privacy.md) | What it contacts, what it keeps, how to turn each off |
 | [How it works](docs/how-it-works.md) | The parts, and what happens when a page opens |
 | [Speed](docs/speed.md) | What was measured, what was done, what is not known |

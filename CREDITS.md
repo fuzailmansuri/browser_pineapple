@@ -26,8 +26,7 @@ Pineapple's own code is under the [GPL 3.0](LICENSE).
 | --- | --- | --- | --- |
 | [Freedive](https://github.com/LarryWg/freedive) | Larry Wang | The ChatGPT sign-in in Pilot (`pilot/ChatGpt.kt`) follows its flow | MIT |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) | Their contributors | Studied to learn how YouTube's apps ask for video (`hdr/YouTubeClient.kt`) | Unlicense; GPL 3.0 |
-
-| [Hex](https://github.com/anomalyco/hex), at `0e62371` | Christopher Langton and contributors | MIT | The strip and dot wave shown while listening (`ui/Voice.kt`), the rules that tidy speech (`core/.../ly/anoma/hex`), and the idea of running Whisper on the phone |
+| [Hex](https://github.com/anomalyco/hex), at `0e62371` | Christopher Langton and contributors | The strip and dot wave shown while listening (`ui/Voice.kt`), the rules that tidy speech (`core/.../ly/anoma/hex`), and the idea of running Whisper on the phone | MIT |
 
 ## Services
 

@@ -35,6 +35,7 @@ Android browser in Kotlin and Compose on GeckoView. Read this before changing co
 - **Rest in the background.** After `onStop` every session is inactive, and media sessions, notifications, polling and the clipboard listener stop, unless something is really playing or downloading. Android ends apps that keep making system calls while cached.
 - **Launch in one movement.** The opening screen stays until the engine has started, then fades into the saved picture of the last page. Never show an empty page or a loader first. `SPACE_HUES` has a copy in `res/values*/splash_colors.xml`.
 - **Credit what you take.** Code, or a method learned from someone's code, gets a row in `CREDITS.md`, a line in `ui/Credits.kt`, and its licence text in `assets/licenses/`.
+- **Say whose work it is in the commit too.** The author is the person who made the change. A commit that brings in or follows someone's work ends with a line for each: `Based-on: <project> by <who> (<licence>) <link>`. A contributor's own commits keep their name when merged. No coding tool is named as an author.
 - **Every animation can be interrupted.** Start from where things are on screen, at the finger's speed. Move with `graphicsLayer` or `offset {}`, never by laying out again.
 - **Only real HDR is called HDR.** Ordinary video and photos open unchanged. The highlight effect is off until chosen and never uses the word.
 - **Raise the helper's version** in its `manifest.json` with every change to it. The engine keeps the installed copy otherwise.
