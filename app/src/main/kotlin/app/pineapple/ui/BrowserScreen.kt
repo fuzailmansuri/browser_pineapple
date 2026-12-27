@@ -260,7 +260,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                 browser, Modifier.offset { IntOffset(0, ((1 - overview.value) * height).roundToInt()) },
                 onDrag = { dy -> scope.launch { overview.snapTo((overview.value - dy / height).coerceIn(0f, 1f)) } },
                 onDragEnd = { v -> showOverview(v < 500f && overview.value > 0.75f, -v / height) },
-                onClose = { showOverview(false) }, onPrivate = { browser.startPrivate(); showOverview(false) }, onNew = { layer = Layer.Command(true); showOverview(false) }, onSettings = { layer = Layer.Settings },
+                onClose = { showOverview(false) }, onPrivate = { browser.startPrivate(); showOverview(false) }, onNew = { layer = Layer.Command(true) }, onSettings = { layer = Layer.Settings },
             )
             // The menu is built while nothing is happening and kept, because building its rows in the frame of the tap is what stuttered.
             var ready by remember { mutableStateOf(false) }
@@ -270,7 +270,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
             val actions = remember { MenuActions({ layer = Layer.None }, { layer = Layer.Find }, { layer = Layer.History }, { layer = Layer.Downloads }, { layer = Layer.Settings }, { layer = Layer.Reader }, { layer = Layer.Site }, { layer = Layer.Later }, { layer = Layer.Addons }) }
             if (layer == Layer.Menu || ready) PageMenu(browser, tab, actions, layer == Layer.Menu)
             when (val l = layer) {
-                is Layer.Command -> CommandBar(browser, l.newTab || tab == null, speak = l.speak) { layer = Layer.None }
+                is Layer.Command -> CommandBar(browser, l.newTab || tab == null, speak = l.speak, onLeave = { if (overviewShown) showOverview(false) }) { layer = Layer.None }
                 Layer.Menu, Layer.Find, Layer.None -> {}
                 is Layer.Pilot -> PilotSheet(browser, l.words) { if (layer is Layer.Pilot) layer = Layer.None }
                 Layer.Later -> LaterPage(browser) { layer = Layer.None }
@@ -426,61 +426,41 @@ private fun Modifier.bleed(by: androidx.compose.ui.unit.Dp) = layout { m, c -> v
 private fun greeting() = when (java.time.LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; in 18..22 -> "Good evening"; else -> "Still up?" }
 
 @Composable
-private fun Start(browser: Browser) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.Bottom) {
+private fun Start(browser: Browser) = Column(Modifier.fillMaxSize()) {
+    if (browser.spaces.size > 1) Box(Modifier.enter(0).padding(top = 8.dp)) { SpaceBar(browser, { browser.switchSpace(it.id, home = true) }) }
+    Resting(browser, Modifier.weight(1f))
+}
+
+/** The greeting, the open tabs and the favorites. Nothing else: the rest is one letter away. */
+@Composable
+private fun Resting(browser: Browser, modifier: Modifier) = Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.Bottom) {
     Text(greeting(), Modifier.enter(0).fillMaxWidth().padding(top = 48.dp, bottom = 88.dp), color = MaterialTheme.colorScheme.onBackground, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp, textAlign = TextAlign.Center)
-    Row(Modifier.enter(0).fillMaxWidth().padding(start = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(browser.spaceOf().name, Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (browser.spaces.size > 1) Row(Modifier.horizontalScroll(rememberScrollState())) {
-            browser.spaces.forEach { s ->
-                val on = s.id == browser.space
-                Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Tab) { browser.switchSpace(s.id, home = true) }.semantics { contentDescription = s.name; selected = on }, Alignment.Center) { Dot(swatch(s.color), on, MaterialTheme.colorScheme.onBackground) }
-            }
-        }
-    }
     val open = browser.list()
     if (open.isNotEmpty()) {
         LazyRow(Modifier.bleed(14.dp).enter(1).padding(bottom = 24.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(open, { it.id }) { t ->
                 val source = remember { MutableInteractionSource() }
-                Surface({ browser.select(t) }, Modifier.animateItem().size(132.dp, 176.dp).swipeAway(Orientation.Vertical) { browser.dismiss(listOf(t)) }, shape = morph(source, 24.dp, 12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, interactionSource = source) {
-                    Column {
-                        if (t.info.private) Veil(Modifier.fillMaxWidth().weight(1f)) else Preview(t.info.url, browser.previews[t.id], browser.icons, Modifier.fillMaxWidth().weight(1f), 44.dp)
-                        Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                            TabIcon(t.info, browser.icons, 18.dp)
-                            Text(if (t.info.private) "Private tab" else t.info.title.ifEmpty { Urls.host(t.info.url) }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (t.info.pinned) Icon(Glyphs.Pin, "Pinned", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                Box(Modifier.animateItem().width(128.dp).swipeAway(Orientation.Vertical) { browser.dismiss(listOf(t)) }.clickable(source, null) { browser.select(t) }) {
+                    TabFace(t, browser.previews[t.id], browser.icons, false, morph(source, 18.dp, 12.dp), Modifier.fillMaxWidth().height(152.dp), 44.dp)
                 }
             }
         }
     }
-    val recent = remember(browser.visits, browser.space, open.size) { browser.recent().filter { v -> open.none { Urls.host(it.info.url) == Urls.host(v.url) } } }
-    if (recent.isNotEmpty()) Column(Modifier.enter(3).padding(bottom = 16.dp)) {
-        Header("Jump back in", Modifier.padding(start = 6.dp, bottom = 4.dp))
-        recent.forEach { v ->
-            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { browser.open(v.url) }.padding(horizontal = 8.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                SiteIcon(v.url, browser.icons)
-                Text(v.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(Urls.host(v.url), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-        }
-    }
-    Box(Modifier.enter(4).padding(bottom = 14.dp)) { FavoriteGrid(browser) {} }
+    Box(Modifier.enter(4).padding(bottom = 14.dp)) { FavoriteGrid(browser) }
 }
 
 @Composable
-fun FavoriteGrid(browser: Browser, space: String = browser.space, onOpen: () -> Unit) {
+private fun FavoriteGrid(browser: Browser, space: String = browser.space) {
     val all = browser.favorites[space].orEmpty()
     if (all.isEmpty()) return
     var expanded by remember(space) { mutableStateOf(false) }
     val shown = if (expanded || all.size <= 12) all else all.take(12)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (shown.size > 12) LazyVerticalGrid(GridCells.Fixed(4), Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(shown) { FavoriteTile(browser, space, it, Modifier, onOpen) }
+            items(shown) { FavoriteTile(browser, space, it, Modifier) { browser.openFavorite(it) } }
         } else shown.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { FavoriteTile(browser, space, it, Modifier.weight(1f), onOpen) }
+                row.forEach { FavoriteTile(browser, space, it, Modifier.weight(1f)) { browser.openFavorite(it) } }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -489,12 +469,12 @@ fun FavoriteGrid(browser: Browser, space: String = browser.space, onOpen: () -> 
 }
 
 @Composable
-private fun FavoriteTile(browser: Browser, space: String, f: Favorite, modifier: Modifier, onOpen: () -> Unit) {
+internal fun FavoriteTile(browser: Browser, space: String, f: Favorite, modifier: Modifier, onOpen: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     var editing by remember { mutableStateOf(false) }
     if (editing) FavoriteDialog(browser, space, f) { editing = false }
     val shape = morph(source, 24.dp, 12.dp)
-    Surface(modifier.clip(shape).combinedClickable(source, androidx.compose.foundation.LocalIndication.current, onLongClickLabel = "Edit", onLongClick = { editing = true }) { browser.openFavorite(f); onOpen() }, shape = shape, color = Color.Transparent) {
+    Surface(modifier.clip(shape).combinedClickable(source, androidx.compose.foundation.LocalIndication.current, onLongClickLabel = "Edit", onLongClick = { editing = true }) { onOpen() }, shape = shape, color = Color.Transparent) {
         Column(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             SiteIcon(f.url, browser.icons, 48.dp)
             Text(f.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -587,7 +567,7 @@ private fun Dock(
             }
             if (!rest) Row(Modifier.align(Alignment.CenterEnd).padding(end = 14.dp, bottom = 2.dp).then(away)) {
                 if (tab == null && !hidden) IconButton(onSpeak) { Icon(Glyphs.Mic, "Search by voice") }
-                IconButton(onTabs) { Box(Modifier.semantics { contentDescription = "Tabs" }) { TabsGlyph(ink) } }
+                IconButton(onTabs) { Box(Modifier.semantics { contentDescription = "Tabs" }) { Icon(Glyphs.Tabs, null, tint = ink) } }
                 IconButton(onMenu) { Icon(Glyphs.More, if (tab == null) "Menu" else "Page menu") }
             }
         }

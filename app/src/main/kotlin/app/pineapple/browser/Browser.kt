@@ -959,12 +959,6 @@ class Browser(private val context: Context, private val scope: CoroutineScope, p
 
     fun forget(v: Visit) { visits = visits - v; scope.launch(Dispatchers.IO) { store.forget(v.url) } }
 
-    /** Recent pages that favourites do not already cover, one per site. */
-    fun recent(): List<Visit> {
-        val known = favorites[space].orEmpty().mapTo(HashSet()) { Urls.host(it.url) }
-        return visits.asSequence().filter { it.title.isNotEmpty() && known.add(Urls.host(it.url)) }.take(3).toList()
-    }
-
     fun endFind() { current?.session?.finder?.clear() }
 
     /** uBlock's own page for adding a list, already pointed at the one for cookie notices. */

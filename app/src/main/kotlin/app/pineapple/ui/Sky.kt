@@ -1,5 +1,7 @@
 package app.pineapple.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Size
@@ -170,5 +172,5 @@ fun Modifier.page(): Modifier { val shine = LocalShine.current; return stirs().d
 @Composable
 fun Modifier.card(shape: Shape, on: Boolean = false): Modifier {
     val s = MaterialTheme.colorScheme
-    return background(if (on) s.tertiaryContainer else s.surfaceContainerLow, shape)
+    return if (on) background(s.tertiaryContainer, shape) else background(s.surfaceContainerLow, shape).border(1.dp, s.outlineVariant, shape)
 }

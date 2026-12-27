@@ -118,7 +118,7 @@ internal fun BoxScope.Controls(
     Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(36.dp), Alignment.CenterVertically) {
         Jump("−10", "Back 10 seconds") { onJump(-10_000) }
         FilledIconButton(onPlay, Modifier.size(76.dp)) {
-            if (waiting) LoadingIndicator(color = MaterialTheme.colorScheme.onPrimary) else Icon(if (playing) Glyphs.Pause else Glyphs.Play, if (playing) "Pause" else "Play", Modifier.size(38.dp))
+            if (waiting) LoadingIndicator(color = MaterialTheme.colorScheme.onPrimary) else Icon(if (playing) Glyphs.Paused else Glyphs.Playing, if (playing) "Pause" else "Play", Modifier.size(38.dp))
         }
         Jump("+10", "Ahead 10 seconds") { onJump(10_000) }
     }

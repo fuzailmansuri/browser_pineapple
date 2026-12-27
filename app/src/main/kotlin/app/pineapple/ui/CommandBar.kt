@@ -1,5 +1,9 @@
 package app.pineapple.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
 import android.content.ClipData
@@ -68,7 +72,7 @@ import kotlinx.coroutines.withContext
 /** One field for searching, addresses and jumping to open tabs. Results stack up from the keyboard. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, speak: Boolean = false, onClose: () -> Unit) {
+fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, speak: Boolean = false, onLeave: () -> Unit = {}, onClose: () -> Unit) {
     val pilot = browser.pilot
     val here = if (newTab) "" else browser.current?.info?.url.orEmpty()
     var text by remember { mutableStateOf(TextFieldValue(here, TextRange(0, here.length))) }
@@ -87,8 +91,8 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, speak: 
     val query = if (text.text == here) "" else text.text.trim()
     val open = remember(query) { if (query.isEmpty()) emptyList() else browser.tabs.filter { it != browser.current && !it.info.private && (it.info.title.contains(query, true) || Urls.host(it.info.url).contains(query, true)) }.take(2) }
     // Ranked off the main thread; typing never waits for it.
-    var ranked by remember { mutableStateOf(browser.top) }
-    LaunchedEffect(query) { ranked = if (query.isEmpty()) browser.top else browser.suggestions(query).also { if (!private && !secret) browser.preconnect(it.firstOrNull()?.url) } }
+    var ranked by remember { mutableStateOf(if (warm) browser.top else emptyList()) }
+    LaunchedEffect(query) { ranked = if (query.isEmpty()) (if (warm) browser.top else emptyList()) else browser.suggestions(query).also { if (!private && !secret) browser.preconnect(it.firstOrNull()?.url) } }
     val visits = remember(ranked, open) { ranked.filter { v -> open.none { it.info.url == v.url } }}
 
     var web by remember { mutableStateOf(emptyList<String>()) }
@@ -125,18 +129,23 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, speak: 
                 if (listening) Text(pilot.saying.ifEmpty { "Listening" }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.titleLarge, color = if (pilot.saying.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                 else if (speaking) pilot.unheard?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                 // Best match first, right above the field and the thumb. Scroll up for the rest.
-                if (!listening) LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), list, reverseLayout = true) {
+                // Nothing typed yet: favorites, in one row. History comes with the first letter.
+                val favorites = browser.favorites[browser.space].orEmpty()
+                if (!listening && query.isEmpty() && favorites.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    items(favorites) { f -> FavoriteTile(browser, browser.space, f, Modifier.width(84.dp)) { go(f.url) } }
+                }
+                if (!listening) LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 256.dp).fillMaxWidth(), list, reverseLayout = true) {
                     if (answer != null) item("answer") { Line(answer, "Tap to copy", { onClose(); browser.copy(answer, "Answer") }, { Icon(Glyphs.Equals, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.primary) }) }
                     shortcut?.let { (to, words) -> item("shortcut") { Line(words, "Search ${to.name}", { go(query) }, { Icon(Glyphs.Search, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.primary) }) } }
-                    items(open, { "tab " + it.id }) { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }
+                    items(open, { "tab " + it.id }) { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); onLeave(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }
                     items(web, { "web $it" }) { w -> Line(w, null, { go(w) }, { Icon(Glyphs.Search, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }) }
                     items(visits, { "page " + it.url }) { v -> Line(v.title.ifEmpty { Urls.host(v.url) }, Urls.host(v.url), { go(v.url) }, { SiteIcon(v.url, browser.icons) }) }
                     items(said, { "text " + it.url }) { f -> Line(f.title.ifEmpty { Urls.host(f.url) }, f.snippet, { go(f.url) }, { SiteIcon(f.url, browser.icons) }) }
                 }
                 if (!listening) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    if (!secret && !private && query.isNotEmpty()) AssistChip({ onClose(); browser.pilot.wanted = query }, { Text("Ask Pilot") })
+                    if (!secret && !private && query.isNotEmpty()) AssistChip({ onClose(); onLeave(); browser.pilot.wanted = query }, { Text("Ask Pilot") })
                     if (hasClip) AssistChip({ clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.let { go(it.toString()) } }, { Text("Paste and go") })
-                    if (newTab) FilterChip(private, { private = !private }, { Text("Private tab") }) else {
+                    if (newTab) FilterChip(private, { private = !private }, { Text("Private tab") }) else if (query.isEmpty()) {
                         AssistChip({ clipboard.setPrimaryClip(ClipData.newPlainText("Address", here)); onClose(); if (Build.VERSION.SDK_INT < 33) browser.notice = "Address copied" }, { Text("Copy address") })
                         AssistChip({ onClose(); browser.host?.share(here) }, { Text("Share") })
                         AssistChip({ onClose(); browser.reload() }, { Text("Reload") })
@@ -171,7 +180,7 @@ fun FindBar(browser: Browser, onClose: () -> Unit) {
     LaunchedEffect(Unit) { focus.requestFocus() }
     fun find(back: Boolean = false) = if (text.isEmpty()) { browser.endFind(); at = 0 to 0 } else browser.find(text, back) { a, b -> at = a to b }
     Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Pane(Modifier.weight(1f).height(44.dp), 22f, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Pane(Modifier.weight(1f).height(44.dp), 22f, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     if (text.isEmpty()) Text("Find in page", color = MaterialTheme.colorScheme.onSurfaceVariant)

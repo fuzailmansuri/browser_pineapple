@@ -106,7 +106,7 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions, scroll: androi
     Reopen(browser, go.close)
     Group {
         if (tab?.info?.private != true) Line("Pilot", if (browser.pilot.ready) "Tell it what to do here, or anywhere on the web" else "An assistant that works pages for you", { go.close(); browser.pilot.wanted = "" }, Symbol(Glyphs.Pilot))
-        if (browser.later.isNotEmpty()) Line("Read later", "${browser.later.size} saved", go.later, Symbol(Glyphs.Page))
+        if (browser.later.isNotEmpty()) Line("Read later", "${browser.later.size} saved", go.later, Symbol(Glyphs.Bookmark))
         Line("Add-ons", "Dark mode for every site, password managers and more", go.addons, Symbol(Glyphs.Puzzle))
         Line("New private tab", "Locks, burns, and never remembers", { go.close(); browser.startPrivate() }, Symbol(Glyphs.Hidden))
         if (tab?.info?.private == true) {
@@ -122,15 +122,15 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions, scroll: androi
             Line("Add to Home screen", "Opens this site like an app", onClick = { go.close(); browser.pinToHome(tab) }, leading = Symbol(Glyphs.Home))
             Line("Pin tab", "Other tabs close after a day unused", leading = Symbol(Glyphs.Pin), trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
             Line("Desktop site", leading = Symbol(Glyphs.Desktop), trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
-            if (!tab.text.isNullOrBlank() && !tab.info.private) Line("Save for later", "Keeps the words, for reading offline", { go.close(); browser.saveLater(tab) }, Symbol(Glyphs.Star))
-            if (!tab.text.isNullOrBlank()) Line("Reader", "Just the words. Can read them aloud", go.reader, Symbol(Glyphs.Page))
+            if (!tab.text.isNullOrBlank() && !tab.info.private) Line("Save for later", "Keeps the words, for reading offline", { go.close(); browser.saveLater(tab) }, Symbol(Glyphs.Bookmark))
+            if (!tab.text.isNullOrBlank()) Line("Reader", "Just the words. Can read them aloud", go.reader, Symbol(Glyphs.Book))
             if (tab.translated) Line("Show original", "Undo the translation", { go.close(); browser.showOriginal(tab) }, Symbol(Glyphs.Language))
             else tab.language?.let { l -> Line("Translate from ${java.util.Locale.forLanguageTag(l).displayLanguage}", "Done on this phone. The page is not sent anywhere", { go.close(); browser.translate(tab) }, Symbol(Glyphs.Language)) }
-            Line("Site settings", "Permissions and stored data", go.site, Symbol(Glyphs.Settings))
-            Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { go.close(); browser.engine.showPanel() }, Symbol(Glyphs.Lock))
-            Line("Ask Coconut about this page", "Your own AI, offline on this phone", { go.close(); browser.askCoconut(tab) }, Symbol(Glyphs.Face))
+            Line("Site settings", "Permissions and stored data", go.site, Symbol(Glyphs.Sliders))
+            Line("Ad blocker", if (tab.blocked.isEmpty()) "Nothing blocked on this page yet" else "${tab.blocked} blocked on this page", { go.close(); browser.engine.showPanel() }, Symbol(Glyphs.Shield))
+            Line("Ask Coconut about this page", "Your own AI, offline on this phone", { go.close(); browser.askCoconut(tab) }, Symbol(Glyphs.Terminal))
             Line("Page speed", (tab.speed ?: "Not measured yet") + ". Tap for a full test", { go.close(); browser.open("https://browserbench.org/Speedometer3.1/") }, Symbol(Glyphs.Info))
-            Line("Save as a picture", "The whole page, to Downloads", { go.close(); browser.savePicture(tab) }, Symbol(Glyphs.Page))
+            Line("Save as a picture", "The whole page, to Downloads", { go.close(); browser.savePicture(tab) }, Symbol(Glyphs.Picture))
             Line("Save as PDF", "Goes to Downloads", { go.close(); browser.savePdf(tab) }, Symbol(Glyphs.File))
             Line("Close tab", onClick = { go.close(); browser.dismiss(listOf(tab)) }, leading = Symbol(Glyphs.Close))
         }
@@ -149,7 +149,7 @@ private fun Reopen(browser: Browser, onClose: () -> Unit) {
 private fun ButtonGroupScope.Action(label: String, icon: ImageVector, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) = customItem({
     val source = remember { MutableInteractionSource() }
     val scheme = MaterialTheme.colorScheme
-    Surface(onClick, Modifier.weight(1f).animateWidth(source), enabled, morph(source, 32.dp, 16.dp, on), if (on) scheme.primary else scheme.surfaceContainerLow, interactionSource = source) {
+    Surface(onClick, Modifier.weight(1f).animateWidth(source), enabled, morph(source, 18.dp, 12.dp, on), if (on) scheme.primary else scheme.surfaceContainerHigh, interactionSource = source) {
         Column(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
             val color = (if (on) scheme.onPrimary else scheme.onSurface).copy(alpha = if (enabled) 1f else 0.35f)
             Icon(icon, null, tint = color)
@@ -222,16 +222,16 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
             }
             Group("Your data", "Android doesn't let one browser read another's data, so it comes through a file from Google. On Google's page tap Next step, then Create export, and wait for its email. Download the zip from there, then come back and open it. Passwords are never in it.") {
                 Line("1. Export from Google", "Opens Takeout with only Chrome chosen", { onClose(); browser.open("https://takeout.google.com/settings/takeout/custom/chrome") }, Symbol(Glyphs.Home))
-                Line("2. Open the zip here", "A bookmarks page or a computer's History file works too", { onClose(); browser.importChrome() }, Symbol(Glyphs.Calendar))
+                Line("2. Open the zip here", "A bookmarks page or a computer's History file works too", { onClose(); browser.importChrome() }, Symbol(Glyphs.Import))
                 Line("Back up everything", "One locked file, saved where you choose", { browser.move(false) }, Symbol(app.pineapple.ui.Glyphs.Download))
                 Line("Restore a backup", "Move to a new phone with your sign-ins", { browser.move(true) }, Symbol(Glyphs.Reload))
             }
             Group("HDR", "The HDR player opens a page's video outside the page. The label in its corner says HDR only for real HDR video. Everything else plays exactly as the site made it. Copy-protected video, as on Netflix, only plays in its own page or app.") {
-                Line("Photos", "HDR photos open in HDR, normal ones as they are", leading = Symbol(Glyphs.Star))
+                Line("Photos", "HDR photos open in HDR, normal ones as they are", leading = Symbol(Glyphs.Sun))
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Glyphs.Play))
             }
             Group("About") {
-                Line("Pineapple 0.15.1", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Glyphs.Info))
+                Line("Pineapple 0.16.0", "Built on Mozilla GeckoView (MPL 2.0) and uBlock Origin (GPL 3.0)", leading = Symbol(Glyphs.Info))
                 Line("Credits", "Everyone whose work is in here", { credits = !credits }, Symbol(Glyphs.Heart))
                 val new = browser.update
                 Line(if (new != null) "Get ${new.removePrefix("v")}" else "Check for updates", if (browser.looksForUpdates) "Looks on GitHub once a day" else "Only when you tap here", { if (new != null) { onClose(); browser.openUpdate() } else browser.checkForUpdate(true) }, Symbol(Glyphs.Reload), new != null) { Switch(browser.looksForUpdates, browser::chooseUpdates) }

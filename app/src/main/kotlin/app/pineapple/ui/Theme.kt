@@ -59,16 +59,16 @@ internal val SkyDay = lightColorScheme(
     secondary = Color(0xFF1F1F1F), onSecondary = Color.White, secondaryContainer = Color(0xFFFFE9A6), onSecondaryContainer = Color(0xFF2A2000),
     tertiary = Color(0xFF1F1F1F), onTertiary = Color.White, tertiaryContainer = Color(0xFFFFE9A6), onTertiaryContainer = Color(0xFF2A2000),
     background = Color(0xFFFFFFFF), onBackground = Color(0xFF1F1F1F), surface = Color.White, onSurface = Color(0xFF1F1F1F),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF6F5F1), surfaceContainer = Color(0xFFF6F5F1), surfaceContainerHigh = Color(0xFFECEAE3), surfaceContainerHighest = Color(0xFFE2DFD6),
-    onSurfaceVariant = Color(0xFF444746), outline = Color(0xFF747775), outlineVariant = Color(0xFFE4E1D9), error = Color(0xFFB3261E), errorContainer = Color(0xFFF9DEDC), onErrorContainer = Color(0xFF410E0B),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF2F2F0), surfaceContainerHighest = Color(0xFFE8E8E5),
+    onSurfaceVariant = Color(0xFF444746), outline = Color(0xFF747775), outlineVariant = Color(0xFFE7E7E4), error = Color(0xFFB3261E), errorContainer = Color(0xFFF9DEDC), onErrorContainer = Color(0xFF410E0B),
 )
 internal val SkyNight = darkColorScheme(
     primary = Color(0xFFFFD35C), onPrimary = Color(0xFF3A2B00), primaryContainer = Color(0xFF4A3A0A), onPrimaryContainer = Color(0xFFFFE9A6),
     secondary = Color(0xFFFFD35C), onSecondary = Color(0xFF3A2B00), secondaryContainer = Color(0xFF4A3A0A), onSecondaryContainer = Color(0xFFFFE9A6),
     tertiary = Color(0xFFFFD35C), onTertiary = Color(0xFF3A2B00), tertiaryContainer = Color(0xFF4A3A0A), onTertiaryContainer = Color(0xFFFFE9A6),
     background = Color.Black, onBackground = Color(0xFFE3E3E3), surface = Color(0xFF17181B), onSurface = Color(0xFFE3E3E3),
-    surfaceContainerLowest = Color(0xFF050506), surfaceContainerLow = Color(0xFF1E1F22), surfaceContainer = Color(0xFF1E1F22), surfaceContainerHigh = Color(0xFF2A2B2F), surfaceContainerHighest = Color(0xFF36373B),
-    onSurfaceVariant = Color(0xFFB4B8BC), outline = Color(0xFF8E918F), outlineVariant = Color(0xFF34363A), error = Color(0xFFF2B8B5), errorContainer = Color(0xFF601410), onErrorContainer = Color(0xFFF9DEDC),
+    surfaceContainerLowest = Color(0xFF050506), surfaceContainerLow = Color(0xFF121314), surfaceContainer = Color(0xFF121314), surfaceContainerHigh = Color(0xFF212224), surfaceContainerHighest = Color(0xFF2E2F32),
+    onSurfaceVariant = Color(0xFFB4B8BC), outline = Color(0xFF8E918F), outlineVariant = Color(0xFF292A2D), error = Color(0xFFF2B8B5), errorContainer = Color(0xFF601410), onErrorContainer = Color(0xFFF9DEDC),
 )
 
 /** Any other color on the same quiet page. */
@@ -76,7 +76,7 @@ private fun quiet(h: Float, dark: Boolean): ColorScheme {
     val mark = if (dark) Color.hsl(h, .8f, .76f) else Color.hsl(h, .75f, .27f); val onMark = if (dark) Color.hsl(h, .6f, .13f) else Color.White
     val soft = if (dark) Color.hsl(h, .42f, .22f) else Color.hsl(h, .85f, .88f); val onSoft = if (dark) Color.hsl(h, .85f, .9f) else Color.hsl(h, .8f, .13f)
     return (if (dark) SkyNight else SkyDay).copy(primary = mark, onPrimary = onMark, primaryContainer = soft, onPrimaryContainer = onSoft, secondary = mark, onSecondary = onMark, secondaryContainer = soft, onSecondaryContainer = onSoft, tertiary = mark, onTertiary = onMark, tertiaryContainer = soft, onTertiaryContainer = onSoft)
-        .let { if (dark) it else it.copy(surfaceContainerLow = Color.hsl(h, .22f, .96f), surfaceContainer = Color.hsl(h, .22f, .96f), surfaceContainerHigh = Color.hsl(h, .18f, .92f), surfaceContainerHighest = Color.hsl(h, .16f, .88f), outlineVariant = Color.hsl(h, .14f, .88f)) }
+        .let { if (dark) it else it.copy(surfaceContainerHigh = Color.hsl(h, .2f, .955f), surfaceContainerHighest = Color.hsl(h, .18f, .91f), outlineVariant = Color.hsl(h, .16f, .91f)) }
 }
 
 @Composable
@@ -146,6 +146,6 @@ fun PineappleTheme(space: Int, dark: Boolean = when (hour) { Hour.LIGHT -> false
         colorScheme = scheme,
         motionScheme = MotionScheme.expressive(),
         typography = Letters,
-        shapes = Shapes(medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp)),
+        shapes = Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(26.dp)),
     ) { CompositionLocalProvider(LocalFrame provides frame, LocalShine provides shine, androidx.compose.foundation.LocalIndication provides if (!Feel.light) androidx.compose.material3.ripple() else Bloom(shine.lights), LocalContentColor provides scheme.onBackground, content = content) }
 }

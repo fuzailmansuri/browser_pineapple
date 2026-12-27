@@ -66,14 +66,14 @@ val LocalInGroup = staticCompositionLocalOf { false }
 /** A round shape a little inside the edges, which moves nothing that lies in it. */
 private val Inside = object : Shape {
     override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) = with(density) {
-        val e = 4.dp.toPx(); androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(e, e, size.width - e, size.height - e, androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()))) }
+        val e = 5.dp.toPx(); androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(e, e, size.width - e, size.height - e, androidx.compose.ui.geometry.CornerRadius(13.dp.toPx()))) }
 }
 
 /** One piece of a [Group]. */
 @Composable
 fun Segment(source: MutableInteractionSource = remember { MutableInteractionSource() }, action: Modifier = Modifier, on: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Column(
     // the group is the card; what is chosen or pressed rounds itself inside it
-    (if (on) Inside else morph(source, 0.dp, 22.dp)).let { Modifier.fillMaxWidth().clip(it).then(if (on) Modifier.card(it, true) else Modifier).then(action) },
+    (if (on) Inside else morph(source, 0.dp, 16.dp)).let { Modifier.fillMaxWidth().clip(it).then(if (on) Modifier.card(it, true) else Modifier).then(action) },
     content = content,
 )
 
@@ -86,7 +86,7 @@ fun Badge(size: Dp = 40.dp, content: @Composable () -> Unit) = Box(Modifier.size
 
 /** The symbol in front of a row. */
 @Composable
-fun Mark(icon: androidx.compose.ui.graphics.vector.ImageVector) = androidx.compose.material3.Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+fun Mark(icon: androidx.compose.ui.graphics.vector.ImageVector) = androidx.compose.material3.Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** Quiet when it is off, the color of the app when it is on, and the thumb keeps its size. */
 @Composable

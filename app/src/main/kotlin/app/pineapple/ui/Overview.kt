@@ -1,5 +1,8 @@
 package app.pineapple.ui
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -65,7 +68,7 @@ import app.pineapple.browser.Tab
 import app.pineapple.core.Space
 import app.pineapple.core.Urls
 
-/** Spaces side by side, each with favourites, pinned tabs and today's tabs. */
+/** The open tabs, and only those: spaces side by side, each with its pinned tabs and today's. */
 @Composable
 fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDragEnd: (Float) -> Unit, onClose: () -> Unit, onPrivate: () -> Unit, onNew: () -> Unit, onSettings: () -> Unit) {
     val frame = LocalFrame.current
@@ -83,29 +86,45 @@ fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDr
     Column(modifier.fillMaxSize().page().statusBarsPadding().navigationBarsPadding()) {
         val handle = Modifier.draggable(rememberDraggableState(onDrag), Orientation.Vertical, onDragStopped = { onDragEnd(it) })
         Box(handle.fillMaxWidth().height(28.dp), Alignment.Center) { Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))) }
+        SpaceBar(browser, { browser.lookAt(it.id) }, { editing = it }, { adding = true })
         HorizontalPager(pager, Modifier.weight(1f), key = { browser.spaces[it].id }) { at ->
             val space = browser.spaces.getOrNull(at) ?: return@HorizontalPager
-            SpacePage(browser, space, { editing = space }, chosen, pick, onClose)
+            SpacePage(browser, space, chosen, pick, onClose)
         }
-        if (chosen.isNotEmpty()) ChosenBar(browser, chosen) { picked = emptySet() } else Row(handle.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onSettings) { Icon(Glyphs.Settings, "Settings") }
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterVertically) {
-                browser.spaces.forEach { s ->
-                    val on = s.id == browser.space
-                    Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Tab) { browser.lookAt(s.id) }.semantics { contentDescription = s.name; selected = on }, Alignment.Center) {
-                        Dot(swatch(s.color), on, MaterialTheme.colorScheme.onBackground)
-                    }
-                }
-                IconButton({ adding = true }) { Icon(Glyphs.Plus, "New space", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (chosen.isNotEmpty()) ChosenBar(browser, chosen) { picked = emptySet() } else Box(handle.fillMaxWidth().height(80.dp).padding(horizontal = 12.dp)) {
+            val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+            IconButton(onSettings, Modifier.align(Alignment.CenterStart)) { Icon(Glyphs.Settings, "Settings", tint = quiet) }
+            FilledIconButton(onNew, Modifier.align(Alignment.Center).size(64.dp)) { Icon(Glyphs.Plus, "New tab", Modifier.size(28.dp)) }
+            Row(Modifier.align(Alignment.CenterEnd)) {
+                if (browser.privateTabs().isNotEmpty()) IconButton({ browser.burn() }) { Icon(Glyphs.Fire, "Burn private tabs", tint = quiet) }
+                IconButton(onPrivate) { Icon(Glyphs.Hidden, "Private tab", tint = quiet) }
             }
-            if (browser.privateTabs().isNotEmpty()) IconButton({ browser.burn() }) { Icon(Glyphs.Fire, "Burn private tabs", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            IconButton(onPrivate) { Icon(Glyphs.Hidden, "Private tab", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            FilledIconButton(onNew, Modifier.size(56.dp)) { Icon(Glyphs.Plus, "New tab") }
         }
     }
     if (adding) SpaceDialog(null, browser.spaces.size, { n, c, own -> browser.addSpace(n, c, own); adding = false }, null) { adding = false }
     editing?.let { s ->
         SpaceDialog(s, s.color, { n, c, _ -> browser.editSpace(s.id, n, c); editing = null }, if (browser.spaces.size > 1) ({ browser.removeSpace(s.id); editing = null }) else null) { editing = null }
+    }
+}
+
+/** The spaces by name, at the top. With [onEdit], a tap on the one in use edits it. */
+@Composable
+internal fun SpaceBar(browser: Browser, onPick: (Space) -> Unit, onEdit: ((Space) -> Unit)? = null, onAdd: (() -> Unit)? = null) {
+    val at = browser.spaces.indexOfFirst { it.id == browser.space }.coerceAtLeast(0)
+    val row = androidx.compose.foundation.lazy.rememberLazyListState(at)
+    LaunchedEffect(at) { if (row.layoutInfo.visibleItemsInfo.none { it.index == at && it.offset >= 0 && it.offset + it.size <= row.layoutInfo.viewportEndOffset }) row.animateScrollToItem(at) }
+    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), row, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        items(browser.spaces.size, { browser.spaces[it].id }) { n ->
+            val s = browser.spaces[n]; val on = n == at; val scheme = MaterialTheme.colorScheme
+            Box(Modifier.height(48.dp).clip(CircleShape).clickable(onClickLabel = if (on && onEdit != null) "Edit" else null, role = Role.Tab) { if (on) onEdit?.invoke(s) else onPick(s) }.semantics(mergeDescendants = true) { contentDescription = s.name; selected = on }, Alignment.Center) {
+                Row(Modifier.height(40.dp).clip(CircleShape).background(if (on) scheme.surfaceContainerHigh else Color.Transparent).padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).background(swatch(s.color), CircleShape))
+                    Text(s.name, Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.labelLarge, color = if (on) scheme.onSurface else scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (on && onEdit != null) Icon(Glyphs.Down, null, Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (onAdd != null) item("add") { IconButton(onAdd) { Icon(Glyphs.Plus, "New space", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) } }
     }
 }
 
@@ -118,24 +137,13 @@ internal fun Dot(color: Color, on: Boolean, ring: Color) {
 }
 
 @Composable
-private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, chosen: List<Tab>, onPick: (Tab) -> Unit, onClose: () -> Unit) {
+private fun SpacePage(browser: Browser, space: Space, chosen: List<Tab>, onPick: (Tab) -> Unit, onClose: () -> Unit) {
     val tabs = browser.list(space.id)
     val pinned = tabs.filter { it.info.pinned }
     val today = tabs.filter { !it.info.pinned }
     // Short lists sit at the bottom, near the thumb.
-    LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        item("title", { GridItemSpan(maxLineSpan) }) {
-            Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(space.name, Modifier.semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp, color = MaterialTheme.colorScheme.onBackground)
-                    if (space.ownLogins) Text("Separate sign-ins", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(onEdit) { Icon(Glyphs.Edit, "Edit ${space.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-        }
-        item("favorites", { GridItemSpan(maxLineSpan) }) { FavoriteGrid(browser, space.id, onClose) }
-        if (tabs.isEmpty()) item("empty", { GridItemSpan(maxLineSpan) }) { Text("No open tabs. Tap + to start one.", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (pinned.isNotEmpty()) item("pinned", { GridItemSpan(maxLineSpan) }) { Header("Pinned", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 6.dp)) }
+    LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (tabs.isEmpty()) item("empty", { GridItemSpan(maxLineSpan) }) { Text("No open tabs", Modifier.fillMaxWidth().padding(bottom = 24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(pinned, { it.id }, { GridItemSpan(maxLineSpan) }) { TabRow(browser, it, Modifier.animateItem().swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(it)) }, it in chosen, chosen.isNotEmpty(), onPick, onClose) }
         if (today.isNotEmpty()) item("today", { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -144,7 +152,7 @@ private fun SpacePage(browser: Browser, space: Space, onEdit: () -> Unit, chosen
                 TextButton({ browser.clearToday(space.id) }) { Text("Clear all") }
             }
         }
-        items(today, { it.id }) { t -> TabCard(browser, t, Modifier.animateItem().padding(bottom = 10.dp).swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(t)) }, t in chosen, chosen.isNotEmpty(), onPick, onClose) }
+        items(today, { it.id }) { t -> TabCard(browser, t, Modifier.animateItem().padding(bottom = 16.dp).swipeAway(Orientation.Horizontal) { browser.dismiss(listOf(t)) }, t in chosen, chosen.isNotEmpty(), onPick, onClose) }
     }
 }
 
@@ -159,28 +167,19 @@ fun TidyButton(browser: Browser) {
 private fun TabCard(browser: Browser, tab: Tab, modifier: Modifier, picked: Boolean, picking: Boolean, onPick: (Tab) -> Unit, onClose: () -> Unit) {
     val on = if (picking) picked else tab == browser.current
     val source = remember { MutableInteractionSource() }
-    val shape = morph(source, 24.dp, 14.dp)
-    Surface(
-        modifier.clip(shape).combinedClickable(source, androidx.compose.foundation.LocalIndication.current, onLongClickLabel = "Choose several", onLongClick = { onPick(tab) }) { if (picking) onPick(tab) else { browser.select(tab); onClose() } }.semantics { selected = on },
-        shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
-        Column {
-            if (tab.info.private) Veil(Modifier.fillMaxWidth().height(124.dp)) else Preview(tab.info.url, browser.previews[tab.id], browser.icons, Modifier.fillMaxWidth().height(124.dp), 40.dp)
-            Row(Modifier.padding(start = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                TabIcon(tab.info, browser.icons, 20.dp)
-                Text(if (tab.info.private) "Private tab" else tab.info.title.ifEmpty { Urls.host(tab.info.url) }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                CloseOrTick(browser, tab, picked, picking, onPick)
-            }
-        }
+    Box(modifier.combinedClickable(source, null, onLongClickLabel = "Choose several", onLongClick = { onPick(tab) }) { if (picking) onPick(tab) else { browser.select(tab); onClose() } }.semantics { selected = on }) {
+        TabFace(tab, browser.previews[tab.id], browser.icons, on, morph(source, 18.dp, 12.dp), Modifier.fillMaxWidth().aspectRatio(0.86f), 48.dp) { CloseOrTick(browser, tab, picked, picking, onPick) }
     }
 }
 
 /** A card's cross closes one tab. While choosing, it shows the choice instead, so nothing closes by a slip. */
 @Composable
-private fun CloseOrTick(browser: Browser, tab: Tab, picked: Boolean, picking: Boolean, onPick: (Tab) -> Unit) {
-    if (!picking) return IconButton({ browser.dismiss(listOf(tab)) }) { Icon(Glyphs.Close, "Close tab", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+private fun CloseOrTick(browser: Browser, tab: Tab, picked: Boolean, picking: Boolean, onPick: (Tab) -> Unit, plain: Boolean = false) {
+    // On a picture that may be light or dark, so it brings its own ground.
+    if (!picking) return IconButton({ browser.dismiss(listOf(tab)) }) { Box(Modifier.size(26.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape), Alignment.Center) { Icon(Glyphs.Close, "Close tab", Modifier.size(15.dp), tint = Color.White) } }
     val scheme = MaterialTheme.colorScheme
     Box(Modifier.size(48.dp).clickable { onPick(tab) }, Alignment.Center) {
-        Box(Modifier.size(22.dp).clip(CircleShape).then(if (picked) Modifier.background(scheme.primary) else Modifier.border(2.dp, scheme.onSurfaceVariant, CircleShape)), Alignment.Center) {
+        Box(Modifier.size(22.dp).clip(CircleShape).then(if (picked) Modifier.background(scheme.primary) else if (plain) Modifier.border(2.dp, scheme.onSurfaceVariant, CircleShape) else Modifier.background(Color.Black.copy(alpha = 0.35f)).border(2.dp, Color.White, CircleShape)), Alignment.Center) {
             if (picked) Icon(Glyphs.Check, "Chosen", Modifier.size(16.dp), tint = scheme.onPrimary)
         }
     }
@@ -211,15 +210,15 @@ private fun ChosenBar(browser: Browser, chosen: List<Tab>, onDone: () -> Unit) {
 private fun TabRow(browser: Browser, tab: Tab, modifier: Modifier, picked: Boolean, picking: Boolean, onPick: (Tab) -> Unit, onClose: () -> Unit) {
     val on = if (picking) picked else tab == browser.current
     Row(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(if (on) MaterialTheme.colorScheme.surfaceContainerLow else androidx.compose.ui.graphics.Color.Transparent)
-            .combinedClickable(onLongClickLabel = "Choose several", onLongClick = { onPick(tab) }) { if (picking) onPick(tab) else { browser.select(tab); onClose() } }.semantics { selected = on }.padding(start = 10.dp),
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(if (on) MaterialTheme.colorScheme.surfaceContainerHigh else androidx.compose.ui.graphics.Color.Transparent)
+            .combinedClickable(onLongClickLabel = "Choose several", onLongClick = { onPick(tab) }) { if (picking) onPick(tab) else { browser.select(tab); onClose() } }.semantics { selected = on; customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Close tab") { browser.dismiss(listOf(tab)); true }) }.padding(start = 10.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         TabIcon(tab.info, browser.icons)
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(if (tab.info.private) "Private tab" else tab.info.title.ifEmpty { Urls.host(tab.info.url) }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        CloseOrTick(browser, tab, picked, picking, onPick)
+        if (picking) CloseOrTick(browser, tab, picked, true, onPick, plain = true) else Box(Modifier.size(48.dp), Alignment.Center) { Icon(Glyphs.Pin, "Pinned", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -233,6 +232,7 @@ private fun SpaceDialog(space: Space?, color: Int, onSave: (String, Int, Boolean
         title = { Text(if (space == null) "New space" else "Edit space") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (space?.ownLogins == true) Text("Has its own sign-ins", style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     COLOR_CHOICES.forEach { i ->

@@ -1,5 +1,9 @@
 package app.pineapple.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Icon
@@ -49,15 +53,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pineapple.core.Urls
 
-/** The site's own icon, or its first letter until that arrives. */
+/** A site's mark on a tile of its own: the known mark, else the icon the site sent, else its first letter in a color that stays the same for that site. Small ones go without the tile. */
 @Composable
 fun SiteIcon(url: String, icons: Map<String, Bitmap>, size: Dp = 28.dp) {
-    val host = Urls.host(url)
-    val icon = icons[host]
-    if (icon != null) Image(remember(icon) { icon.asImageBitmap() }, null, Modifier.size(size).clip(RoundedCornerShape(size / 4)))
-    else Badge(size) {
-        val letter = host.removePrefix("m.").removePrefix("en.").firstOrNull()?.uppercase() ?: "•"
-        Text(letter, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.48f).sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val host = Urls.host(url); val s = MaterialTheme.colorScheme; val dark = s.background.luminance() < 0.4f
+    val brand = remember(host) { Brand.of(host) }; val icon = icons[host]
+    val tile = size >= 32.dp; val shape = RoundedCornerShape(size * 0.3f)
+    if (brand == null && icon == null) {
+        val hue = remember(host) { (host.hashCode() * 47).mod(360).toFloat() }
+        val name = host.split('.').let { p -> if (p.size > 2 && p[0].length <= 3) p[1] else p[0] }
+        Box(Modifier.size(size).background(if (dark) Color.hsl(hue, 0.35f, 0.22f) else Color.hsl(hue, 0.7f, 0.91f), shape), Alignment.Center) {
+            Text(name.firstOrNull()?.uppercase() ?: "•", Modifier.clearAndSetSemantics {}, fontSize = with(LocalDensity.current) { (size * 0.46f).toSp() }, lineHeight = with(LocalDensity.current) { size.toSp() }, fontWeight = FontWeight.SemiBold, color = if (dark) Color.hsl(hue, 0.75f, 0.82f) else Color.hsl(hue, 0.6f, 0.32f))
+        }
+        return
+    }
+    // A pale mark, such as Snapchat's, would be lost on white: it becomes the tile instead.
+    val pale = brand != null && !dark && brand.color.luminance() > 0.6f
+    val ground = if (pale) brand!!.color else if (dark) s.surfaceContainerHigh else Color.White
+    Box(Modifier.size(size).then(if (tile || pale) Modifier.background(ground, shape).border(1.dp, if (pale) Color.Transparent else s.outlineVariant, shape) else Modifier), Alignment.Center) {
+        val inner = if (tile) size * 0.52f else if (pale) size * 0.7f else size
+        if (brand != null) Icon(brand.mark, null, Modifier.size(if (tile || pale) inner else size * 0.9f), tint = if (pale) Color.Black else if (dark && brand.color.luminance() < 0.12f) Color.White else brand.color)
+        else Image(remember(icon) { icon!!.asImageBitmap() }, null, Modifier.size(inner).clip(RoundedCornerShape(inner * 0.22f)))
     }
 }
 
@@ -85,13 +101,19 @@ fun Preview(url: String, preview: Bitmap?, icons: Map<String, Bitmap>, modifier:
     else Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), Alignment.Center) { SiteIcon(url, icons, iconSize) }
 }
 
-/** One card in front of another: the open-tabs symbol. */
+/** A tab as a picture of its page, with its name under it. [corner] lies on the picture, top right. */
 @Composable
-fun TabsGlyph(color: Color) = Canvas(Modifier.size(24.dp)) {
-    val u = size.width / 24
-    val line = Stroke(1.6f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-    drawRoundRect(color, Offset(4 * u, 8.5f * u), Size(11.5f * u, 11.5f * u), CornerRadius(3.4f * u), line)
-    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(8.5f * u, 4 * u); lineTo(16.5f * u, 4 * u); quadraticTo(20 * u, 4 * u, 20 * u, 7.5f * u); lineTo(20 * u, 15.5f * u) }, color, style = line)
+fun TabFace(tab: app.pineapple.browser.Tab, preview: Bitmap?, icons: Map<String, Bitmap>, on: Boolean, shape: androidx.compose.ui.graphics.Shape, picture: Modifier, iconSize: Dp, corner: @Composable () -> Unit = {}) = Column {
+    val s = MaterialTheme.colorScheme
+    Box(picture.clip(shape).background(s.surfaceContainerLow).then(if (on) Modifier.border(2.dp, s.primary, shape).padding(4.dp).clip(RoundedCornerShape(13.dp)) else Modifier.border(1.dp, s.outlineVariant, shape))) {
+        if (tab.info.private) Veil(Modifier.fillMaxSize()) else Preview(tab.info.url, preview, icons, Modifier.fillMaxSize(), iconSize)
+        Box(Modifier.align(Alignment.TopEnd)) { corner() }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+        TabIcon(tab.info, icons, 16.dp)
+        Text(if (tab.info.private) "Private tab" else tab.info.title.ifEmpty { Urls.host(tab.info.url) }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = s.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (tab.info.pinned) Icon(Glyphs.Pin, "Pinned", Modifier.size(14.dp), tint = s.onSurfaceVariant)
+    }
 }
 
 @Composable

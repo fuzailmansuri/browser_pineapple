@@ -132,7 +132,29 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Tabs").performClick()
         shot("overview")
         rule.onNodeWithText("Old tab").assertDoesNotExist()
-        rule.onNodeWithText("Pinned").assertExists()
+        rule.onNodeWithContentDescription("Pinned").assertExists(); rule.onNodeWithText("YouTube").assertDoesNotExist()
+    }
+    @Test fun plusStandsInTheMiddle() {
+        show(browser("3")); rule.onNodeWithContentDescription("Tabs").performClick(); rule.waitForIdle()
+        val at = rule.onNodeWithContentDescription("New tab").fetchSemanticsNode().boundsInRoot; val all = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(all.center.x, at.center.x, 2f); assertTrue(at.top > all.height * 0.85f)
+    }
+    @Test fun spacesStandAtTheTop() {
+        val b = browser(null); show(b); rule.waitForIdle()
+        assertTrue(rule.onNodeWithContentDescription("Work").fetchSemanticsNode().boundsInRoot.bottom < rule.onRoot().fetchSemanticsNode().boundsInRoot.height * 0.15f)
+        rule.onNodeWithContentDescription("Work").performClick(); rule.waitForIdle(); assertEquals("b", b.space)
+    }
+    /** Over the tab list, without history, and back returns to the list. */
+    @Test fun newTabPanelStaysSmall() {
+        val b = browser("3"); b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.isNotEmpty() }; show(b)
+        rule.onNodeWithContentDescription("Tabs").performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("New tab").performClick(); rule.waitForIdle(); shot("new-tab")
+        rule.onNodeWithText("Termux on GitHub").assertDoesNotExist(); rule.onNodeWithText("Gmail").assertExists()
+        assertTrue(rule.onNodeWithText("Gmail").fetchSemanticsNode().boundsInRoot.top > rule.onRoot().fetchSemanticsNode().boundsInRoot.height * 0.6f)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); rule.onNodeWithContentDescription("New space").assertExists()
+    }
+    @Test fun marksBelongToTheirSites() {
+        val of = { h: String -> app.pineapple.ui.Brand.of(h) }
+        assertTrue(of("m.youtube.com") != null && of("mail.google.com") != of("google.com")); assertNull(of("notgoogle.com")); assertNull(of("google.com.evil.example")); assertNull(of("com"))
     }
 
     @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun overviewDark() { show(browser("3")); rule.onNodeWithContentDescription("Tabs").performClick(); shot("overview-dark") }
@@ -164,7 +186,7 @@ class ScreensTest {
         rule.onNodeWithText("Switch to tab").assertExists()
     }
 
-    @Test fun suggestionsScrollAndFollowTyping() {
+    @Test fun suggestionsStaySmall() {
         val b = browser("3"); val now = System.currentTimeMillis()
         Store(rule.activity).addVisits(List(30) { app.pineapple.core.Visit("https://fruit$it.example/", "Mango $it", 30 - it, now) })
         b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.size > 20 }
@@ -173,8 +195,8 @@ class ScreensTest {
         val field = rule.onNodeWithContentDescription("Search or enter address")
         field.performTextReplacement("mango")
         rule.waitUntil(5000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Mango 0")).fetchSemanticsNodes().isNotEmpty() }
-        rule.waitUntil(5000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Mango 9")).fetchSemanticsNodes().isNotEmpty() }
         shot("suggestions")
+        rule.onNodeWithText("Mango 9").assertDoesNotExist()
         rule.onNodeWithText("Mango 0").performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(0f, 900f), 200) }
         rule.waitForIdle()
         rule.onNodeWithText("Mango 0").assertDoesNotExist()

@@ -128,13 +128,27 @@ The emulator image ships with app drawing switched off (`debug.hwui.drawing_enab
 | Hear me on this phone: a 60 MB model, downloaded only if asked for | Not in the APK or in backups. Damaged, cut or too large a download is thrown away; no space says so. Not offered on phones with little memory. Freed after two minutes. Leaving stops it. Chips without the fast instructions use a plain build | T `damagedVoiceIsThrownAway`; recordings through the app's own code; a later, larger measurement is in Mango's `docs/voice.md`: the 190 MB model does better in English, and neither is good at Hindi |
 | The phone's own recognizer is told names it may hear, asked for punctuation, and may switch between the phone's languages | Android 13 and 14 or later; older ones ignore it | - (needs a phone with one) |
 
+## New in 0.16.0
+
+| Feature | Edge cases | Checked by |
+| --- | --- | --- |
+| New tab is the one large button, in the middle of the tab list | Settings on its left, private on its right. Burn joins private only while private tabs are open | T `plusStandsInTheMiddle`, looked at by day and by night |
+| Spaces stand at the top, by name, in the tab list and on the start page | Tap one to go there; tap the one you are in, in the tab list, to edit it. Many: the row scrolls and brings the current one into view. On the start page, a single space shows no row | T `spacesStandAtTheTop`, `overviewDropsDayOldTabs` |
+| The tab list holds tabs only | Favorites are on the start page and above the search field. Pinned tabs carry a pin in place of the cross: swipe, or hold and choose, to close one; screen readers get a Close action | T `overviewDropsDayOldTabs` |
+| The search panel stays small | Untouched it offers favorites, never history. Results take at most four rows; more by scrolling. Opened from the tab list it lies over it, and going back returns there. Copy, Share and Reload go once you type | T `newTabPanelStaysSmall`, `suggestionsStaySmall` |
+| Fine lines in place of filled cards | White or near-black surfaces with a hairline, tighter corners. The glow and every color stay. "Pineapple, tinted" keeps its own ground | Looked at by day and by night |
+| Tabs are pictures of their page, the name under them | No picture yet: the site's mark on a plain ground. Private: never a picture. The cross has its own dark ground, so it shows on any page | T `ScreensTest`, looked at |
+| Sites show their mark | 73 well-known marks come with the app; nothing is fetched for them. Only whole parts of an address count. Others: the icon the site sent, else a letter in a color that stays with the site. Black marks turn white by night | T `marksBelongToTheirSites`, looked at |
+| Lucide icons | Arrows turn around in languages written from right to left. `docs/glyphs.py` writes them | Looked at |
+| "Jump back in" is gone from the start page | The same pages come up as you type, and in History | - |
+
 ## New in 0.15.0
 
 | Feature | Edge cases | Checked by |
 | --- | --- | --- |
 | One light | Pages are plain white or black. A glow stands at the foot of the page, behind the bar: gold by day, dark amber with fine dots by night. It rises once when the app opens, comes to the finger and goes home when it lifts. Every other color has the same in its own hue, the wallpaper's and private tabs too | Touches are only watched, never taken. Nothing is drawn while it rests, or while a finger holds still. Still if animations or "Light where I touch" are off. Only in the app's own color | T `ScreensTest`, looked at by day and by night; motion on a phone - |
 | Touch leaves a light | A light in the fruit's color spreads from the finger and fades. Touch and voice, Light where I touch turns it off, and then it is the grey ripple | A quick tap is still seen | T `ScreensTest`, looked at by day and by night; motion on a phone - |
-| Font and icons | Inter comes with the app (257 KB), semi-bold for titles, icons are Material Symbols in outline, weight 300 | Scripts the font does not have, such as Hindi, are written in the phone's own | T `ScreensTest`, looked at by day and by night; motion on a phone - |
+| Font and icons | Inter comes with the app (257 KB), semi-bold for titles | Scripts the font does not have, such as Hindi, are written in the phone's own | T `ScreensTest`, looked at by day and by night; motion on a phone - |
 | Looks for the voice | Dots, Wave, Bars or Glow, under Touch and voice | The choice is shown moving, with a voice that isn't there. Still if animations are off | T `ScreensTest`, looked at by day and by night; motion on a phone - |
 | The bar is plain | Colors pass inside it only while a page loads. Not in private tabs | T `ScreensTest`, looked at by day and by night; motion on a phone - |
 
