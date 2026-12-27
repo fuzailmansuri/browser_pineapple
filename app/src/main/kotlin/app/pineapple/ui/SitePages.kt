@@ -55,7 +55,7 @@ import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
 
 /** The page's words and nothing else. Can read them aloud with the phone's own voice. */
 @Composable
-fun ReaderPage(browser: Browser, url: String, title: String, text: String, onOpen: (() -> Unit)? = null, onClose: () -> Unit) = Surface(Modifier.appear().fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+fun ReaderPage(browser: Browser, url: String, title: String, text: String, onOpen: (() -> Unit)? = null, onClose: () -> Unit) = Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
     val words = remember(text) { text.split('\n').filter(String::isNotBlank) }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -85,7 +85,7 @@ fun ReaderPage(browser: Browser, url: String, title: String, text: String, onOpe
             Text(Urls.host(url), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (onOpen != null) androidx.compose.material3.TextButton(onOpen) { Text("Open page") }
             IconButton(::toggle) { Icon(if (at >= 0) Glyphs.Pause else Glyphs.Volume, if (at >= 0) "Stop reading" else "Read aloud") }
-            IconButton(onClose) { Icon(Icons.Default.Close, "Close reader") }
+            IconButton(onClose) { Icon(Glyphs.Close, "Close reader") }
         }
         SelectionContainer {
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(20.dp, 8.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -100,7 +100,7 @@ fun ReaderPage(browser: Browser, url: String, title: String, text: String, onOpe
 
 /** What one site may do and has stored. */
 @Composable
-fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier.appear().fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
     val all = remember { mutableStateListOf<ContentPermission>() }
     // The engine's answers are fixed copies, so the switches keep their own state.
     val on = remember { mutableStateListOf<Boolean>() }
@@ -108,7 +108,7 @@ fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier
     Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(Urls.host(tab.info.url), Modifier.weight(1f).semantics { heading() }, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            IconButton(onClose) { Icon(Icons.Default.Close, "Close site settings") }
+            IconButton(onClose) { Icon(Glyphs.Close, "Close site settings") }
         }
         Group("Allowed or blocked", if (all.isEmpty()) "This site hasn't asked for anything yet. It always asks before using your camera or microphone." else "It always asks before using your camera or microphone.") {
             all.forEachIndexed { i, p -> Line(name(p.permission)!!, trailing = { Switch(on[i], { on[i] = it; browser.permit(tab, p, it) }) }) }
@@ -116,10 +116,10 @@ fun SitePage(browser: Browser, tab: Tab, onClose: () -> Unit) = Surface(Modifier
         val host = Urls.host(tab.info.url)
         if (!tab.info.private) Group {
             Line("JavaScript", if (host in browser.scriptless) "Off. Many pages won't work." else "Turn off to stop pop-ups and make pages lighter", leading = Symbol(Icons.Default.Settings), trailing = { Switch(host !in browser.scriptless, { browser.chooseScripts(tab, it) }) })
-            Line("Forget on close", "Signs you out and deletes its data half a minute after its last tab closes", leading = Symbol(Icons.Default.Close), trailing = { Switch(host in browser.fleeting, { browser.chooseFleeting(host, it) }) })
+            Line("Forget on close", "Signs you out and deletes its data half a minute after its last tab closes", leading = Symbol(Glyphs.Close), trailing = { Switch(host in browser.fleeting, { browser.chooseFleeting(host, it) }) })
         }
         if (!tab.info.private && browser.spaces.size > 1) Group("Links from other apps", "Where links to $host open when another app sends them.") {
-            Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).fillMaxWidth().padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 app.pineapple.hdr.Chips("Open in", listOf(null) + browser.spaces.map { it.id }, browser.homes[host]?.takeIf { id -> browser.spaces.any { it.id == id } }, { id -> browser.spaces.find { it.id == id }?.name ?: "Current space" }) { browser.chooseHome(host, it) }
             }
         }

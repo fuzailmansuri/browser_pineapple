@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-private val SPLASH = intArrayOf(R.style.Theme_Pineapple_S0, R.style.Theme_Pineapple_S1, R.style.Theme_Pineapple_S2, R.style.Theme_Pineapple_S3, R.style.Theme_Pineapple_S4, R.style.Theme_Pineapple_S5, R.style.Theme_Pineapple_S6, R.style.Theme_Pineapple_S7, R.style.Theme_Pineapple_S8)
+private val SPLASH = intArrayOf(R.style.Theme_Pineapple_S0, R.style.Theme_Pineapple_S1, R.style.Theme_Pineapple_S2, R.style.Theme_Pineapple_S3, R.style.Theme_Pineapple_S4, R.style.Theme_Pineapple_S5, R.style.Theme_Pineapple_S6, R.style.Theme_Pineapple_S7, R.style.Theme_Pineapple_S8, R.style.Theme_Pineapple_S9)
 
 private const val PRIVATE = "app.pineapple.PRIVATE"
 

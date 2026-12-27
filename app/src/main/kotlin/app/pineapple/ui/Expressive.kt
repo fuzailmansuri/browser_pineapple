@@ -65,10 +65,17 @@ fun morph(source: InteractionSource, rest: Dp, active: Dp, on: Boolean = false):
 
 val LocalInGroup = staticCompositionLocalOf { false }
 
+/** A round shape a little inside the edges, which moves nothing that lies in it. */
+private val Inside = object : Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) = with(density) {
+        val e = 4.dp.toPx(); androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(e, e, size.width - e, size.height - e, androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()))) }
+}
+
 /** One piece of a [Group]. */
 @Composable
 fun Segment(source: MutableInteractionSource = remember { MutableInteractionSource() }, action: Modifier = Modifier, on: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(morph(source, 4.dp, 22.dp, on)).background(if (on) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow).then(action),
+    // the group is the card; what is chosen or pressed rounds itself inside it
+    (if (on) Inside else morph(source, 0.dp, 22.dp)).let { Modifier.fillMaxWidth().clip(it).then(if (on) Modifier.card(it, true) else Modifier).then(action) },
     content = content,
 )
 
@@ -78,5 +85,18 @@ fun Modifier.tap(source: MutableInteractionSource, onClick: () -> Unit) = clicka
 /** A symbol on one of Material's shapes. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Badge(size: Dp = 40.dp, content: @Composable () -> Unit) =
-    Box(Modifier.size(size).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.tertiaryContainer), Alignment.Center) { content() }
+fun Badge(size: Dp = 40.dp, light: androidx.compose.ui.graphics.Color? = null, content: @Composable () -> Unit) =
+    Box(Modifier.size(size).clip(MaterialShapes.Cookie9Sided.toShape()).then(
+        if (light == null) Modifier.background(MaterialTheme.colorScheme.tertiaryContainer)
+        else Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(light, androidx.compose.ui.graphics.Color.White, 0.22f), light)))), Alignment.Center) { content() }
+
+/** Deep enough for a white symbol to be read on. */
+private val BADGES = listOf(0xFF2F7BFF, 0xFF7A54F0, 0xFF0E93B8, 0xFFDB4A86, 0xFFD9692B, 0xFF2B9A66).map { androidx.compose.ui.graphics.Color(it) }
+
+/** A symbol on a light of its own. The same symbol always has the same color. Themes with a color of their own keep to it. */
+@Composable
+fun Mark(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    val sky = MaterialTheme.colorScheme.sky
+    Badge(light = if (sky) BADGES[Math.floorMod(icon.name.hashCode(), BADGES.size)] else null) {
+        androidx.compose.material3.Icon(icon, null, Modifier.size(20.dp), tint = if (sky) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onTertiaryContainer) }
+}

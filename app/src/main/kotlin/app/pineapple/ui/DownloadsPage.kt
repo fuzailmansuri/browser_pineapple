@@ -64,11 +64,11 @@ fun DownloadsPage(browser: Browser, onClose: () -> Unit) {
 fun DownloadsContent(running: List<Transfer>, files: List<Saved>?, onClose: () -> Unit, onOpen: (Saved) -> Unit, onShare: (Saved) -> Unit, onDelete: (Saved) -> Unit) {
     val context = LocalContext.current
     var gone by remember { mutableStateOf<Saved?>(null) }
-    Surface(Modifier.appear().fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Downloads", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
-                IconButton(onClose) { Icon(Icons.Default.Close, "Close downloads") }
+                IconButton(onClose) { Icon(Glyphs.Close, "Close downloads") }
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (running.isNotEmpty()) item("running") {
@@ -81,7 +81,7 @@ fun DownloadsContent(running: List<Transfer>, files: List<Saved>?, onClose: () -
                                         Text(t.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         if (t.share >= 0) LinearWavyProgressIndicator({ t.share }, Modifier.fillMaxWidth()) else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                                     }
-                                    IconButton({ t.cancel() }) { Icon(Icons.Default.Close, "Cancel ${t.name}") }
+                                    IconButton({ t.cancel() }) { Icon(Glyphs.Close, "Cancel ${t.name}") }
                                 }
                             }
                         }

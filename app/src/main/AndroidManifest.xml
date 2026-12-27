@@ -18,6 +18,7 @@
 
     <!-- Backup is off because it would copy sign-in cookies off the phone. -->
     <queries>
+        <package android:name="app.mango" />
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>

@@ -222,7 +222,7 @@ class ScreensTest {
 
     @Test fun wallpaperColors() {
         val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}, {}) } }
-        rule.onNodeWithContentDescription("Wallpaper colors").performClick()
+        rule.onNodeWithContentDescription("From your wallpaper").performClick()
         rule.waitForIdle()
         assertEquals(8, b.spaceOf().color)
         shot("wallpaper-settings")
@@ -620,7 +620,7 @@ class ScreensTest {
             kotlin.concurrent.thread(isDaemon = true) { runCatching { while (true) s.accept().use { x -> val i = x.getInputStream().bufferedReader(); while (i.readLine().isNotEmpty()) Unit; x.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nwrong".toByteArray()) } } }
             try {
                 app.pineapple.pilot.Whisper.from = "http://127.0.0.1:${s.localPort}/"
-                val w = app.pineapple.pilot.Whisper(c, CoroutineScope(Dispatchers.Main)); w.download()
+                val w = app.pineapple.pilot.Whisper(c, CoroutineScope(Dispatchers.Main)); w.download(app.pineapple.pilot.Ear.BASE)
                 until { w.arrived == null }
                 assertEquals("The download was damaged. Try again", w.trouble); assertTrue(!w.ready); assertTrue(c.noBackupFilesDir.listFiles().orEmpty().none { "whisper" in it.name })
             } finally { app.pineapple.pilot.Whisper.from = before }
@@ -685,7 +685,7 @@ class ScreensTest {
         b.pilot.goLive(); assertTrue(b.pilot.live != app.pineapple.pilot.Pilot.Live.OFF)
         val now = { "${b.pilot.live} ${b.pilot.flight?.goal} ${b.pilot.flight?.steps?.toList()} ${b.pilot.flight?.result} ${b.pilot.flight?.question?.text} ${b.notice}" }; until(now) { b.pilot.flight?.result == "Four" }; assertTrue(b.pilot.live != app.pineapple.pilot.Pilot.Live.OFF)
         until(now) { b.pilot.flight?.result == "Seven" }; until(now) { b.pilot.live == app.pineapple.pilot.Pilot.Live.OFF }
-        assertEquals("Seven", b.pilot.flight?.result); assertEquals(listOf("and three more", "what is two plus two"), b.pilot.recent.toList())
+        assertEquals("Seven", b.pilot.flight?.result); assertEquals(listOf("And three more", "What is two plus two"), b.pilot.recent.toList())
     }
 
     @Test fun handsFreeCantAgreeToAnything() = live(listOf("open the bank", "yes", "allow", "yes"), "{\"act\":\"open\",\"text\":\"https://strange.example/\"}") { b ->
@@ -713,10 +713,20 @@ class ScreensTest {
             // The test phone's microphone hears only silence.
             rule.onNodeWithContentDescription("Speak").performClick(); rule.runOnIdle { allow!!(true) }
             val end = System.currentTimeMillis() + 8000; while (b.pilot.hears != app.pineapple.pilot.Pilot.Hears.NOTHING && System.currentTimeMillis() < end) { Thread.sleep(20); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
-            assertEquals("Nothing was heard. Tap the microphone and try again", b.pilot.unheard)
-            rule.onNodeWithText("Nothing was heard", substring = true).assertExists(); shot("pilot-unheard")
+            assertEquals("The phone muted the microphone. Check its microphone switch", b.pilot.unheard)
+            rule.onNodeWithText("muted the microphone", substring = true).assertExists(); shot("pilot-unheard")
             assertEquals(app.pineapple.pilot.Pilot.Hears.NOTHING, b.pilot.hears); assertNull(b.pilot.flight)
         } finally { prefs.edit().clear().commit() }
+    }
+
+    /** What Hex shows while someone speaks, halfway through opening, while listening, and while writing down. */
+    @Test fun voiceStrip() {
+        val level = androidx.compose.runtime.mutableFloatStateOf(0f); val beat = androidx.compose.runtime.mutableIntStateOf(0); val writing = androidx.compose.runtime.mutableStateOf(false); var done = 0
+        rule.setContent { PineappleTheme(0) { Surface { Column(Modifier.padding(16.dp)) { app.pineapple.ui.VoiceStrip({ level.floatValue }, { beat.intValue }, writing.value, {}, { done++ }); app.pineapple.ui.VoiceWell("Listening", { level.floatValue }, { beat.intValue }, true, Modifier.padding(top = 12.dp)) } } } }
+        for (i in 0..80) { rule.runOnUiThread { level.floatValue = (0.45f + 0.45f * kotlin.math.sin(i * 0.4f)); beat.intValue++ }; rule.waitForIdle() }
+        shot("voice"); rule.onNodeWithContentDescription("Finish speaking").performClick(); assertEquals(1, done)
+        rule.mainClock.autoAdvance = false; rule.runOnUiThread { writing.value = true; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; repeat(10) { rule.mainClock.advanceTimeByFrame() }
+        rule.onNodeWithContentDescription("Finish speaking").assertDoesNotExist(); rule.onNodeWithContentDescription("Throw it away").assertExists()
     }
 
     @Test fun pilotFreeKey() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; rule.onNodeWithText("Watch a practice flight").assertExists(); rule.onNodeWithText("Gemini").performClick(); shot("pilot-free") }

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -58,8 +59,9 @@ fun Modifier.enter(order: Int): Modifier {
 }
 
 /** The home backdrop: the space's color, warmer at the top, with the logo's diamonds. While opening they spread out from the fruit. */
-fun DrawScope.backdrop(frame: Color, glow: Color, intro: Float) {
-    drawRect(Brush.verticalGradient(listOf(glow, frame), endY = size.height * 0.6f))
+fun DrawScope.backdrop(frame: Color, glow: Color, intro: Float, sky: Boolean = false) {
+    if (sky) { paintSky(frame.luminance() < 0.4f); if (intro >= 1f) return }
+    else drawRect(Brush.verticalGradient(listOf(glow, frame), endY = size.height * 0.6f))
     val step = size.width / 5
     val side = step * 0.62f
     val rows = if (intro < 1f) (size.height / step * 2).toInt() + 1 else 7
@@ -68,7 +70,7 @@ fun DrawScope.backdrop(frame: Color, glow: Color, intro: Float) {
         val far = hypot(center.x - size.width / 2, center.y - size.height / 2) / size.height
         val t = ((intro * 1.5f - far) / 0.6f).coerceIn(0f, 1f)
         val stays = (1f - row / 7.2f).coerceAtLeast(0f)
-        val shown = 0.16f * stays * t + 0.4f * 4 * t * (1 - t) * (1 - intro)
+        val shown = (if (sky) 0f else 0.07f * stays * t) + 0.4f * 4 * t * (1 - t) * (1 - intro)
         if (shown < 0.004f) continue
         val s = side * (0.35f + 0.65f * Out.transform(t))
         rotate(45f, center) { drawRoundRect(Color.White.copy(alpha = shown.coerceAtMost(1f)), center - Offset(s / 2, s / 2), Size(s, s), CornerRadius(s * 0.22f)) }

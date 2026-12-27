@@ -102,23 +102,17 @@ private fun Goal(pilot: Pilot, words: String, onPage: Boolean, onClose: () -> Un
     // Someone who spoke gets a spoken answer.
     var spoken by remember { mutableStateOf(false) }
     fun go(goal: String, aloud: Boolean = spoken) { if (goal.isBlank()) return; onClose(); pilot.start(goal, aloud) }
-    val glow = MaterialTheme.colorScheme.primaryContainer
     val hears = pilot.hears
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { pilot.deafen() } }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { pilot.deafen() }
     // What was heard is added to what is already there, and waits to be checked.
     fun listen() { val before = text.trim(); pilot.listen { text = if (before.isEmpty()) it else "$before $it"; spoken = true } }
     OutlinedTextField(
-        text, { text = it }, Modifier.fillMaxWidth(), readOnly = hears != Pilot.Hears.NOTHING, placeholder = { Text(when (hears) { Pilot.Hears.LISTENING -> "Listening. Stops when you do"; Pilot.Hears.WRITING -> "Writing it down"; else -> "Find a quiet hotel in Goa under ₹4,000" }) }, shape = MaterialTheme.shapes.extraLarge, maxLines = 5,
+        if (hears == Pilot.Hears.NOTHING || pilot.saying.isEmpty()) text else listOf(text.trim(), pilot.saying).filter { it.isNotEmpty() }.joinToString(" "), { text = it }, Modifier.fillMaxWidth(), readOnly = hears != Pilot.Hears.NOTHING, placeholder = { Text(when (hears) { Pilot.Hears.LISTENING -> "Listening. Stops when you do"; Pilot.Hears.WRITING -> "Writing it down"; else -> "Find a quiet hotel in Goa under ₹4,000" }) }, shape = MaterialTheme.shapes.extraLarge, maxLines = 5,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go(text) }),
-        trailingIcon = {
-            when {
-                hears == Pilot.Hears.WRITING -> LoadingIndicator(Modifier.size(32.dp))
-                hears == Pilot.Hears.LISTENING -> IconButton(pilot::heard, Modifier.drawBehind { drawCircle(glow, size.minDimension / 2 * (0.75f + 0.45f * pilot.level)) }) { Icon(Icons.Default.Check, "Finish speaking") }
-                else -> IconButton(::listen) { Icon(Glyphs.Mic, "Speak") }
-            }
-        },
+        trailingIcon = { if (hears == Pilot.Hears.NOTHING) IconButton(::listen) { Icon(Glyphs.Mic, "Speak") } },
     )
+    if (hears != Pilot.Hears.NOTHING) VoiceStrip({ pilot.level }, { pilot.beat }, hears == Pilot.Hears.WRITING, pilot::deafen, pilot::heard, Modifier.fillMaxWidth())
     pilot.unheard?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
     Button({ go(text) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank() && hears == Pilot.Hears.NOTHING) { Text("Fly") }
     if (pilot.live == Pilot.Live.OFF) FilledTonalButton({ onClose(); pilot.goLive() }, Modifier.fillMaxWidth(), enabled = hears == Pilot.Hears.NOTHING) { Icon(Glyphs.Mic, null, Modifier.size(20.dp)); Text("Talk hands-free", Modifier.padding(start = 8.dp)) }
@@ -146,9 +140,14 @@ private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, rehe
         Group("Voice", if (h == null && !w.ready) "Your phone's recognizer listens now, and ${pilot.maker!!.label} corrects it." else null) {
             if (w.fits || w.ready) {
                 val got = w.arrived
-                if (w.ready) Line("Your phone hears you", "Works offline. Recordings stay on the phone", leading = mic, on = true) { TextButton(w::delete) { Text("Delete") } }
-                else if (got != null) Line("Downloading", "${(got * 60).toInt()} of 60 MB", leading = mic) { TextButton(w::cancel) { Text("Cancel") } }
-                else Line("Hear me on this phone", w.trouble ?: "60 MB download. Works offline, best for English", w::download, mic)
+                val small = app.pineapple.pilot.Ear.SMALL; val base = app.pineapple.pilot.Ear.BASE
+                if (w.ready) Line("Your phone hears you", if (w.ear == small) "Works offline. Recordings stay on the phone" else "The smaller model. Works offline, recordings stay on the phone", leading = mic, on = true) { TextButton(w::delete) { Text("Delete") } }
+                if (got != null) Line("Downloading", "${(got * (w.coming ?: small).megabytes).toInt()} of ${(w.coming ?: small).megabytes} MB", leading = mic) { TextButton(w::cancel) { Text("Cancel") } }
+                else {
+                    if (!w.ready) Line("Hear me on this phone", w.trouble ?: "${w.advised.megabytes} MB download. Works offline, recordings stay on the phone", { w.download() }, mic)
+                    if (w.advised == small && w.ear != small && w.ready) Line("Hear me better", w.trouble ?: "Whisper Small, ${small.megabytes} MB. Makes about half as many mistakes", { w.download(small) }, mic)
+                    if (w.advised == small && !w.ready) Line("Use the smaller one", "Whisper Base, ${base.megabytes} MB. Quicker, more mistakes", { w.download(base) }, mic)
+                }
             }
             if (h == null) Line("Hear me with Groq", "Better for other languages. A free key, used only for your voice", { picked = Maker.GROQ; voice = true; key = ""; pilot.trouble = null }, mic)
             else if (!w.ready || h != pilot.maker) Line("${h.label} hears you", if (w.ready) "When the voice on this phone is deleted" else if (h == pilot.maker) "The same key as for thinking" else "Only for turning speech into text", leading = mic) { if (h != pilot.maker) TextButton(pilot::forgetVoiceKey) { Text("Forget key") } }
@@ -158,7 +157,7 @@ private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, rehe
     Group(if (picked == null) "Use it for real" else null) {
         // Once one is picked the rest step aside, so its key field is right there.
         Maker.entries.filter { picked == null || it == picked }.forEach { m ->
-            Line(m.title, m.detail, { if (m == Maker.CHATGPT) { if (pilot.maker != m) signIn() } else { picked = if (picked == m) null else m; voice = false; key = ""; pilot.trouble = null } }, on = pilot.maker == m) { if (pilot.maker == m) Icon(Icons.Default.Check, "In use", tint = MaterialTheme.colorScheme.primary) }
+            Line(m.title, m.detail, { if (m == Maker.CHATGPT) { if (pilot.maker != m) signIn() } else { picked = if (picked == m) null else m; voice = false; key = ""; pilot.trouble = null } }, on = pilot.maker == m) { if (pilot.maker == m) Icon(Glyphs.Check, "In use", tint = MaterialTheme.colorScheme.primary) }
         }
     }
     val m = picked
@@ -179,7 +178,7 @@ private fun Setup(pilot: Pilot, open: (String) -> Unit, signIn: () -> Unit, rehe
         val found = pilot.models.filter { it.contains(find.trim(), true) }
         if (pilot.models.size > 12 || pilot.models.isEmpty() && !pilot.busy) OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(), label = { Text(if (pilot.models.isEmpty()) "Model name" else "Find one of ${pilot.models.size} models") }, singleLine = true, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
         val shown = (listOfNotNull(pilot.model) + found).distinct().take(12)
-        if (shown.isNotEmpty() || find.isNotBlank()) Group("Model") { if (found.isEmpty() && find.isNotBlank()) Line("Use “${find.trim()}”", onClick = { pilot.choose(find.trim()); find = "" }); shown.forEach { id -> Line(id, onClick = { pilot.choose(id) }, on = pilot.model == id) { if (pilot.model == id) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } } }
+        if (shown.isNotEmpty() || find.isNotBlank()) Group("Model") { if (found.isEmpty() && find.isNotBlank()) Line("Use “${find.trim()}”", onClick = { pilot.choose(find.trim()); find = "" }); shown.forEach { id -> Line(id, onClick = { pilot.choose(id) }, on = pilot.model == id) { if (pilot.model == id) Icon(Glyphs.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } } }
         TextButton({ pilot.disconnect() }) { Text(if (pilot.maker == Maker.CHATGPT) "Sign out of ChatGPT" else "Forget this key", color = MaterialTheme.colorScheme.error) }
     }
 }
@@ -206,11 +205,9 @@ fun Glow(pilot: Pilot) {
 /** Says that hands-free is on, and turns it off. */
 @Composable
 fun LiveBar(pilot: Pilot, modifier: Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    Pane(modifier.appear(), 28f, lift = 12.dp) {
-        Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(32.dp).drawBehind { drawCircle(scheme.primaryContainer, size.minDimension / 2 * (0.8f + 0.35f * pilot.level)) }, Alignment.Center) { Icon(Glyphs.Mic, null, Modifier.size(18.dp), scheme.onPrimaryContainer) }
-            Text(pilot.live.label, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyLarge)
+    Pane(modifier.appear().fillMaxWidth(), 28f, lift = 12.dp) {
+        Row(Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            VoiceWell(pilot.live.label, { pilot.level }, { pilot.beat }, pilot.live == Pilot.Live.LISTENING, Modifier.weight(1f))
             Button(pilot::hush) { Text("Turn off") }
         }
     }
@@ -246,7 +243,7 @@ fun PilotBar(flight: Flight, modifier: Modifier, onStop: () -> Unit, onAgain: ()
             else -> Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 LoadingIndicator(Modifier.size(36.dp))
                 AnimatedContent(flight.steps.lastOrNull() ?: "Looking at the page", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, { fadeIn(tween(160)) togetherWith fadeOut(tween(90)) }, label = "step") { Text(it, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                IconButton(onStop) { Icon(Icons.Default.Close, "Stop Pilot") }
+                IconButton(onStop) { Icon(Glyphs.Close, "Stop Pilot") }
             }
         }
     }

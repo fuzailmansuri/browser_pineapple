@@ -42,11 +42,11 @@ import app.pineapple.core.Shortcut
 import app.pineapple.core.Urls
 
 @Composable
-private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) = Surface(Modifier.appear().fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) = Surface(Modifier.appear().fillMaxSize().page(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
     Column(Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
-            IconButton(onClose) { Icon(Icons.Default.Close, "Close ${title.lowercase()}") }
+            IconButton(onClose) { Icon(Glyphs.Close, "Close ${title.lowercase()}") }
         }
         content()
     }
@@ -66,10 +66,10 @@ fun AddonsPage(browser: Browser, onClose: () -> Unit) = Sheet("Add-ons", onClose
     }
     val offered = Addons.SUGGESTED.filter { s -> mine.none { it.metaData.name.orEmpty().startsWith(s.name, true) } }
     if (offered.isNotEmpty()) Group("Open source picks") {
-        offered.forEach { s -> Line(s.name, if (addons?.busy == s.slug) "Downloading" else "${s.detail}. ${s.license}", { addons?.install(s.slug) }, Symbol(Glyphs.Puzzle)) { Icon(Icons.Default.Add, "Add ${s.name}") } }
+        offered.forEach { s -> Line(s.name, if (addons?.busy == s.slug) "Downloading" else "${s.detail}. ${s.license}", { addons?.install(s.slug) }, Symbol(Glyphs.Puzzle)) { Icon(Glyphs.Plus, "Add ${s.name}") } }
     }
     Group(footer = "These are Firefox add-ons, checked and signed by Mozilla. They don't run in private tabs. Some made for computers won't work on a phone.") {
-        Line("Find more", "On an add-on's page, choose Add to Pineapple in the menu. Signed .xpi files from GitHub work too", { onClose(); browser.open("https://addons.mozilla.org/android/") }, Symbol(Icons.Default.Search))
+        Line("Find more", "On an add-on's page, choose Add to Pineapple in the menu. Signed .xpi files from GitHub work too", { onClose(); browser.open("https://addons.mozilla.org/android/") }, Symbol(Glyphs.Search))
     }
 }
 

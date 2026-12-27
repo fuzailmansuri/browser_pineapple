@@ -73,7 +73,8 @@ import kotlinx.coroutines.withContext
 /** One field for searching, addresses and jumping to open tabs. Results stack up from the keyboard. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose: () -> Unit) {
+fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, speak: Boolean = false, onClose: () -> Unit) {
+    val pilot = browser.pilot
     val here = if (newTab) "" else browser.current?.info?.url.orEmpty()
     var text by remember { mutableStateOf(TextFieldValue(here, TextRange(0, here.length))) }
     val secret = browser.privacy.here || browser.current?.info?.private == true
@@ -84,7 +85,7 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
     // Each question to the clipboard is a round trip to another process, so ask once and don't wait for it.
     var hasClip by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { hasClip = withContext(Dispatchers.IO) { clipboard.hasPrimaryClip() } }
-    LaunchedEffect(Unit) { if (!warm) { focus.requestFocus(); if (!secret) browser.preconnect(null) } }
+    LaunchedEffect(Unit) { if (!warm) { if (!speak) focus.requestFocus(); if (!secret) browser.preconnect(null) } }
     LaunchedEffect(Unit) { browser.warmSuggestions() }
     fun go(input: String) { if (input.isBlank()) return; onClose(); if (newTab) browser.open(input, private, from = browser.current) else browser.navigate(input) }
 
@@ -98,7 +99,16 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
     var web by remember { mutableStateOf(emptyList<String>()) }
     // The old answers stay until new ones come, so the list doesn't jump.
     LaunchedEffect(query) { if (query.length < 2 || secret || private) web = emptyList() else { kotlinx.coroutines.delay(90); web = browser.webSuggestions(query) } }
-    val voice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { go(it) } }
+    // Speaking takes the place of the list: only the words and Hex's wave. The search starts by itself.
+    var speaking by remember { mutableStateOf(false) }
+    fun talk() { speaking = true; pilot.dictate { speaking = false; go(it) } }
+    if (!warm) {
+        LaunchedEffect(Unit) { if (speak) talk() }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (speaking) pilot.deafen() } }
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (speaking) { pilot.deafen(); speaking = false } }
+    }
+    val hears = if (speaking) pilot.hears else app.pineapple.pilot.Pilot.Hears.NOTHING
+    val listening = hears != app.pineapple.pilot.Pilot.Hears.NOTHING
     var found by remember { mutableStateOf(emptyList<app.pineapple.browser.Found>()) }
     LaunchedEffect(query) { found = if (query.length < 4) emptyList() else { kotlinx.coroutines.delay(120); browser.searchText(query, 12) } }
     val said = found.filter { f -> visits.none { it.url == f.url } && open.none { it.info.url == f.url } }.take(4)
@@ -115,18 +125,20 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
     val ride = if (LocalGlass.current != null) Modifier.offset { val floor = bars.getBottom(this); IntOffset(0, maxOf(target.getBottom(this), floor) - maxOf(ime.getBottom(this), floor)) }
         else Modifier.graphicsLayer { val floor = bars.getBottom(this); translationY = (maxOf(target.getBottom(this), floor) - maxOf(ime.getBottom(this), floor)).toFloat() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = if (LocalGlass.current == null) 0.45f else 0.2f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().windowInsetsPadding(target).padding(10.dp), Alignment.BottomCenter) {
-        Pane(ride.appear().fillMaxWidth().clickable(null, null) {}, 28f) {
+        Pane(ride.appear().fillMaxWidth().clickable(null, null) {}, 28f, inner = if (MaterialTheme.colorScheme.sky) Modifier.tide(round = 28f, strength = 0.4f) else Modifier) {
             Column(Modifier.padding(vertical = 8.dp)) {
+                if (listening) Text(pilot.saying.ifEmpty { "Listening" }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.titleLarge, color = if (pilot.saying.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                else if (speaking) pilot.unheard?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                 // Best match first, right above the field and the thumb. Scroll up for the rest.
-                LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), list, reverseLayout = true) {
+                if (!listening) LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), list, reverseLayout = true) {
                     if (answer != null) item("answer") { Line(answer, "Tap to copy", { onClose(); browser.copy(answer, "Answer") }, { Icon(Glyphs.Equals, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.primary) }) }
-                    shortcut?.let { (to, words) -> item("shortcut") { Line(words, "Search ${to.name}", { go(query) }, { Icon(Icons.Default.Search, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.primary) }) } }
+                    shortcut?.let { (to, words) -> item("shortcut") { Line(words, "Search ${to.name}", { go(query) }, { Icon(Glyphs.Search, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.primary) }) } }
                     items(open, { "tab " + it.id }) { t -> Line(t.info.title.ifEmpty { Urls.host(t.info.url) }, "Switch to tab", { onClose(); browser.select(t) }, { SiteIcon(t.info.url, browser.icons) }) }
-                    items(web, { "web $it" }) { w -> Line(w, null, { go(w) }, { Icon(Icons.Default.Search, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }) }
+                    items(web, { "web $it" }) { w -> Line(w, null, { go(w) }, { Icon(Glyphs.Search, null, Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }) }
                     items(visits, { "page " + it.url }) { v -> Line(v.title.ifEmpty { Urls.host(v.url) }, Urls.host(v.url), { go(v.url) }, { SiteIcon(v.url, browser.icons) }) }
                     items(said, { "text " + it.url }) { f -> Line(f.title.ifEmpty { Urls.host(f.url) }, f.snippet, { go(f.url) }, { SiteIcon(f.url, browser.icons) }) }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                if (!listening) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     if (!secret && !private && query.isNotEmpty()) AssistChip({ onClose(); browser.pilot.wanted = query }, { Text("Ask Pilot") })
                     if (hasClip) AssistChip({ clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.let { go(it.toString()) } }, { Text("Paste and go") })
                     if (newTab) FilterChip(private, { private = !private }, { Text("Private tab") }) else {
@@ -135,10 +147,11 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
                         AssistChip({ onClose(); browser.reload() }, { Text("Reload") })
                     }
                 }
-                Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (listening) VoiceStrip({ pilot.level }, { pilot.beat }, hears == app.pineapple.pilot.Pilot.Hears.WRITING, { pilot.deafen(); speaking = false; focus.requestFocus() }, pilot::heard, Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 4.dp))
+                else Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Icon(Glyphs.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Box(Modifier.weight(1f)) {
-                        if (text.text.isEmpty()) Text("Search or enter address", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (text.text.isEmpty()) Text("Search or ask", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         BasicTextField(
                             text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search or enter address" }, singleLine = true,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -146,11 +159,9 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, onClose
                             keyboardActions = KeyboardActions(onGo = { go(text.text) }),
                         )
                     }
-                    // Speech goes to the phone's own speech service, so it is not offered in private.
-                    if (text.text.isEmpty() && !secret && !private) IconButton({
-                        runCatching { voice.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }.onFailure { onClose(); browser.notice = "This phone has no voice search" }
-                    }) { Icon(Glyphs.Mic, "Search by voice") }
-                    if (text.text.isNotEmpty()) IconButton({ text = TextFieldValue("") }) { Icon(Icons.Default.Close, "Clear") }
+                    // Speech may go to a speech service, so it is not offered in private.
+                    if (text.text.isEmpty() && !secret && !private) IconButton(::talk) { Icon(Glyphs.Mic, "Search by voice") }
+                    if (text.text.isNotEmpty()) IconButton({ text = TextFieldValue("") }) { Icon(Glyphs.Close, "Clear") }
                 }
             }
         }
@@ -178,6 +189,6 @@ fun FindBar(browser: Browser, onClose: () -> Unit) {
         }
         IconButton({ find(true) }) { Icon(Icons.Default.KeyboardArrowUp, "Previous") }
         IconButton({ find() }) { Icon(Icons.Default.KeyboardArrowDown, "Next") }
-        IconButton(onClose) { Icon(Icons.Default.Close, "Close") }
+        IconButton(onClose) { Icon(Glyphs.Close, "Close") }
     }
 }

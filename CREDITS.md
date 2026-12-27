@@ -27,7 +27,7 @@ Pineapple's own code is under the [GPL 3.0](LICENSE).
 | [Freedive](https://github.com/LarryWg/freedive) | Larry Wang | The ChatGPT sign-in in Pilot (`pilot/ChatGpt.kt`) follows its flow | MIT |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) | Their contributors | Studied to learn how YouTube's apps ask for video (`hdr/YouTubeClient.kt`) | Unlicense; GPL 3.0 |
 
-| [Hex](https://github.com/anomalyco/hex) | Christopher Langton and contributors | The idea of running Whisper on the phone, loading it while someone speaks and freeing it after two minutes, and a shorter listening window. No code | MIT |
+| [Hex](https://github.com/anomalyco/hex), at `0e62371` | Christopher Langton and contributors | MIT | The strip and dot wave shown while listening (`ui/Voice.kt`), the rules that tidy speech (`core/.../ly/anoma/hex`), and the idea of running Whisper on the phone |
 
 ## Services
 
@@ -37,6 +37,7 @@ Sponsor skipping uses SponsorBlock data licensed under CC BY-NC-SA 4.0 from <htt
 
 - [Skydive](https://openai.com/index/meet-skydive/) by OpenAI, and its Android port [Joyride](https://github.com/fundotinc/joyride), are what Pilot answers to. No code was taken.
 - Arc, by The Browser Company: spaces, and a browser that stays out of the way.
+- [Antigravity](https://antigravity.google) and the Gemini app, by Google: the sky colors and the soft lights. Drawn by our own code; no picture, logo or code was taken.
 - Liquid Glass, by Apple: the Glass look. The lens is our own code.
 
 ## Design guidance

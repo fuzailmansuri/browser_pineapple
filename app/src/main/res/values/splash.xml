@@ -9,4 +9,5 @@
     <style name="Theme.Pineapple.S6" parent="Theme.Pineapple" />
     <style name="Theme.Pineapple.S7" parent="Theme.Pineapple" />
     <style name="Theme.Pineapple.S8" parent="Theme.Pineapple" />
+    <style name="Theme.Pineapple.S9" parent="Theme.Pineapple" />
 </resources>

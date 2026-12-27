@@ -88,7 +88,7 @@ fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDr
     val pick = { t: Tab -> picked = if (t.id in picked) picked - t.id else picked + t.id }
     if (chosen.isNotEmpty()) androidx.activity.compose.BackHandler { picked = emptySet() }
 
-    Column(modifier.fillMaxSize().drawBehind { drawRect(frame.value) }.statusBarsPadding().navigationBarsPadding()) {
+    Column(modifier.fillMaxSize().page().statusBarsPadding().navigationBarsPadding()) {
         val handle = Modifier.draggable(rememberDraggableState(onDrag), Orientation.Vertical, onDragStopped = { onDragEnd(it) })
         Box(handle.fillMaxWidth().height(28.dp), Alignment.Center) { Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))) }
         HorizontalPager(pager, Modifier.weight(1f), key = { browser.spaces[it].id }) { at ->
@@ -104,11 +104,11 @@ fun Overview(browser: Browser, modifier: Modifier, onDrag: (Float) -> Unit, onDr
                         Dot(swatch(s.color), on, MaterialTheme.colorScheme.onBackground)
                     }
                 }
-                IconButton({ adding = true }) { Icon(Icons.Default.Add, "New space", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton({ adding = true }) { Icon(Glyphs.Plus, "New space", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (browser.privateTabs().isNotEmpty()) IconButton({ browser.burn() }) { Icon(Glyphs.Fire, "Burn private tabs", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             IconButton(onPrivate) { Icon(Glyphs.Hidden, "Private tab", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            FilledIconButton(onNew, Modifier.size(56.dp)) { Icon(Icons.Default.Add, "New tab") }
+            FilledIconButton(onNew, Modifier.size(56.dp)) { Icon(Glyphs.Plus, "New tab") }
         }
     }
     if (adding) SpaceDialog(null, browser.spaces.size, { n, c, own -> browser.addSpace(n, c, own); adding = false }, null) { adding = false }
@@ -170,7 +170,7 @@ private fun TabCard(browser: Browser, tab: Tab, modifier: Modifier, picked: Bool
     val source = remember { MutableInteractionSource() }
     val shape = morph(source, 24.dp, 14.dp)
     Surface(
-        modifier.clip(shape).combinedClickable(source, androidx.compose.material3.ripple(), onLongClickLabel = "Choose several", onLongClick = { onPick(tab) }) { if (picking) onPick(tab) else { browser.select(tab); onClose() } }.semantics { selected = on },
+        modifier.clip(shape).combinedClickable(source, androidx.compose.foundation.LocalIndication.current, onLongClickLabel = "Choose several", onLongClick = { onPick(tab) }) { if (picking) onPick(tab) else { browser.select(tab); onClose() } }.semantics { selected = on },
         shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
         Column {
             if (tab.info.private) Veil(Modifier.fillMaxWidth().height(124.dp)) else Preview(tab.info.url, browser.previews[tab.id], browser.icons, Modifier.fillMaxWidth().height(124.dp), 40.dp)
@@ -186,11 +186,11 @@ private fun TabCard(browser: Browser, tab: Tab, modifier: Modifier, picked: Bool
 /** A card's cross closes one tab. While choosing, it shows the choice instead, so nothing closes by a slip. */
 @Composable
 private fun CloseOrTick(browser: Browser, tab: Tab, picked: Boolean, picking: Boolean, onPick: (Tab) -> Unit) {
-    if (!picking) return IconButton({ browser.dismiss(listOf(tab)) }) { Icon(Icons.Default.Close, "Close tab", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    if (!picking) return IconButton({ browser.dismiss(listOf(tab)) }) { Icon(Glyphs.Close, "Close tab", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     val scheme = MaterialTheme.colorScheme
     Box(Modifier.size(48.dp).clickable { onPick(tab) }, Alignment.Center) {
         Box(Modifier.size(22.dp).clip(CircleShape).then(if (picked) Modifier.background(scheme.primary) else Modifier.border(2.dp, scheme.onSurfaceVariant, CircleShape)), Alignment.Center) {
-            if (picked) Icon(Icons.Default.Check, "Chosen", Modifier.size(16.dp), tint = scheme.onPrimary)
+            if (picked) Icon(Glyphs.Check, "Chosen", Modifier.size(16.dp), tint = scheme.onPrimary)
         }
     }
 }
@@ -201,7 +201,7 @@ private fun ChosenBar(browser: Browser, chosen: List<Tab>, onDone: () -> Unit) {
     val open = chosen.filter { !it.info.private }
     val context = androidx.compose.ui.platform.LocalContext.current
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onDone) { Icon(Icons.Default.Close, "Stop choosing") }
+        IconButton(onDone) { Icon(Glyphs.Close, "Stop choosing") }
         Text("${chosen.size} chosen", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
         if (open.isNotEmpty()) {
             val pin = open.any { !it.info.pinned }
@@ -235,7 +235,7 @@ private fun TabRow(browser: Browser, tab: Tab, modifier: Modifier, picked: Boole
 @Composable
 private fun SpaceDialog(space: Space?, color: Int, onSave: (String, Int, Boolean) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(space?.name.orEmpty()) }
-    var pick by remember { mutableIntStateOf(if (color == WALLPAPER && hasWallpaperColors) color else color.mod(SPACE_HUES.size)) }
+    var pick by remember { mutableIntStateOf(if (color in COLOR_CHOICES) color else color.mod(SPACE_HUES.size)) }
     var own by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -244,8 +244,8 @@ private fun SpaceDialog(space: Space?, color: Int, onSave: (String, Int, Boolean
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    (0..if (hasWallpaperColors) WALLPAPER else WALLPAPER - 1).forEach { i ->
-                        Box(Modifier.size(30.dp).clip(CircleShape).clickable { pick = i }.semantics { contentDescription = SPACE_COLORS.getOrElse(i) { "Wallpaper colors" }; selected = i == pick }, Alignment.Center) { Dot(swatch(i), i == pick, MaterialTheme.colorScheme.onSurface) }
+                    COLOR_CHOICES.forEach { i ->
+                        Box(Modifier.size(30.dp).clip(CircleShape).clickable { pick = i }.semantics { contentDescription = colorName(i); selected = i == pick }, Alignment.Center) { Dot(swatch(i), i == pick, MaterialTheme.colorScheme.onSurface) }
                     }
                 }
                 if (space == null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

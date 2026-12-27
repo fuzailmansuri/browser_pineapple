@@ -77,7 +77,7 @@ class PilotTest {
     @Test fun aShortLimitIsWaitedOut() { assertEquals(13, Brain.pause("12", "")); assertEquals(21, Brain.pause(null, "Please retry in 19.4s.")); assertEquals(35, Brain.pause(null, "\"retryDelay\": \"34s\"")); assertEquals(16, Brain.pause(null, "")) }
 
     @Test fun recordingIsSentOnceAndRead() {
-        val sound = app.pineapple.pilot.Ears.wav(ByteArray(3200) { (it % 7).toByte() })
+        val sound = app.pineapple.pilot.Ears.wav(ShortArray(1600) { (it % 7).toShort() })
         assertEquals(3244, sound.size); assertEquals("RIFF", String(sound, 0, 4)); assertEquals("WAVE", String(sound, 8, 4))
         java.net.ServerSocket(0, 4, java.net.InetAddress.getByName("127.0.0.1")).use { s ->
             var head = ""; var body = ByteArray(0)

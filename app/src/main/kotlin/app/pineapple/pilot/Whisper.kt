@@ -18,31 +18,47 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** A small speech model that runs on the phone. It isn't part of the app: whoever wants it downloads it, and can delete it. */
+/** The speech models to choose from. Both are OpenAI's Whisper and know the same languages. Small is Hex's choice: on its 40 test clips it got half as many words wrong as Base. */
+enum class Ear(val file: String, val size: Long, val sha256: String, val path: String) {
+    SMALL("whisper-small.bin", 190_085_487, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", "ggml-small-q5_1.bin"),
+    BASE("whisper-base.bin", 59_707_625, "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898", "ggml-base-q5_1.bin");
+    val megabytes get() = Math.round(size / 1e6).toInt()
+}
+
+/** A speech model that runs on the phone. It isn't part of the app: whoever wants it downloads it, and can delete it. */
 class Whisper(context: Context, private val scope: CoroutineScope) {
     // Not in backups, and not in Pineapple's own.
-    private val file = File(context.noBackupFilesDir, "whisper-base.bin")
+    private val folder = context.noBackupFilesDir
+    private val file get() = File(folder, (ear ?: Ear.BASE).file)
+    private fun there(e: Ear) = File(folder, e.file).length() == e.size
     /** Phones with little memory would close the page to make room. */
-    val fits = !context.getSystemService(ActivityManager::class.java).isLowRamDevice
+    private val memory = context.getSystemService(ActivityManager::class.java)
+    val fits = !memory.isLowRamDevice
+    /** Small needs about 350 MB while it listens. With less than 4 GB in the phone Base is the better idea. */
+    val advised = if (ActivityManager.MemoryInfo().also(memory::getMemoryInfo).totalMem > 3_500_000_000) Ear.SMALL else Ear.BASE
 
-    var ready by mutableStateOf(file.length() == SIZE)
+    /** The one on this phone. */
+    var ear by mutableStateOf(Ear.entries.firstOrNull(::there))
         internal set
+    val ready get() = ear != null
+    var coming by mutableStateOf<Ear?>(null)
+        private set
     /** How much has arrived, 0 to 1, while downloading. */
     var arrived by mutableStateOf<Float?>(null)
         private set
     var trouble by mutableStateOf<String?>(null)
     private var fetching: Job? = null
 
-    fun download() {
-        if (ready || fetching?.isActive == true) return
-        trouble = null; arrived = 0f
+    fun download(e: Ear = advised) {
+        if (ear == e || fetching?.isActive == true) return
+        trouble = null; arrived = 0f; coming = e
         fetching = scope.launch {
-            val part = File(file.path + ".part")
+            val file = File(folder, e.file); val part = File(file.path + ".part"); val size = e.size
             try {
                 withContext(Dispatchers.IO) {
-                    if (file.parentFile!!.usableSpace < SIZE * 2) throw BrainError("There isn't enough free space for it")
+                    if (file.parentFile!!.usableSpace < size + 200_000_000) throw BrainError("There isn't enough free space for it")
                     val sum = MessageDigest.getInstance("SHA-256")
-                    val c = URL(from).openConnection() as HttpURLConnection
+                    val c = URL(from + e.path).openConnection() as HttpURLConnection
                     c.connectTimeout = 15_000; c.readTimeout = 30_000
                     try {
                         if (c.responseCode != 200) throw BrainError("The download isn't available right now (${c.responseCode})")
@@ -51,23 +67,25 @@ class Whisper(context: Context, private val scope: CoroutineScope) {
                             while (true) {
                                 ensureActive()
                                 val n = i.read(b); if (n < 0) break
-                                got += n; if (got > SIZE) throw BrainError("The download was damaged. Try again")
+                                got += n; if (got > size) throw BrainError("The download was damaged. Try again")
                                 sum.update(b, 0, n); o.write(b, 0, n)
-                                if (got - shown > SIZE / 100) { shown = got; arrived = got.toFloat() / SIZE }
+                                if (got - shown > size / 100) { shown = got; arrived = got.toFloat() / size }
                             }
                         } }
                     } finally { c.disconnect() }
-                    if (sum.digest().joinToString("") { "%02x".format(it) } != SHA256 || !part.renameTo(file)) throw BrainError("The download was damaged. Try again")
+                    if (sum.digest().joinToString("") { "%02x".format(it) } != e.sha256 || !part.renameTo(file)) throw BrainError("The download was damaged. Try again")
                 }
-                ready = true
-            } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                trouble = (e as? BrainError)?.message ?: "The download stopped. Check your connection and try again"
-            } finally { part.delete(); arrived = null }
+                // The one before it makes room.
+                withContext(Dispatchers.IO) { release(); Ear.entries.filter { it != e }.forEach { File(folder, it.file).delete() } }
+                ear = e
+            } catch (x: CancellationException) { throw x } catch (x: Exception) {
+                trouble = (x as? BrainError)?.message ?: "The download stopped. Check your connection and try again"
+            } finally { part.delete(); arrived = null; coming = null }
         }
     }
 
     fun cancel() { fetching?.cancel() }
-    fun delete() { ready = false; scope.launch(Dispatchers.IO) { release(); file.delete() } }
+    fun delete() { val f = file; ear = null; scope.launch(Dispatchers.IO) { release(); f.delete() } }
 
     private var at = 0L
     private var resting: Job? = null
@@ -78,7 +96,7 @@ class Whisper(context: Context, private val scope: CoroutineScope) {
         resting?.cancel()
         if (at == 0L) { open(); at = load(file.path) }
         if (at == 0L) throw BrainError("The voice on this phone couldn't start. Delete it and download it again")
-        // It takes about 150 MB of memory, so it doesn't stay.
+        // It takes 150 to 350 MB of memory, so it doesn't stay.
         resting = scope.launch(Dispatchers.IO) { delay(120_000); release() }
     }
 
@@ -94,8 +112,6 @@ class Whisper(context: Context, private val scope: CoroutineScope) {
     private fun release() { if (at != 0L) free(at); at = 0L }
 
     companion object {
-        const val SIZE = 59_707_625L
-        private const val SHA256 = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"
         internal var from = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin"
 
         private var opened = false

@@ -50,28 +50,21 @@ import androidx.compose.ui.unit.sp
 import app.pineapple.browser.Browser
 
 @Composable
-fun PrivateStart(browser: Browser, onType: () -> Unit) = Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-    // The address field never scrolls out of reach, however long the rest gets.
+fun PrivateStart(browser: Browser) = Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp), Arrangement.spacedBy(16.dp, Alignment.Bottom)) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Private", Modifier.weight(1f).semantics { heading() }, fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-        IconButton({ browser.home() }) { Icon(Icons.Default.Close, "Leave private") }
+        IconButton({ browser.home() }) { Icon(Glyphs.Close, "Leave private") }
     }
     val open = browser.privateTabs()
     if (open.isNotEmpty()) Group("Open") {
-        open.forEach { t -> Line("Private tab", app.pineapple.core.Urls.host(t.info.url), { browser.select(t) }, Symbol(Glyphs.Hidden)) { IconButton({ browser.dismiss(listOf(t)) }) { Icon(Icons.Default.Close, "Close tab") } } }
+        open.forEach { t -> Line("Private tab", app.pineapple.core.Urls.host(t.info.url), { browser.select(t) }, Symbol(Glyphs.Hidden)) { IconButton({ browser.dismiss(listOf(t)) }) { Icon(Glyphs.Close, "Close tab") } } }
         Line("Burn all", "Closes them and erases what they stored", { browser.burn() }, Symbol(Glyphs.Fire))
     }
     Group("How it works", (if (browser.privacy.tor) "Tor hides where you are from sites, and the sites from your network. It is slower, some sites refuse it, and signing in still tells a site who you are. For your safety to depend on it, use Tor Browser." else "Your network and the sites you visit can still see your connection.") + " Files you download stay.") {
         Line("Every tab is separate", "Each has its own cookies, so signing in on one tells the others nothing", leading = Symbol(Glyphs.Hidden))
         PrivateSettings(browser)
     }
-    }
-    Surface(onType, Modifier.fillMaxWidth().padding(bottom = 14.dp).height(60.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Search or enter address privately", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }
 
@@ -82,7 +75,7 @@ fun PrivateSettings(browser: Browser) {
     val tor = browser.tor
     Line("Tor", when { !rules.tor -> "Hides your address by passing pages through three volunteers around the world. Free"; tor.ready -> "Connected. Every tab takes its own path"; tor.stuck -> "Stuck at ${tor.progress} %. This network may be blocking Tor"; tor.progress != null -> "Connecting, ${tor.progress} %"; else -> "Connects when you open a private page" }, leading = Symbol(Glyphs.Onion), trailing = { Switch(rules.tor, browser::chooseTor) })
     Line("Lock when I leave", "Opens with your fingerprint, face or PIN", leading = Symbol(Icons.Default.Lock), trailing = { Switch(rules.locks, rules::chooseLocks) })
-    Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow).fillMaxWidth().padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
         app.pineapple.hdr.Chips("Burn after I've been away for", listOf(0, 1, 10, 60), rules.burnAfter, { when (it) { 0 -> "Never"; 60 -> "1 hour"; else -> "$it min" } }, rules::chooseBurnAfter)
     }
 }

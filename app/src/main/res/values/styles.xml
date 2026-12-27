@@ -1,5 +1,5 @@
 <resources>
-    <color name="canvas">#FBE39D</color>
+    <color name="canvas">#F0F5FB</color>
     <color name="icon_back">#FFC93C</color>
     <style name="Theme.Pineapple" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/canvas</item>

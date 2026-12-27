@@ -2,6 +2,7 @@ package app.pineapple.hdr
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -165,7 +166,8 @@ internal fun BoxScope.SidePanel(onClose: () -> Unit, modifier: Modifier, content
 @Composable
 internal fun <T> Chips(title: String, all: List<T>, now: T?, label: (T) -> String, onPick: (T) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Header(title)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { all.forEach { FilterChip(it == now, { onPick(it) }, { Text(label(it)) }) } }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { all.forEach { FilterChip(it == now, { onPick(it) }, { Text(label(it)) }, Modifier.heightIn(min = 40.dp), shape = androidx.compose.foundation.shape.CircleShape, border = null,
+        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary)) } }
 }
 
 /** Every quality the video can be saved in. */

@@ -35,4 +35,8 @@
         <item name="android:windowSplashScreenBackground">@color/space_8</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
     </style>
+    <style name="Theme.Pineapple.S9" parent="Theme.Pineapple">
+        <item name="android:windowSplashScreenBackground">@color/space_9</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_fruit</item>
+    </style>
 </resources>

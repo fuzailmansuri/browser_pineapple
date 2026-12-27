@@ -149,6 +149,9 @@ class GlassStyle(val backdrop: Backdrop, val optics: Optics, val clear: Boolean,
     companion object { internal var eased = 0 }
 }
 
+/** Glass has hardly any color of its own: the theme shows through it, but it isn't made of it. */
+internal fun clearer(c: Color) = androidx.compose.ui.graphics.lerp(c, if (c.luminance() < 0.4f) Color(0xFF1A1B1E) else Color.White, 0.85f)
+
 /** Null while the app wears Material. */
 val LocalGlass = staticCompositionLocalOf<GlassStyle?> { null }
 
@@ -270,6 +273,7 @@ internal fun give(d: Offset, most: Float): Offset { val l = d.getDistance(); ret
  */
 @Composable
 fun Modifier.glass(style: GlassStyle, tint: Color, touch: Touch? = null, depth: Float = 14f, thick: Boolean = false, melt: () -> Float = { 0f }, shapes: Density.(Size) -> List<RoundRect>): Modifier {
+    @Suppress("NAME_SHADOWING") val tint = clearer(tint)
     val pane = rememberGraphicsLayer()
     val lens = remember { if (style.optics == Optics.LENS) Lens() else null }
     var at by remember { mutableStateOf(Offset.Zero) }
@@ -302,7 +306,12 @@ fun Modifier.glass(style: GlassStyle, tint: Color, touch: Touch? = null, depth: 
  */
 @Composable
 fun Modifier.sheet(style: GlassStyle?, tint: Color, radius: Float, away: () -> Float): Modifier {
-    if (style == null) return graphicsLayer { translationY = away() }.drawBehind { val k = CornerRadius(28 * density); drawPath(Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, size.width, size.height + 200 * density), k, k)) }, tint) }
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    if (style == null) return graphicsLayer { translationY = away() }.drawBehind {
+        val k = CornerRadius(28 * density); val shape = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, size.width, size.height + 200 * density), k, k)) }
+        if (scheme.sky) clipPath(shape) { drawRect(tint, size = Size(size.width, size.height + 200 * density)); paintSky(scheme.skyNight) } else drawPath(shape, tint)
+    }
+    @Suppress("NAME_SHADOWING") val tint = clearer(tint)
     val behind = rememberGraphicsLayer()
     var at by remember { mutableStateOf(Offset.Zero) }
     val made = remember { arrayOfNulls<Any>(1) }
@@ -351,13 +360,15 @@ fun Modifier.glass(style: GlassStyle, tint: Color, radius: Float, touch: Touch? 
 
 private fun distance(r: RoundRect, p: Offset): Float = Offset(maxOf(r.left - p.x, 0f, p.x - r.right), maxOf(r.top - p.y, 0f, p.y - r.bottom)).getDistance()
 
-/** Soft and wide, so a pane reads as floating even over an empty white page. Only the ring around the pane is painted; what is under it is never seen. */
+/** Close and soft, with a hairline, so a pane reads as floating even over an empty white page and never as a smudge. Only the ring around the pane is painted; what is under it is never seen. */
 private fun DrawScope.shadow(all: List<RoundRect>, dark: Boolean) = drawIntoCanvas { c ->
     all.forEach { r ->
         val inner = RectF(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1); val ir = maxOf(r.topLeftCornerRadius.x - 1, 0f)
-        for (i in 1..11) {
-            val g = i * 1.3f * density; val down = minOf(4 * density, g); val o = r.topLeftCornerRadius.x + g
-            SHADE.color = Color.Black.copy(alpha = (if (dark) 0.025f else 0.011f) * (1 - i / 13f)).toArgb()
+        SHADE.color = Color.Black.copy(alpha = if (dark) 0.3f else 0.06f).toArgb()
+        c.nativeCanvas.drawDoubleRoundRect(RectF(r.left - 0.6f * density, r.top - 0.6f * density, r.right + 0.6f * density, r.bottom + 0.6f * density), r.topLeftCornerRadius.x + 0.6f * density, r.topLeftCornerRadius.x + 0.6f * density, inner, ir, ir, SHADE)
+        for (i in 1..9) {
+            val g = i * 1.2f * density; val down = minOf(3 * density, g); val o = r.topLeftCornerRadius.x + g
+            SHADE.color = Color.Black.copy(alpha = (if (dark) 0.03f else 0.012f) * (1 - i / 10f)).toArgb()
             c.nativeCanvas.drawDoubleRoundRect(RectF(r.left - g, r.top - g + down, r.right + g, r.bottom + g + down), o, o, inner, ir, ir, SHADE)
         }
     }
@@ -389,7 +400,7 @@ private class Lens {
     @RequiresApi(33)
     fun draw(scope: DrawScope, pane: GraphicsLayer, style: GlassStyle, at: Offset, all: List<RoundRect>, tint: Color, dark: Boolean, depth: Float, press: Float, touch: Offset, melt: Float, thick: Boolean) = with(scope) {
         val flowing = melt > 0.5f && all.size > 1
-        val blur = (if (thick) 22f else if (style.clear) 3.5f else 9f) * density
+        val blur = (if (thick) 22f else if (style.clear) 8f else 14f) * density
         // Drops running into each other are in motion, where a slightly soft outline can't be seen.
         val fine = (if (thick) 0.34f else if (style.clear || flowing) 0.5f else 0.4f) * if (style.ease > 0) 0.6f else 1f
         // Only the panes' own part of the screen is ever drawn again.
@@ -405,7 +416,7 @@ private class Lens {
             all.forEachIndexed { i, r -> boxes[i * 4] = (r.left + r.width / 2 - left) * fine; boxes[i * 4 + 1] = (r.top + r.height / 2 - top) * fine; boxes[i * 4 + 2] = r.width / 2 * fine; boxes[i * 4 + 3] = r.height / 2 * fine; radii[i] = r.topLeftCornerRadius.x * fine }
             s.setFloatUniform("box", boxes); s.setFloatUniform("rad", radii); s.setIntUniform("count", all.size)
             s.setFloatUniform("depth", minOf(depth, all.minOf { it.height } / 2) * fine); s.setFloatUniform("px", density * fine)
-            s.setFloatUniform("tint", tint.red, tint.green, tint.blue, (if (style.clear) (if (dark) 0.68f else 0.5f) else (if (dark) 0.82f else 0.72f)).let { if (thick) maxOf(it, if (dark) 0.9f else 0.84f) else it })
+            s.setFloatUniform("tint", tint.red, tint.green, tint.blue, (if (style.clear) (if (dark) 0.66f else 0.6f) else (if (dark) 0.84f else 0.82f)).let { if (thick) maxOf(it, if (dark) 0.9f else 0.84f) else it })
             s.setFloatUniform("press", press); s.setFloatUniform("touch", (touch.x - left) * fine, (touch.y - top) * fine); s.setFloatUniform("dark", if (dark) 1f else 0f)
             if (flowing) { s.setFloatUniform("melt", melt * density * fine); s.setFloatUniform("light", style.light.x, style.light.y) }
             // A changed uniform reaches the screen only through a new effect.

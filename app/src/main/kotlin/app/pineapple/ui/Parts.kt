@@ -85,13 +85,13 @@ fun Preview(url: String, preview: Bitmap?, icons: Map<String, Bitmap>, modifier:
     else Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), Alignment.Center) { SiteIcon(url, icons, iconSize) }
 }
 
-/** Two stacked cards: the open-tabs symbol. */
+/** One card in front of another: the open-tabs symbol. */
 @Composable
-fun TabsGlyph(color: Color) = Canvas(Modifier.size(22.dp)) {
-    val s = Stroke(1.8.dp.toPx())
-    val r = CornerRadius(3.dp.toPx())
-    drawRoundRect(color, Offset(3.dp.toPx(), 8.dp.toPx()), Size(16.dp.toPx(), 11.dp.toPx()), r, s)
-    drawLine(color, Offset(6.dp.toPx(), 4.dp.toPx()), Offset(16.dp.toPx(), 4.dp.toPx()), s.width)
+fun TabsGlyph(color: Color) = Canvas(Modifier.size(24.dp)) {
+    val u = size.width / 24
+    val line = Stroke(2 * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    drawRoundRect(color, Offset(4 * u, 8.5f * u), Size(11.5f * u, 11.5f * u), CornerRadius(3.4f * u), line)
+    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(8.5f * u, 4 * u); lineTo(16.5f * u, 4 * u); quadraticTo(20 * u, 4 * u, 20 * u, 7.5f * u); lineTo(20 * u, 15.5f * u) }, color, style = line)
 }
 
 @Composable
@@ -100,7 +100,7 @@ fun Header(text: String, modifier: Modifier = Modifier) = Text(text, modifier.se
 @Composable
 fun Group(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth()) {
     if (title != null) Header(title, Modifier.padding(start = 16.dp, bottom = 8.dp))
-    CompositionLocalProvider(LocalInGroup provides true) { Column(Modifier.clip(MaterialTheme.shapes.large), Arrangement.spacedBy(2.dp), content = content) }
+    CompositionLocalProvider(LocalInGroup provides true) { Column(Modifier.clip(MaterialTheme.shapes.large).card(MaterialTheme.shapes.large), content = content) }
     if (footer != null) Text(footer, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -126,4 +126,4 @@ private fun LineContent(title: String, detail: String?, leading: (@Composable ()
 }
 
 @Composable
-fun Symbol(icon: ImageVector): @Composable () -> Unit = { Badge { Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer) } }
+fun Symbol(icon: ImageVector): @Composable () -> Unit = { Mark(icon) }

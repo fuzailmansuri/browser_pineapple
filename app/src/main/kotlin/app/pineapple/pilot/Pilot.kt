@@ -153,6 +153,13 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
     /** How loud it is, 0 to 1. */
     var level by androidx.compose.runtime.mutableFloatStateOf(0f)
         private set
+    /** Goes up each time [level] is new, about 12 times a second. */
+    var beat by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    private fun loud(v: Float) { level = v; beat++ }
+    /** The words so far, while someone is still speaking. */
+    var saying by mutableStateOf("")
+        private set
     /** Why the last attempt to listen gave nothing. */
     var unheard by mutableStateOf<String?>(null)
         private set
@@ -183,20 +190,35 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
 
     /** Once: what was said as it was heard, or null if nobody spoke. Nothing is kept. Tests put their own words here. */
     internal var hearing: suspend (onWriting: () -> Unit) -> List<String>? = { writing ->
-        val m = hearer
+        val m = hearer; saying = ""
         try {
-            if (m == null && !whisper.ready) phoneHears(context, Dictation.names(countries), { level = it }) { finishing = it } else {
-                val e = Ears(); finishing = e::finish
+            var said: List<String>? = null
+            sure = !whisper.ready && mangoHere(context)
+            if (sure) try { said = mangoHears(context, Dictation.names(countries), ::loud, { saying = it }) { finishing = it } } catch (_: NoMango) { sure = false }
+            if (sure) said else if (m == null && !whisper.ready) phoneHears(context, Dictation.names(countries), ::loud, { saying = it }) { finishing = it } else {
+                val e = Ears(context); finishing = e::finish
                 if (whisper.ready) scope.launch(Dispatchers.IO) { runCatching { whisper.warm() } }
+                // Written down piece by piece while the recording goes on, so the words appear early and the wait at the end is short.
+                val pieces = kotlinx.coroutines.channels.Channel<ByteArray>(kotlinx.coroutines.channels.Channel.UNLIMITED)
                 // Blocked on the microphone, it can't be interrupted, only told to stop.
-                val sound = scope.async(Dispatchers.IO) { runCatching { e.listen { level = it } } }
-                val wav = try { sound.await().getOrThrow() } finally { e.cancel() }
-                level = 0f
-                if (wav == null) null else { writing(); listOf(withContext(Dispatchers.IO) { transcribe(m, wav) }).filter { it.isNotBlank() }.takeIf { it.isNotEmpty() } }
+                val sound = scope.async(Dispatchers.IO) { runCatching { e.listen(::loud) { pieces.trySend(it) } }.also { pieces.close() } }
+                val over = scope.launch { if (sound.await().getOrDefault(false)) { level = 0f; writing() } }
+                try {
+                    var all = ""
+                    for (wav in pieces) {
+                        val t = withContext(Dispatchers.IO) { transcribe(m, wav) }
+                        // Noise is only dropped beside real words. On its own the caller decides.
+                        if (all.isEmpty() || !Dictation.noise(t)) all = if (Dictation.noise(all)) t else Dictation.join(all, t)
+                        saying = all
+                    }
+                    if (sound.await().getOrThrow()) listOf(all).filter { it.isNotBlank() }.takeIf { it.isNotEmpty() } else null
+                } finally { over.cancel(); e.cancel() }
             }
-        } finally { level = 0f; finishing = null }
+        } finally { level = 0f; finishing = null; saying = "" }
     }
     private var finishing: (() -> Unit)? = null
+    /** Heard by Mango, whose words are tidy already. */
+    private var sure = false
     /** The model on the phone, for whoever downloaded it. It goes before everyone else. */
     val whisper = Whisper(context, scope)
     private val locales get() = context.resources.configuration.locales.let { l -> (0 until l.size()).map(l::get) }
@@ -216,13 +238,33 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
         }
     }
     /** Only the phone needs correcting. A second model made a large speech model's words worse. */
-    private suspend fun meant(heard: List<String>) = if (whisper.ready) tidied(listOf(Dictation.clean(heard.first()))) else if (hearer != null) Dictation.clean(heard.first()) else tidied(heard)
+    private suspend fun meant(heard: List<String>): String {
+        if (sure) return Dictation.clean(heard.first())
+        // Hex's rules take out the um and follow "no wait, 5000" without asking anyone.
+        val tidy = heard.map { ly.anoma.hex.speech.Tidy.text(Dictation.clean(it), locales.first().language, period = false).ifBlank { it } }
+        return if (hearer != null && !whisper.ready) tidy.first() else tidied(if (whisper.ready) tidy.take(1) else tidy)
+    }
 
-    private fun withMicrophone(then: () -> Unit) {
-        if (!ready) return
-        if (hidden()) { browser.notice = "Pilot doesn't work in private tabs"; return }
+    /** For the search field: the words as heard, without another model. Works before anyone is chosen to think. */
+    fun dictate(then: (String) -> Unit) {
+        deafen(); unheard = null
+        withMicrophone(false) {
+            hears = Hears.LISTENING
+            listening = scope.launch {
+                try {
+                    val said = hearing { hears = Hears.WRITING }?.first()
+                    if (said == null || Dictation.noise(said)) unheard = "Nothing was heard. Tap the microphone and try again" else then(ly.anoma.hex.speech.Tidy.text(Dictation.clean(said), locales.first().language, period = false).ifBlank { said })
+                } catch (x: CancellationException) { throw x } catch (x: Exception) { unheard = trouble(x) }
+                hears = Hears.NOTHING
+            }
+        }
+    }
+
+    private fun withMicrophone(thinking: Boolean = true, then: () -> Unit) {
+        if (thinking && !ready) return
+        if (thinking && hidden()) { browser.notice = "Pilot doesn't work in private tabs"; return }
         val host = browser.host ?: return
-        host.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO)) { yes -> if (yes) then() else { unheard = "Allow the microphone in Android's settings for Pineapple to speak to Pilot"; browser.notice = unheard } }
+        host.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO)) { yes -> if (yes) then() else { unheard = "Allow the microphone for Pineapple in Android's settings"; browser.notice = unheard } }
     }
     private fun hidden() = browser.current?.info?.private == true || browser.privacy.here
 
@@ -240,7 +282,7 @@ class Pilot(private val context: Context, private val scope: CoroutineScope, pri
             }
         }
     }
-    private fun trouble(x: Exception) = (x as? BrainError)?.message ?: "${(hearer ?: maker)?.label ?: "Your provider"} can't be reached"
+    private fun trouble(x: Exception) = (x as? BrainError)?.message ?: (hearer ?: maker)?.let { "${it.label} can't be reached" } ?: "That didn't work. Try again"
 
     // Hands-free
 
