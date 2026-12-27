@@ -39,6 +39,7 @@ Sponsor skipping uses SponsorBlock data licensed under CC BY-NC-SA 4.0 from <htt
 - Arc, by The Browser Company: spaces, and a browser that stays out of the way.
 - The Gemini app for Android, by Google: a plain page with one glow at its foot. The colors are our own. Drawn by our own code; no picture, logo or code was taken.
 - [Inter](https://github.com/rsms/inter) by Rasmus Andersson, SIL Open Font License 1.1: the font, cut down to Latin, Greek and Cyrillic letters and the weights used here.
+- The product films in `docs/video` are drawn by our own Rust program with [png](https://crates.io/crates/png), [fontdue](https://crates.io/crates/fontdue), [rustybuzz](https://crates.io/crates/rustybuzz), [rayon](https://crates.io/crates/rayon) and [resvg](https://crates.io/crates/resvg), MIT or Apache 2.0, and encoded by FFmpeg. None of it is inside the app.
 - [Lucide](https://lucide.dev), ISC License, partly from Feather by Cole Bemis, MIT License: the icons.
 - [Simple Icons](https://simpleicons.org), CC0 1.0: the marks of well-known sites. The marks belong to their owners; showing one does not mean they had a part in this app.
 - Liquid Glass, by Apple: the Glass look. The lens is our own code.

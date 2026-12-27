@@ -1,0 +1,16 @@
+[package]
+name = "reel"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+png = "0.17"
+fontdue = "0.9"
+rustybuzz = "0.20"
+rayon = "1"
+resvg = "0.45"
+
+[profile.release]
+opt-level = 3
+debug = false
