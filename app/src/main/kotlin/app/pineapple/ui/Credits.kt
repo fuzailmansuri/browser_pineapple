@@ -18,7 +18,7 @@ private val CREDITS = listOf(
     Triple("whisper.cpp", "Georgi Gerganov and contributors. MIT. Listens on the phone", "https://github.com/ggml-org/whisper.cpp"),
     Triple("Whisper", "OpenAI. MIT. The model it downloads", "https://github.com/openai/whisper"),
     Triple("Hex", "Christopher Langton. MIT. The listening strip and the rules that tidy speech", "https://github.com/anomalyco/hex"),
-    Triple("Google Sans Flex", "Google. SIL Open Font License 1.1. The font", "https://github.com/googlefonts/googlesans-flex"),
+    Triple("Figtree", "Erik Kennedy. SIL Open Font License 1.1. The font", "https://github.com/erikdkennedy/figtree"),
     Triple("Material Symbols", "Google. Apache 2.0. The icons", "https://fonts.google.com/icons"),
     Triple("Gemini", "Google. The look follows its Android app, in our own drawing", "https://gemini.google.com"),
     Triple("memchr", "Andrew Gallant. MIT", "https://github.com/BurntSushi/memchr"),

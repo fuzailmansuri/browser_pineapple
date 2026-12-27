@@ -93,9 +93,9 @@ private val Night = darkColorScheme(
     onSurfaceVariant = Color(0xFFADA6C0), outline = Color(0xFF7F7894), outlineVariant = Color(0xFF353048), error = Color(0xFFFF8F86),
 )
 
-/** Google Sans Flex (SIL Open Font License), with the Latin letters and the weights we use. Other scripts are written in the phone's own font. */
+/** Figtree (SIL Open Font License), with the Latin letters and the weights we use. Other scripts are written in the phone's own font, and so is all of Vietnamese, as Figtree lacks some of its letters. */
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-internal val Sans = androidx.compose.ui.text.font.FontFamily(listOf(300, 400, 500, 600, 700).map { w -> androidx.compose.ui.text.font.Font(app.pineapple.R.font.sans, androidx.compose.ui.text.font.FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w))) })
+internal val Sans: androidx.compose.ui.text.font.FontFamily = if (java.util.Locale.getDefault().language == "vi") androidx.compose.ui.text.font.FontFamily.Default else androidx.compose.ui.text.font.FontFamily(listOf(300, 400, 500, 600, 700).map { w -> androidx.compose.ui.text.font.Font(app.pineapple.R.font.sans, androidx.compose.ui.text.font.FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w))) })
 
 /** Material spaces its small text widely. Closer letters read calmer in lists. */
 private val Letters = androidx.compose.material3.Typography().run {
