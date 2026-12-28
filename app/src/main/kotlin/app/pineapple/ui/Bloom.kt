@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
 
@@ -30,7 +31,7 @@ data class Bloom(val colors: List<Color> = LIGHTS) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = BloomNode(interactionSource, colors)
 }
 
-private class Drop(val at: Offset, val color: Color) { val grow = Animatable(0f); val shine = Animatable(0f) }
+private class Drop(val at: Offset, val color: Color) { val grow = Animatable(0f); val shine = Animatable(0f); val lifted = CompletableDeferred<Unit>() }
 
 private class BloomNode(private val source: InteractionSource, private val colors: List<Color>) : Modifier.Node(), DrawModifierNode {
     private val drops = mutableStateListOf<Drop>(); private var focused by mutableStateOf(false)
@@ -38,18 +39,20 @@ private class BloomNode(private val source: InteractionSource, private val color
         val held = HashMap<PressInteraction.Press, Drop>()
         coroutineScope.launch { source.interactions.collect { i ->
             when (i) {
-                is PressInteraction.Press -> { val d = Drop(i.pressPosition, colors[0]); held[i] = d; drops.add(d)
-                    launch { d.shine.animateTo(1f, tween(90)) }; launch { d.grow.animateTo(1f, tween(480, easing = LinearOutSlowInEasing)) } }
-                is PressInteraction.Release -> held.remove(i.press)?.let { fade(it) }
-                is PressInteraction.Cancel -> held.remove(i.press)?.let { fade(it) }
+                is PressInteraction.Press -> { val d = Drop(i.pressPosition, colors[0]); held[i] = d; drops.add(d); live(d) }
+                is PressInteraction.Release -> held.remove(i.press)?.lifted?.complete(Unit)
+                is PressInteraction.Cancel -> held.remove(i.press)?.lifted?.complete(Unit)
                 is FocusInteraction.Focus -> focused = true
                 is FocusInteraction.Unfocus -> focused = false
             }
         } }
     }
     override fun onDetach() { drops.clear(); focused = false }
-    // A quick tap is still seen: it lights up fully before it goes.
-    private fun fade(d: Drop) { coroutineScope.launch { d.shine.animateTo(1f, tween(90)); d.shine.animateTo(0f, tween(380)); drops.remove(d) } }
+    // One after the other, so no light can stay behind. A quick tap is still seen: it lights up fully before it goes.
+    private fun live(d: Drop) { coroutineScope.launch {
+        val grow = launch { d.grow.animateTo(1f, tween(480, easing = LinearOutSlowInEasing)) }
+        try { d.shine.animateTo(1f, tween(90)); d.lifted.await(); d.shine.animateTo(0f, tween(380)) } finally { grow.cancel(); drops.remove(d) }
+    } }
     override fun ContentDrawScope.draw() {
         drawContent()
         if (focused) drawRect(colors[0], alpha = 0.14f)
