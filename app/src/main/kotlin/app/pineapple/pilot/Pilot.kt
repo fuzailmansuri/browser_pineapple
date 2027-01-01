@@ -1,5 +1,6 @@
 package app.pineapple.pilot
 
+import app.pineapple.browser.*
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.coroutineScope

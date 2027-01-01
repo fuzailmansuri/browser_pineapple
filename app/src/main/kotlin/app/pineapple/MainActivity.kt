@@ -1,5 +1,6 @@
 package app.pineapple
 
+import app.pineapple.browser.*
 import android.view.ViewTreeObserver
 import android.os.SystemClock
 import android.os.Build
@@ -28,6 +29,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import app.pineapple.browser.Host
+import app.pineapple.core.Uploads
+import android.Manifest
+import android.content.ClipData
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import app.pineapple.ui.BrowserScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,6 +54,15 @@ class MainActivity : ComponentActivity(), Host {
     private val pickOne = registerForActivityResult(OpenDocument()) { deliver(listOfNotNull(it)) }
     private val pickMany = registerForActivityResult(OpenMultipleDocuments()) { deliver(it) }
     private val askPermissions = registerForActivityResult(RequestMultiplePermissions()) { r -> permitted?.invoke(r.values.any { it }); permitted = null }
+    private var shot: File? = null
+    private var shotTypes = emptyArray<String>()
+    private val takeShot = registerForActivityResult(StartActivityForResult()) { r ->
+        val done = picked ?: return@registerForActivityResult
+        picked = null
+        done(listOfNotNull(shot?.takeIf { r.resultCode == RESULT_OK && it.length() > 0 }?.let(Uri::fromFile)))
+    }
+    /** Whether the page that asked for a file is private. Its copies are kept apart and erased with it. */
+    private var pickedPrivately = false
     private val askRole = registerForActivityResult(StartActivityForResult()) {}
 
     override fun onCreate(state: Bundle?) {
@@ -159,12 +175,31 @@ class MainActivity : ComponentActivity(), Host {
 
     override fun fileContext() = this
 
-    override fun pickFiles(mimeTypes: Array<String>, multiple: Boolean, done: (List<Uri>) -> Unit) {
+    override fun pickFiles(mimeTypes: Array<String>, multiple: Boolean, capture: Boolean, done: (List<Uri>) -> Unit) {
         picked = done
-        // Sites may list extensions, which the picker does not understand.
-        val types = mimeTypes.filter { '/' in it }.toTypedArray().ifEmpty { arrayOf("*/*") }
-        runCatching { if (multiple) pickMany.launch(types) else pickOne.launch(types) }.onFailure { deliver(emptyList()) }
+        pickedPrivately = browser.current?.info?.private == true
+        val types = Uploads.pickerTypes(mimeTypes.toList()) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+        if (!capture || !browser.switches.camera.on || !Uploads.camera(types)) return pickFrom(types, multiple)
+        shotTypes = types.toTypedArray()
+        // An app that declares the camera permission must hold it before it may ask the camera app for a picture.
+        requestPermissions(arrayOf(Manifest.permission.CAMERA)) { ok -> if (!ok || !openCamera(types.first().startsWith("video/"))) pickFrom(types, multiple) }
     }
+
+    private fun pickFrom(types: List<String>, multiple: Boolean) {
+        runCatching { if (multiple) pickMany.launch(types.toTypedArray()) else pickOne.launch(types.toTypedArray()) }.onFailure { deliver(emptyList()) }
+    }
+
+    private fun uploads() = File(cacheDir, if (pickedPrivately) "uploads-private" else "uploads")
+
+    private fun openCamera(video: Boolean): Boolean = runCatching {
+        val file = File(uploads(), UUID.randomUUID().toString()).apply { mkdirs() }.resolve(if (video) "video.mp4" else "photo.jpg")
+        shot = file
+        val to = FileProvider.getUriForFile(this, "$packageName.files", file)
+        takeShot.launch(Intent(if (video) MediaStore.ACTION_VIDEO_CAPTURE else MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, to)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION).apply { clipData = ClipData.newRawUri("", to) })
+    }.isSuccess
+
+    override fun leave() { moveTaskToBack(true) }
 
     /** The engine reads files by path, so picked documents are copied to private storage first. */
     private fun deliver(uris: List<Uri>) {
@@ -172,7 +207,7 @@ class MainActivity : ComponentActivity(), Host {
         picked = null
         lifecycleScope.launch {
             val files = withContext(Dispatchers.IO) {
-                val root = File(cacheDir, "uploads")
+                val root = uploads()
                 root.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 60 * 60 * 1000L }?.forEach { it.deleteRecursively() }
                 uris.mapNotNull { uri ->
                     runCatching {

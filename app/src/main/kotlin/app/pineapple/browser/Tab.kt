@@ -77,6 +77,13 @@ class Tab(info: TabInfo) {
     var offered by mutableStateOf(false)
     var translated by mutableStateOf(false)
     var blocked by mutableStateOf("")
+    /** An address has been shown here. */
+    var landed = false
+    /** The last tap in this page, while redirects may still follow from it. */
+    var trail: app.pineapple.core.Trail? = null
+    /** Another app sent this page, so Back returns there. [before] is the tab that was open then. */
+    var fromApp = false
+    var before: String? = null
     /** The tab that opened this one, to return to when it closes. */
     var opener: String? = null
 }

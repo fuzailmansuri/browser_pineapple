@@ -17,7 +17,10 @@ import androidx.media3.exoplayer.dash.manifest.Representation
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser
+import app.pineapple.core.Resume
 import app.pineapple.core.Stream
+import app.pineapple.core.mediaType
+import app.pineapple.core.videoName
 import app.pineapple.core.YtFormat
 import app.pineapple.core.isTenBit
 import org.mozilla.geckoview.GeckoSession
@@ -120,7 +123,10 @@ object Saving {
         h.forEach(c::setRequestProperty)
         val ranged = from > 0 || length > 0
         if (ranged) c.setRequestProperty("Range", "bytes=$from-" + if (length > 0) "${from + length - 1}" else "")
-        if (c.responseCode !in 200..299) { c.disconnect(); throw IOException("The site refused the download (${c.responseCode})") }
+        if (c.responseCode !in 200..299) {
+            val code = c.responseCode; c.disconnect()
+            throw IOException(Resume.words(Resume.judge(0, code, null, null, null, -1, null, ""), code))
+        }
         if (ranged && c.responseCode != 206) { c.disconnect(); throw IOException("The site doesn't allow downloading parts of a file") }
         total.set(c.contentLengthLong)
         return c.inputStream
@@ -201,8 +207,11 @@ object Saving {
 }
 
 /** Saves a video in the background. Picture and sound are fetched, then joined unchanged. */
-fun saveVideo(context: Context, title: String, choice: Choice) {
+fun saveVideo(context: Context, title: String, choice: Choice, private: Boolean = Transfers.inPrivate(context)) {
     val app = context.applicationContext
+    // A ready-made file is fetched as it is, so it can pause and continue like any download.
+    val own = if (choice.type.isEmpty()) runCatching { choice.tracks()[0][0].url }.getOrNull() else null
+    if (own != null && own.startsWith("http", true)) return Transfers.fetch(app, videoName(title, own, ""), own, choice.headers, private)
     Transfers.start(app, Transfer(title) { t ->
         val temp = File(app.externalCacheDir ?: app.cacheDir, "saving-" + System.nanoTime()).apply { mkdirs() }
         try {
@@ -213,16 +222,15 @@ fun saveVideo(context: Context, title: String, choice: Choice) {
                 val before = weights.take(i).sum()
                 File(temp, "$i").also { f -> f.outputStream().buffered(1 shl 18).use { o -> Saving.fetch(track, choice.headers, o) { t.step((before + it * weights[i]).coerceAtMost(0.99f)) } } }
             }
-            // A ready-made file is kept as it came.
             val whole = choice.type.isEmpty() || choice.type.startsWith("audio")
-            val type = choice.type.ifEmpty { sniff(files[0]) }
-            val name = title.take(90) + "." + when (type) { "video/webm" -> "webm"; "audio/mp4" -> "m4a"; else -> "mp4" }
-            Transfers.save(app, name, type) { uri ->
+            val name = videoName(title, tracks[0][0].url, choice.type, if (choice.type.isEmpty()) head(files[0]) else null)
+            val type = choice.type.ifEmpty { mediaType(name) ?: "video/mp4" }
+            Transfers.save(app, name, type, private) { uri ->
                 if (whole) app.contentResolver.openOutputStream(uri)!!.use { o -> files[0].inputStream().use { it.copyTo(o, 1 shl 18) } }
                 else app.contentResolver.openFileDescriptor(uri, "rw")!!.use { Saving.join(files, it.fileDescriptor, type == "video/webm") }
             }
         } finally { temp.deleteRecursively() }
-    })
+    }.also { it.again = true; it.private = private })
 }
 
-private fun sniff(f: File): String { val b = ByteArray(12); f.inputStream().use { it.read(b) }; return if (b[0] == 0x1A.toByte() && b[1] == 0x45.toByte()) "video/webm" else "video/mp4" }
+private fun head(f: File) = ByteArray(4096).let { b -> f.inputStream().use { b.copyOf(it.read(b).coerceAtLeast(0)) } }

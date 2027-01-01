@@ -1,5 +1,6 @@
 package app.pineapple.ui
 
+import app.pineapple.browser.*
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.compose.foundation.background

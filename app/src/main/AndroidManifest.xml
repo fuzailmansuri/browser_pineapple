@@ -14,10 +14,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Lets a password manager see which site asks for a passkey. It trusts the browsers on its own list. -->
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- Backup is off because it would copy sign-in cookies off the phone. -->
     <queries>
+        <!-- To offer the app that a link belongs to. -->
+        <intent><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="https" /></intent>
         <package android:name="app.mango" />
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
@@ -74,6 +78,9 @@
             android:process=":move"
             android:taskAffinity="app.pineapple.move"
             android:windowSoftInputMode="adjustResize" />
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
+        </provider>
         <service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".TransferService" android:exported="false" android:foregroundServiceType="dataSync" />
     </application>

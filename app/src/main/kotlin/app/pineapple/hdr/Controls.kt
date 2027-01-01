@@ -4,6 +4,9 @@ import kotlin.math.sin
 import kotlin.math.PI
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.selected
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.toArgb
+import app.pineapple.core.yellowish
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeJoin
@@ -105,7 +108,20 @@ internal sealed interface Panel {
 internal class Hint(val text: String, val icon: ImageVector? = null, val level: Float? = null)
 
 @Composable
-internal fun PlayerTheme(space: Int = 0, private: Boolean = false, content: @Composable () -> Unit) = PineappleTheme(space, dark = true, private = private) { MaterialTheme(app.pineapple.ui.playerScheme(space, private), content = content) }
+internal fun PlayerTheme(space: Int = 0, private: Boolean = false, content: @Composable () -> Unit) = PineappleTheme(space, dark = true, private = private) { MaterialTheme(app.pineapple.ui.playerScheme(space, private).neverYellow(), content = content) }
+
+/** Some space colors and wallpapers come out yellow. Over a film those become white. */
+private fun ColorScheme.neverYellow(): ColorScheme {
+    fun Color.yellow() = FloatArray(3).also { android.graphics.Color.colorToHSV(toArgb(), it) }.let { yellowish(it[0], it[1]) }
+    val grey = Color(0xFF3A3A3E)
+    var s = this
+    if (s.primary.yellow()) s = s.copy(primary = Color.White, onPrimary = Color.Black)
+    if (s.tertiary.yellow()) s = s.copy(tertiary = Color.White, onTertiary = Color.Black)
+    if (s.primaryContainer.yellow()) s = s.copy(primaryContainer = grey, onPrimaryContainer = Color.White)
+    if (s.secondaryContainer.yellow()) s = s.copy(secondaryContainer = grey, onSecondaryContainer = Color.White)
+    if (s.tertiaryContainer.yellow()) s = s.copy(tertiaryContainer = grey, onTertiaryContainer = Color.White)
+    return s
+}
 
 private val Shade = Color.Black.copy(alpha = 0.72f)
 

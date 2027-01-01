@@ -1,5 +1,6 @@
 package app.pineapple.ui
 
+import app.pineapple.browser.*
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -73,7 +74,7 @@ import java.time.LocalTime
 import java.time.temporal.IsoFields
 
 /** What the menu can lead to. */
-class MenuActions(val close: () -> Unit, val find: () -> Unit, val history: () -> Unit, val downloads: () -> Unit, val settings: () -> Unit, val reader: () -> Unit = {}, val site: () -> Unit = {}, val later: () -> Unit = {}, val addons: () -> Unit = {})
+class MenuActions(val close: () -> Unit, val find: () -> Unit, val history: () -> Unit, val downloads: () -> Unit, val settings: () -> Unit, val reader: () -> Unit = {}, val site: () -> Unit = {}, val later: () -> Unit = {}, val addons: () -> Unit = {}, val oldTabs: () -> Unit = {})
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,6 +108,7 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions, scroll: androi
     Group {
         if (tab?.info?.private != true) Line("Pilot", if (browser.pilot.ready) "Tell it what to do here, or anywhere on the web" else "An assistant that works pages for you", { go.close(); browser.pilot.wanted = "" }, Symbol(Glyphs.Pilot))
         if (browser.later.isNotEmpty()) Line("Read later", "${browser.later.size} saved", go.later, Symbol(Glyphs.Bookmark))
+        if (browser.archived.isNotEmpty()) Line("Old tabs", "${browser.archived.size} closed for being unused", go.oldTabs, Symbol(Glyphs.Tabs))
         Line("Add-ons", "Dark mode for every site, password managers and more", go.addons, Symbol(Glyphs.Puzzle))
         Line("New private tab", "Locks, burns, and never remembers", { go.close(); browser.startPrivate() }, Symbol(Glyphs.Hidden))
         if (tab?.info?.private == true) {
@@ -123,7 +125,7 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions, scroll: androi
             }
             app.pineapple.browser.Addons.slug(tab.info.url)?.let { slug -> Line("Add to Pineapple", "Installs this add-on", { go.close(); browser.addons?.install(slug) }, Symbol(Glyphs.Puzzle)) }
             Line("Add to Home screen", "Opens this site like an app", onClick = { go.close(); browser.pinToHome(tab) }, leading = Symbol(Glyphs.Home))
-            Line("Pin tab", "Other tabs close after a day unused", leading = Symbol(Glyphs.Pin), trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
+            Line("Pin tab", if (browser.switches.closeOld.on) "Other tabs close after a day unused" else "Stays at the top", leading = Symbol(Glyphs.Pin), trailing = { Switch(tab.info.pinned, { browser.togglePin(tab) }) })
             Line("Desktop site", leading = Symbol(Glyphs.Desktop), trailing = { Switch(tab.desktop, { browser.toggleDesktop(tab) }) })
             if (!tab.text.isNullOrBlank() && !tab.info.private) Line("Save for later", "Keeps the words, for reading offline", { go.close(); browser.saveLater(tab) }, Symbol(Glyphs.Bookmark))
             if (!tab.text.isNullOrBlank()) Line("Reader", "Just the words. Can read them aloud", go.reader, Symbol(Glyphs.Book))
@@ -135,6 +137,7 @@ fun PageMenuContent(browser: Browser, tab: Tab?, go: MenuActions, scroll: androi
             Line("Page speed", (tab.speed ?: "Not measured yet") + ". Tap for a full test", { go.close(); browser.open("https://browserbench.org/Speedometer3.1/") }, Symbol(Glyphs.Info))
             Line("Save as a picture", "The whole page, to Downloads", { go.close(); browser.savePicture(tab) }, Symbol(Glyphs.Picture))
             Line("Save as PDF", "Goes to Downloads", { go.close(); browser.savePdf(tab) }, Symbol(Glyphs.File))
+            Line("Print", onClick = { go.close(); tab.session?.printPageContent() }, leading = Symbol(Glyphs.File))
             Line("Close tab", onClick = { go.close(); browser.dismiss(listOf(tab)) }, leading = Symbol(Glyphs.Close))
         }
     }
@@ -162,7 +165,7 @@ private fun ButtonGroupScope.Action(label: String, icon: ImageVector, enabled: B
 }) {}
 
 @Composable
-fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> Unit, onAddons: () -> Unit = {}, onClose: () -> Unit) {
+fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> Unit, onAddons: () -> Unit = {}, onOldTabs: () -> Unit = {}, onClose: () -> Unit) {
     var credits by remember { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<app.pineapple.core.Shortcut?>(null) }
@@ -192,6 +195,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
                 Look.entries.forEach { l -> Line(l.label, when (l) { Look.MATERIAL -> "Solid and calm. The fastest"; Look.CLEAR -> "Shows the most of the page"; Look.TINTED -> "Easier to read over busy pages" }, { browser.chooseLook(l) }, on = browser.look == l) { if (browser.look == l) Icon(Glyphs.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } }
             }
             FeelRows()
+            BehaviourSettings(browser, onOldTabs)
             Group("Search engine") {
                 SearchEngine.entries.forEach { e ->
                     Line(e.label, onClick = { browser.chooseSearch(e) }, on = browser.searchEngine == e) { if (browser.searchEngine == e) Icon(Glyphs.Check, "Selected", tint = MaterialTheme.colorScheme.primary) }
@@ -231,6 +235,7 @@ fun SettingsPage(browser: Browser, becomeDefault: () -> Unit, onHistory: () -> U
             }
             Group("Video and photos", "The HDR player opens a page's video outside the page. The label in its corner says HDR only for real HDR video. Everything else plays exactly as the site made it. Copy-protected video, as on Netflix, only plays in its own page or app.") {
                 Line("Download button on videos", "On the site's own player, in the corner, when its video can be saved", leading = Symbol(Glyphs.Download), trailing = { Switch(browser.saveButton, browser::chooseSaveButton) })
+                app.pineapple.TurnWideLine()
                 Line("Photos", "HDR photos open in HDR, normal ones as they are", leading = Symbol(Glyphs.Sun))
                 Line("Videos", "Tap Play or HDR beside the address once a video is playing", leading = Symbol(Glyphs.Play))
             }
@@ -319,7 +324,7 @@ fun Dialogs(browser: Browser) {
                 }
                 m.image?.let { image ->
                     Group {
-                        Line("View in HDR", onClick = { close(); browser.openPhoto(image) })
+                        app.pineapple.hdr.PhotoLine(browser, image, close)
                         Line("Save image", onClick = { close(); browser.download(image) })
                     }
                 }

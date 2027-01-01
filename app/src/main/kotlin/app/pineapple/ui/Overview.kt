@@ -1,5 +1,6 @@
 package app.pineapple.ui
 
+import app.pineapple.browser.*
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.customActions

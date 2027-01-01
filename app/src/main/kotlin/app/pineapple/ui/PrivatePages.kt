@@ -1,5 +1,6 @@
 package app.pineapple.ui
 
+import app.pineapple.browser.*
 import android.view.inputmethod.EditorInfo
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween

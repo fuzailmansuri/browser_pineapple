@@ -21,7 +21,9 @@ class Choice(val id: String, val label: String, val selected: Boolean, val enabl
 
 /** What only the activity can do. */
 interface Host {
-    fun pickFiles(mimeTypes: Array<String>, multiple: Boolean, done: (List<android.net.Uri>) -> Unit)
+    fun pickFiles(mimeTypes: Array<String>, multiple: Boolean, capture: Boolean, done: (List<android.net.Uri>) -> Unit)
+    /** Goes back to the app that was in front before. */
+    fun leave() {}
     fun requestPermissions(permissions: Array<String>, done: (Boolean) -> Unit)
     fun share(text: String)
     /** Light turned to dark, or back. */
@@ -76,7 +78,7 @@ class PagePrompts(private val ask: (Ask) -> Unit, private val host: () -> Host?)
 
     override fun onFilePrompt(s: GeckoSession, p: PromptDelegate.FilePrompt) = result { done ->
         val h = host()
-        if (h == null) done(p.dismiss()) else h.pickFiles(p.mimeTypes?.map { it.toString() }.orEmpty().toTypedArray(), p.type == PromptDelegate.FilePrompt.Type.MULTIPLE) { uris ->
+        if (h == null) done(p.dismiss()) else h.pickFiles(p.mimeTypes?.map { it.toString() }.orEmpty().toTypedArray(), p.type == PromptDelegate.FilePrompt.Type.MULTIPLE, p.capture != PromptDelegate.FilePrompt.Capture.NONE) { uris ->
             done(when {
                 uris.isEmpty() -> p.dismiss()
                 p.type == PromptDelegate.FilePrompt.Type.MULTIPLE -> p.confirm(h.fileContext(), uris.toTypedArray())

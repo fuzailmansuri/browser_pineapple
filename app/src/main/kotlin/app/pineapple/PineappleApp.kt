@@ -1,5 +1,6 @@
 package app.pineapple
 
+import app.pineapple.browser.*
 import android.app.Application
 import app.pineapple.browser.Browser
 import app.pineapple.browser.Engine

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the folders a camera writes an upload into. -->
+<paths>
+    <cache-path name="uploads" path="uploads/" />
+    <cache-path name="private" path="uploads-private/" />
+</paths>

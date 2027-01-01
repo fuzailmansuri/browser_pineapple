@@ -1,5 +1,14 @@
 package app.pineapple.ui
 
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.core.Animatable
+import app.pineapple.browser.*
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
@@ -124,7 +133,19 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, speak: 
     val ride = if (LocalGlass.current != null) Modifier.offset { val floor = bars.getBottom(this); IntOffset(0, maxOf(target.getBottom(this), floor) - maxOf(ime.getBottom(this), floor)) }
         else Modifier.graphicsLayer { val floor = bars.getBottom(this); translationY = (maxOf(target.getBottom(this), floor) - maxOf(ime.getBottom(this), floor)).toFloat() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = if (LocalGlass.current == null) 0.45f else 0.2f)).clickable(null, null, onClick = onClose).statusBarsPadding().navigationBarsPadding().windowInsetsPadding(target).padding(10.dp), Alignment.BottomCenter) {
-        Pane(ride.appear().fillMaxWidth().clickable(null, null) {}, 28f) {
+        // Pulled down, the panel goes with the finger and closes. The list of results takes its own drags first.
+        val drop = remember { Animatable(0f) }
+        val scope = rememberCoroutineScope()
+        val close by rememberUpdatedState(onClose)
+        val pull = if (!browser.switches.pullToClose.on) Modifier else Modifier.pointerInput(Unit) {
+            val speed = VelocityTracker()
+            detectVerticalDragGestures(
+                onDragStart = { speed.resetTracking() },
+                onDragEnd = { if (drop.value > 90.dp.toPx() || drop.value > 0 && speed.calculateVelocity().y > 900f) close() else scope.launch { drop.animateTo(0f) } },
+                onDragCancel = { scope.launch { drop.animateTo(0f) } },
+            ) { c, dy -> speed.addPosition(c.uptimeMillis, c.position); c.consume(); scope.launch { drop.snapTo((drop.value + dy).coerceAtLeast(0f)) } }
+        }
+        Pane(ride.appear().then(pull).offset { IntOffset(0, drop.value.roundToInt()) }.fillMaxWidth().clickable(null, null) {}, 28f) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 if (listening) Text(pilot.saying.ifEmpty { "Listening" }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.titleLarge, color = if (pilot.saying.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                 else if (speaking) pilot.unheard?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
@@ -156,12 +177,15 @@ fun CommandBar(browser: Browser, newTab: Boolean, warm: Boolean = false, speak: 
                     Icon(Glyphs.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Box(Modifier.weight(1f)) {
                         if (text.text.isEmpty()) Text("Search or ask", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        BasicTextField(
-                            text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search or enter address" }, singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Uri, ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { go(text.text) }),
-                        )
+                        // A tab about to be private asks the keyboard not to learn, as private tabs do.
+                        Untaught(private && !secret) {
+                            BasicTextField(
+                                text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search or enter address" }, singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Uri, ImeAction.Go),
+                                keyboardActions = KeyboardActions(onGo = { go(text.text) }),
+                            )
+                        }
                     }
                     // Speech may go to a speech service, so it is not offered in private.
                     if (text.text.isEmpty() && !secret && !private) IconButton(::talk) { Icon(Glyphs.Mic, "Search by voice") }

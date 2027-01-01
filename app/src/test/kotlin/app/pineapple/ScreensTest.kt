@@ -1,5 +1,6 @@
 package app.pineapple
 
+import app.pineapple.browser.*
 import app.pineapple.ui.page
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
@@ -127,7 +128,10 @@ class ScreensTest {
 
     @Test fun start() { val b = browser(null); b.start(true, engine = false); rule.waitUntil { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); b.visits.isNotEmpty() }; show(b); shot("start") }
 
+    private fun closeOld() = rule.activity.getSharedPreferences("pineapple", 0).edit().putBoolean("closeOld", true).commit()
+
     @Test fun overviewDropsDayOldTabs() {
+        closeOld()
         show(browser("3"))
         rule.onNodeWithContentDescription("Tabs").performClick()
         shot("overview")
@@ -215,9 +219,9 @@ class ScreensTest {
         rule.onNode(androidx.compose.ui.test.isToggleable()).performClick(); rule.waitForIdle(); assertEquals(false, app.pineapple.ui.Feel.light)
         app.pineapple.ui.Feel.chooseLight(true); app.pineapple.ui.Feel.chooseWave(app.pineapple.ui.Wave.DOTS)
     }
-    @Test fun settings() { val b = browser("3"); rule.setContent { PineappleTheme(0) { SettingsPage(b, {}, {}, {}, {}) } }; shot("settings") }
+    @Test fun settings() { val b = browser("3"); rule.setContent { PineappleTheme(0) { SettingsPage(b, {}, {}, {}, {}, {}) } }; shot("settings") }
 
-    private fun settingsIn(space: Int, look: app.pineapple.ui.Look, name: String) { val b = wears(browser("3"), look); rule.setContent { PineappleTheme(space) { SettingsPage(b, {}, {}, {}, {}) } }; shot(name) }
+    private fun settingsIn(space: Int, look: app.pineapple.ui.Look, name: String) { val b = wears(browser("3"), look); rule.setContent { PineappleTheme(space) { SettingsPage(b, {}, {}, {}, {}, {}) } }; shot(name) }
     @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun settingsDark() = settingsIn(0, app.pineapple.ui.Look.MATERIAL, "settings-dark")
     @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun settingsDarkGlass() = settingsIn(4, app.pineapple.ui.Look.CLEAR, "settings-dark-glass")
     @Test @Config(qualifiers = "w411dp-h890dp-night-xhdpi") fun settingsDarkWallpaper() = settingsIn(app.pineapple.ui.WALLPAPER, app.pineapple.ui.Look.TINTED, "settings-dark-wallpaper")
@@ -247,6 +251,7 @@ class ScreensTest {
     }
 
     @Test fun closingCanBeUndone() {
+        closeOld()
         val b = browser("3"); show(b)
         b.dismiss(listOf(b.tabs.first { it.id == "1" }))
         shot("undo")
@@ -277,7 +282,7 @@ class ScreensTest {
     @Test fun wallpaperKeepsSurfaces() {
         val loud = androidx.compose.material3.lightColorScheme(primary = Color(0xFF8E2A6B), onPrimary = Color.White, primaryContainer = Color(0xFFFF9BD2), onPrimaryContainer = Color(0xFF3B0028), surfaceContainer = Color(0xFFE5D0F0), onSurfaceVariant = Color(0xFF7A5A8A), outlineVariant = Color(0xFFC0A0D0))
         val s = app.pineapple.ui.accents(loud, false); assertEquals(Color.White, s.surfaceContainerLow); assertEquals(loud.primary, s.primary)
-        val b = browser("3"); rule.setContent { PineappleTheme(0) { MaterialTheme(s) { SettingsPage(b, {}, {}, {}, {}) } } }; shot("settings-loud")
+        val b = browser("3"); rule.setContent { PineappleTheme(0) { MaterialTheme(s) { SettingsPage(b, {}, {}, {}, {}, {}) } } }; shot("settings-loud")
     }
 
     @Test fun pageVideoCanBeSaved() {
@@ -287,7 +292,7 @@ class ScreensTest {
     }
 
     @Test fun wallpaperColors() {
-        val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}, {}) } }
+        val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}, {}, {}) } }
         rule.onNodeWithContentDescription("From your wallpaper").performClick()
         rule.waitForIdle()
         assertEquals(8, b.spaceOf().color)
@@ -413,6 +418,7 @@ class ScreensTest {
     private fun withPrivate(b: Browser) = listOf("1", "2").forEach { id -> val i = b.tabs.indexOfFirst { it.id == id }; b.tabs[i] = app.pineapple.browser.Tab(b.tabs[i].info.copy(private = true)).also { it.painted = true; it.blocked = "4" } }
 
     @Test fun privateStart() {
+        closeOld()
         val b = browser(null); show(b); withPrivate(b); rule.runOnUiThread { b.startPrivate() }; rule.waitForIdle(); shot("private")
         rule.onNodeWithText("Burn all").performClick(); rule.waitForIdle()
         assert(b.privateTabs().isEmpty() && b.closed.isEmpty() && b.undo == null) { "burnt tabs must not come back" }
@@ -482,6 +488,7 @@ class ScreensTest {
     }
 
     @Test fun swipeClosesAndUndoReturns() {
+        closeOld()
         val b = browser(null); show(b)
         rule.onNodeWithText("The Verge").performTouchInput { swipeUp(startY = bottom, endY = top - 400f, durationMillis = 150) }
         rule.waitUntil(5000) { b.tabs.none { it.id == "2" } }
@@ -500,6 +507,7 @@ class ScreensTest {
     }
 
     @Test fun swipeInTheTabListSurvivesAnotherTouch() {
+        closeOld()
         val b = browser(null); show(b)
         rule.onNodeWithContentDescription("Tabs").performClick()
         rule.waitForIdle()
@@ -602,6 +610,7 @@ class ScreensTest {
     }
 
     @Test fun severalTabsAtOnce() {
+        closeOld()
         val b = browser("3"); show(b); rule.onNodeWithContentDescription("Tabs").performClick(); rule.waitForIdle()
         fun card(name: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(name, substring = true) and androidx.compose.ui.test.hasClickAction()).let { all -> all[all.fetchSemanticsNodes().lastIndex] }
         card("The Verge").performTouchInput { down(center); advanceEventTime(900); up() }
@@ -632,8 +641,47 @@ class ScreensTest {
         again.chooseScripts(again.tabs.first { it.id == "2" }, true); assertEquals(emptySet<String>(), browser("3").scriptless)
     }
 
+    /** Someone updating from the version that closed old tabs silently: nothing goes until they ask for it. */
+    @Test fun oldTabsStayUnlessAskedFor() {
+        java.io.File(rule.activity.filesDir, "archive.json").delete()
+        val b = browser("3")
+        assert(b.tabs.any { it.id == "5" } && b.archived.isEmpty())
+    }
+
+    @Test fun oldTabsCanBeBroughtBackAfterARestart() {
+        java.io.File(rule.activity.filesDir, "archive.json").delete()
+        closeOld()
+        val b = browser("3")
+        assert(b.tabs.none { it.id == "5" })
+        assertEquals(listOf("5"), b.archived.map { it.tab.id })
+        // A second start reads the list from its file, with the open tabs written without the old one.
+        val store = Store(rule.activity)
+        val again = Browser(rule.activity, CoroutineScope(Dispatchers.Main.immediate), store) { error("engine") }
+        assertEquals("https://old.example", again.archived.single().tab.url)
+        again.forgetArchived(again.archived)
+        assert(again.archived.isEmpty())
+    }
+
+    /** The flag that asks a keyboard not to learn, on the field that has the focus. */
+    private fun untaught(): Boolean {
+        rule.waitForIdle()
+        val info = android.view.inputmethod.EditorInfo()
+        rule.runOnUiThread { rule.activity.window.decorView.findFocus().onCreateInputConnection(info) }
+        return info.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+    }
+
+    @Test fun tickingPrivateTabTellsTheKeyboardNotToLearn() {
+        show(browser("3"))
+        rule.onNodeWithContentDescription("Tabs").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("New tab").performClick(); rule.waitForIdle()
+        assert(!untaught())
+        rule.onNodeWithText("Private tab").performClick()
+        assert(untaught())
+    }
+
     @Test fun startsWhenAnOldTabsSiteIsToBeForgotten() {
         rule.activity.getSharedPreferences("pineapple", 0).edit().putStringSet("fleeting", setOf("old.example")).commit()
+        closeOld()
         browser("3")
         assertEquals(setOf("old.example"), rule.activity.getSharedPreferences("pineapple", 0).getStringSet("leaving", null))
     }
@@ -808,7 +856,7 @@ class ScreensTest {
     @Test fun pilotFreeKey() { val b = browser("3"); rule.setContent { PineappleTheme(0) { Surface { app.pineapple.ui.PilotContent(b.pilot, "", true, {}, {}) } } }; rule.onNodeWithText("Watch a practice flight").assertExists(); rule.onNodeWithText("Gemini").performClick(); shot("pilot-free") }
 
     @Test fun themeIsChosenInSettings() {
-        val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}, {}) } }
+        val b = browser("3"); rule.setContent { PineappleTheme(b.spaceOf().color) { SettingsPage(b, {}, {}, {}, {}, {}) } }
         rule.onNodeWithContentDescription("Ocean").performClick(); assertEquals(4, b.spaceOf().color)
         rule.onNodeWithText("Dark").performClick(); shot("settings-chosen")
         assertEquals(app.pineapple.ui.Hour.DARK, app.pineapple.ui.hour); b.chooseHour(app.pineapple.ui.Hour.PHONE)

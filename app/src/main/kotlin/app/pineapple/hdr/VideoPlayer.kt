@@ -242,9 +242,9 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
         activity.addOnPictureInPictureModeChangedListener(window)
         onDispose { activity.removeOnPictureInPictureModeChangedListener(window); activity.lifecycle.removeObserver(pause); keepPlace(); louder?.release(); remote.release(); player.release() }
     }
-    LaunchedEffect(ratio, size) { if (size > 0) activity.requestedOrientation = if (ratio > 1f) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT }
+    LaunchedEffect(ratio, size) { if (size > 0 && app.pineapple.turnsWide(activity)) activity.requestedOrientation = if (ratio > 1f) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT }
     // A paused video lets the screen turn off like anything else.
-    LaunchedEffect(playing, waiting) { activity.window.run { if (playing || waiting) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
+    LaunchedEffect(playing, waiting) { activity.window.run { if (playing || waiting && player.playWhenReady) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
     LaunchedEffect(controls) { if (controls) activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { position = player.currentPosition; length = player.duration.takeIf { it != C.TIME_UNSET } ?: 0; delay(250) } } }
     LaunchedEffect(controls, playing, touched, panel) { if (controls && playing && panel == null) { delay(4000); controls = false } }
     LaunchedEffect(hint) { hint?.let { delay(if (it.icon != null) 900 else 900 + it.text.length * 35L); hint = null } }
@@ -280,7 +280,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
             }
         }
         override fun turn() { activity.requestedOrientation = if (activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
-        override fun picture() { view?.let { v -> scope.launch { hint = Hint(if (savePicture(activity, v, wide, size, playable.title.ifEmpty { "Video" } + " " + clock(player.currentPosition).replace(':', '.'))) "Picture saved to Downloads" else "This picture can't be saved") } } }
+        override fun picture() { view?.let { v -> scope.launch { hint = Hint(if (savePicture(activity, v, wide, size, playable.title.ifEmpty { "Video" } + " " + clock(player.currentPosition).replace(':', '.'), private)) "Picture saved to Downloads" else "This picture can't be saved") } } }
         override fun save() {
             panel = Panel.Finding
             scope.launch { panel = runCatching { withContext(Dispatchers.IO) { Saving.choices(playable) } }.fold({ Panel.Save(it) }, { Panel.Failed((it as? java.io.IOException)?.message ?: "This video can't be downloaded") }) }
@@ -365,7 +365,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
                 hint = Hint("Starting download")
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { Saving.choices(playable) } }
-                        .onSuccess { all -> Saving.best(all, size, hdr == true).let { saveVideo(activity, playable.title.ifEmpty { "Video" }, it); hint = Hint("Downloading. ${it.label}") } }
+                        .onSuccess { all -> Saving.best(all, size, hdr == true).let { saveVideo(activity, playable.title.ifEmpty { "Video" }, it, private); hint = Hint("Downloading. ${it.label}") } }
                         .onFailure { panel = Panel.Failed((it as? java.io.IOException)?.message ?: "This video can't be downloaded") }
                 }
             }),
@@ -380,7 +380,7 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
                 when (open) {
                     Panel.Finding -> LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                     is Panel.Failed -> Text(open.reason, Modifier.padding(16.dp), Color.White)
-                    is Panel.Save -> SaveOptions(open.choices) { c -> panel = null; saveVideo(activity, playable.title.ifEmpty { "Video" }, c); hint = Hint("Downloading. ${c.label}") }
+                    is Panel.Save -> SaveOptions(open.choices) { c -> panel = null; saveVideo(activity, playable.title.ifEmpty { "Video" }, c, private); hint = Hint("Downloading. ${c.label}") }
                     Panel.More -> MainOptions(o, Abilities(hdr == false && canBoost, hdr == true && screenHdr && !isSoftware(pictureDecoder) && android.os.Build.VERSION.SDK_INT >= 35, view != null && size > 0, !local, youTube != null, hdr == true), act)
                     Panel.Captions -> CaptionOptions(o, act)
                     Panel.Sound -> SoundOptions(o, act)
@@ -394,11 +394,11 @@ private fun Playback(playable: Playable, startMs: Long, youTube: String?, privat
 }
 
 /** Saves what is on screen as a picture. The system turns HDR into ordinary color on the way. */
-private suspend fun savePicture(activity: ComponentActivity, view: SurfaceView, width: Int, height: Int, title: String): Boolean {
+private suspend fun savePicture(activity: ComponentActivity, view: SurfaceView, width: Int, height: Int, title: String, private: Boolean): Boolean {
     val shot = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
     val ok = suspendCancellableCoroutine { c -> runCatching { android.view.PixelCopy.request(view, shot, { c.resume(it == android.view.PixelCopy.SUCCESS) }, android.os.Handler(android.os.Looper.getMainLooper())) }.onFailure { c.resume(false) } }
     return ok && withContext(Dispatchers.IO) {
-        runCatching { Transfers.save(activity, title.take(80) + ".png", "image/png") { uri -> activity.contentResolver.openOutputStream(uri)!!.use { shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }.isSuccess
+        runCatching { Transfers.save(activity, title.take(80) + ".png", "image/png", private) { uri -> activity.contentResolver.openOutputStream(uri)!!.use { shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }.isSuccess
     }
 }
 

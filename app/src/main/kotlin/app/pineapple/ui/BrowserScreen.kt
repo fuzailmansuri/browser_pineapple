@@ -1,5 +1,6 @@
 package app.pineapple.ui
 
+import app.pineapple.browser.*
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
@@ -133,6 +134,7 @@ sealed interface Layer {
     data object Reader : Layer
     data object Later : Layer
     data object Addons : Layer
+    data object OldTabs : Layer
     data object Site : Layer
     class Pilot(val words: String) : Layer
 }
@@ -172,9 +174,13 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
         val tab = browser.current
         val shine = LocalShine.current
         val full = browser.fullScreen
+        // How far a finger travels to open the tabs, in screens. A page that follows it must travel exactly as far.
+        val follow = browser.switches.followSwipe.on
+        val reach = if (follow) 1f else 0.7f
         LaunchedEffect(browser.showDownloads) { if (browser.showDownloads) { layer = Layer.Downloads; browser.showDownloads = false } }
         LaunchedEffect(browser.pilot.wanted) { browser.pilot.wanted?.let { layer = Layer.Pilot(it); browser.pilot.wanted = null } }
         LaunchedEffect(full) { immersive(full) }
+        app.pineapple.WideVideo(browser)
         // A new page must not open behind the tab list or Settings.
         val seen = remember { intArrayOf(browser.opened) }
         LaunchedEffect(browser.opened) { if (browser.opened != seen[0]) { seen[0] = browser.opened; layer = Layer.None; if (overview.value > 0f) showOverview(false) } }
@@ -219,8 +225,8 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                             }
                         }
                     },
-                    onLift = { dy -> scope.launch { overview.snapTo((overview.value - dy / (height * 0.7f)).coerceIn(0f, 1f)) } },
-                    onLiftEnd = { v -> showOverview(v < -500f || (v < 500f && overview.value > 0.3f), -v / (height * 0.7f)) },
+                    onLift = { dy -> scope.launch { overview.snapTo((overview.value - dy / (height * reach)).coerceIn(0f, 1f)) } },
+                    onLiftEnd = { v -> showOverview(v < -500f || (v < 500f && overview.value > 0.3f * 0.7f / reach), -v / (height * reach)) },
                 )
             }
             // Under glass the page runs to the bottom edge and never changes size when the bar does.
@@ -230,7 +236,8 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                 Box(Modifier.weight(1f).fillMaxWidth().drawBehind { if (floating && tab == null) backdrop(shine, intro.value) }.padding(horizontal = if (full || floating && tab != null) 0.dp else 6.dp).then(if (floating && tab == null) Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(bottom = BAR) else Modifier)) {
                     if (tab != null) {
                         // A touch lets go of a held page, so what is under the finger is always live.
-                        Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), 0) }.pointerInput(tab) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.positionChange().getDistance() > 2f }) { tab.release(); tab.shown = true } } } }) {
+                        // Moved, never resized: the engine's surface keeps its one size.
+                        Box(Modifier.fillMaxSize().offset { IntOffset(slide.value.roundToInt(), if (follow) -(overview.value * height).roundToInt() else 0) }.pointerInput(tab) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.positionChange().getDistance() > 2f }) { tab.release(); tab.shown = true } } } }) {
                             page(tab, Modifier.fillMaxSize())
                             key(tab.id) { Held(tab); Cover(browser, tab) }
                             if (!full) { if (!floating) Corners(); Loading(tab); Pull(browser, Modifier.align(Alignment.TopCenter)) }
@@ -267,7 +274,7 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
             val context = androidx.compose.ui.platform.LocalContext.current
             val roomy = remember { !context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice }
             LaunchedEffect(tab == null) { if (roomy && tab != null) { delay(2200); snapshotFlow { tab.progress >= 1f }.first { it }; delay(300); ready = true } else ready = false }
-            val actions = remember { MenuActions({ layer = Layer.None }, { layer = Layer.Find }, { layer = Layer.History }, { layer = Layer.Downloads }, { layer = Layer.Settings }, { layer = Layer.Reader }, { layer = Layer.Site }, { layer = Layer.Later }, { layer = Layer.Addons }) }
+            val actions = remember { MenuActions({ layer = Layer.None }, { layer = Layer.Find }, { layer = Layer.History }, { layer = Layer.Downloads }, { layer = Layer.Settings }, { layer = Layer.Reader }, { layer = Layer.Site }, { layer = Layer.Later }, { layer = Layer.Addons }, { layer = Layer.OldTabs }) }
             if (layer == Layer.Menu || ready) PageMenu(browser, tab, actions, layer == Layer.Menu)
             when (val l = layer) {
                 is Layer.Command -> CommandBar(browser, l.newTab || tab == null, speak = l.speak, onLeave = { if (overviewShown) showOverview(false) }) { layer = Layer.None }
@@ -275,10 +282,11 @@ fun BrowserScreen(browser: Browser, immersive: (Boolean) -> Unit = {}, conceal: 
                 is Layer.Pilot -> PilotSheet(browser, l.words) { if (layer is Layer.Pilot) layer = Layer.None }
                 Layer.Later -> LaterPage(browser) { layer = Layer.None }
                 Layer.Addons -> AddonsPage(browser) { layer = Layer.None }
+                Layer.OldTabs -> OldTabsPage(browser) { layer = Layer.None }
                 Layer.Reader -> if (tab != null) ReaderPage(browser, tab.info.url, tab.info.title, tab.text.orEmpty()) { layer = Layer.None }
                 Layer.Site -> if (tab != null) SitePage(browser, tab) { layer = Layer.None }
                 Layer.Downloads -> DownloadsPage(browser) { layer = Layer.None }
-                Layer.Settings -> SettingsPage(browser, becomeDefault, { layer = Layer.History }, { layer = Layer.Addons }) { layer = Layer.None }
+                Layer.Settings -> SettingsPage(browser, becomeDefault, { layer = Layer.History }, { layer = Layer.Addons }, { layer = Layer.OldTabs }) { layer = Layer.None }
                 Layer.History -> HistoryPage(browser) { layer = Layer.None }
             }
             if (secret && browser.privacy.locked) Locked(browser)
@@ -351,13 +359,25 @@ private fun Page(browser: Browser, tab: Tab, modifier: Modifier, glass: Boolean)
     val cover = MaterialTheme.colorScheme.surface.toArgb()
     val haptics = LocalHapticFeedback.current
     val enough = with(LocalDensity.current) { PULL.toPx() }
-    AndroidView({ PageView(it, onPull = { d -> if (d > enough && browser.pull <= enough) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); browser.pull = d }, onLetGo = { done -> if (done && browser.pull > enough) browser.reload(); browser.pull = 0f }, onSearch = { words -> browser.current?.let { browser.searchFor(words, it) } }).also { v -> browser.view = v; if (glass) v.setDynamicToolbarMaxHeight(bar) } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
+    AndroidView({ PageView(it, onPull = { d -> if (d > enough && browser.pull <= enough) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); browser.pull = d }, onLetGo = { done -> if (done && browser.pull > enough) browser.reload(); browser.pull = 0f }, onSearch = { words -> browser.current?.let { browser.searchFor(words, it) } }).also { v -> browser.view = v; printing(browser, v); if (glass) v.setDynamicToolbarMaxHeight(bar) } }, modifier, onRelease = { if (browser.view === it) browser.view = null; it.releaseSession() }) { view ->
         val session = tab.session
         if (view.session !== session) {
             view.releaseSession()
             if (session != null) { view.coverUntilFirstPaint(cover); view.words?.let { session.selectionActionDelegate = it }; view.setSession(session) }
         }
     }
+}
+
+/** The engine prints through the view. A page asking on its own can be turned away; the menu's Print always works. */
+private fun printing(browser: Browser, view: GeckoView) {
+    view.setActivityContextDelegate { view.context }
+    val print = view.printDelegate ?: return
+    view.getPrintDelegate(object : org.mozilla.geckoview.GeckoSession.PrintDelegate {
+        override fun onPrint(session: org.mozilla.geckoview.GeckoSession) = print.onPrint(session)
+        override fun onPrint(pdf: java.io.InputStream) = print.onPrint(pdf)
+        override fun onPrintWithStatus(pdf: java.io.InputStream): org.mozilla.geckoview.GeckoResult<Boolean>? =
+            if (browser.switches.sitePrint.on) print.onPrintWithStatus(pdf) else org.mozilla.geckoview.GeckoResult.fromValue(false).also { runCatching { pdf.close() } }
+    })
 }
 
 /** Rounds the page by painting the frame over its corners, which costs nothing compared with clipping a live surface. */
@@ -433,8 +453,18 @@ private fun Start(browser: Browser) = Column(Modifier.fillMaxSize()) {
 
 /** The greeting, the open tabs and the favorites. Nothing else: the rest is one letter away. */
 @Composable
-private fun Resting(browser: Browser, modifier: Modifier) = Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.Bottom) {
-    Text(greeting(), Modifier.enter(0).fillMaxWidth().padding(top = 48.dp, bottom = 88.dp), color = MaterialTheme.colorScheme.onBackground, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp, textAlign = TextAlign.Center)
+private fun Resting(browser: Browser, modifier: Modifier): Unit = Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.Bottom) {
+    browser.switches.startOrder.filter(browser.switches::shows).forEach { part ->
+        when (part) {
+            StartPart.GREETING -> Text(greeting(), Modifier.enter(0).fillMaxWidth().padding(top = 48.dp, bottom = 88.dp), color = MaterialTheme.colorScheme.onBackground, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp, textAlign = TextAlign.Center)
+            StartPart.TABS -> OpenTabs(browser)
+            StartPart.FAVORITES -> Box(Modifier.enter(4).padding(bottom = 14.dp)) { FavoriteGrid(browser) }
+        }
+    }
+}
+
+@Composable
+private fun OpenTabs(browser: Browser) {
     val open = browser.list()
     if (open.isNotEmpty()) {
         LazyRow(Modifier.bleed(14.dp).enter(1).padding(bottom = 24.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -446,7 +476,6 @@ private fun Resting(browser: Browser, modifier: Modifier) = Column(modifier.fill
             }
         }
     }
-    Box(Modifier.enter(4).padding(bottom = 14.dp)) { FavoriteGrid(browser) }
 }
 
 @Composable
@@ -596,7 +625,7 @@ private fun Notice(browser: Browser, modifier: Modifier) {
         val say = if (glass == null) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f, false).padding(start = 20.dp, end = if (undo == null) 20.dp else 4.dp).padding(vertical = 14.dp), color = say, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-            if (undo != null) TextButton({ browser.notice = null; undo() }) { Text("Undo", color = say, fontWeight = FontWeight.Medium) }
+            if (undo != null) TextButton({ browser.notice = null; undo() }) { Text(browser.actionLabel, color = say, fontWeight = FontWeight.Medium) }
         }
     }
 }

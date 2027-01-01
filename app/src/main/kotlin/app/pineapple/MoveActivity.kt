@@ -1,5 +1,6 @@
 package app.pineapple
 
+import app.pineapple.browser.*
 import android.app.ActivityManager
 import android.content.Intent
 import android.net.Uri

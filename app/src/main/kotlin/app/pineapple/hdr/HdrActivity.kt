@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import app.pineapple.core.HdrBoost
 import kotlinx.coroutines.Dispatchers
@@ -95,11 +96,10 @@ private fun Photo(file: File) {
             contentScale = ContentScale.Fit,
         )
         Row(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)) {
-            when {
-                it.native -> Text("HDR", color = Color.White)
-                it.boosted != null -> Button({ boost = !boost }) { Text(if (boost) "Show original" else "Brighten highlights") }
-                else -> Text("This phone or Android version can't show HDR photos", color = Color.White)
-            }
+            val screen = LocalConfiguration.current.isScreenHdr
+            // On a screen without HDR there is nothing true to say or to offer.
+            if (screen && it.native) Text("HDR", color = Color.White)
+            else if (screen && it.boosted != null) Button({ boost = !boost }) { Text(if (boost) "Show original" else "Brighten highlights") }
         }
     }
 }
@@ -114,11 +114,13 @@ private fun load(file: File): Loaded {
         if (side > 4096) d.setTargetSize(maxOf(1, info.size.width * 4096 / side), maxOf(1, info.size.height * 4096 / side))
     }
     val space = bitmap.colorSpace
-    val pq = Build.VERSION.SDK_INT >= 33 && (space == ColorSpace.get(ColorSpace.Named.BT2020_PQ) || space == ColorSpace.get(ColorSpace.Named.BT2020_HLG))
+    val pq = pqOrHlg(space)
     if (Build.VERSION.SDK_INT < 34) return Loaded(bitmap, null, pq)
     if (pq || bitmap.hasGainmap()) return Loaded(bitmap, null, true)
     return Loaded(bitmap, boosted(bitmap), false)
 }
+
+internal fun pqOrHlg(space: ColorSpace?) = Build.VERSION.SDK_INT >= 33 && (space == ColorSpace.get(ColorSpace.Named.BT2020_PQ) || space == ColorSpace.get(ColorSpace.Named.BT2020_HLG))
 
 @RequiresApi(34)
 private fun boosted(source: Bitmap): Bitmap {
