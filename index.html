@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Pineapple: Android browser with ad blocker built in</title>
+<meta name="description" content="Free, open source Android browser with uBlock Origin built in, private tabs with separate cookies, add-ons, Tor and a video player. Android 10+.">
+<link rel="canonical" href="https://fuzailmansuri.github.io/browser_pineapple/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pineapple">
+<meta property="og:title" content="Pineapple: Android browser with ad blocker built in">
+<meta property="og:description" content="Free, open source Android browser with uBlock Origin built in, private tabs with separate cookies, add-ons, Tor and a video player. Android 10+.">
+<meta property="og:url" content="https://fuzailmansuri.github.io/browser_pineapple/">
+<meta property="og:image" content="https://fuzailmansuri.github.io/browser_pineapple/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pineapple: Android browser with ad blocker built in">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pineapple: Android browser with ad blocker built in">
+<meta name="twitter:description" content="Free, open source Android browser with uBlock Origin built in, private tabs with separate cookies, add-ons, Tor and a video player. Android 10+.">
+<meta name="twitter:image" content="https://fuzailmansuri.github.io/browser_pineapple/social.png">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffd65a">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f4a3e">
+<link rel="icon" href="icon.png">
+<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Pineapple", "description": "Free, open source Android browser with uBlock Origin built in, private tabs with separate cookies, add-ons, Tor and a video player. Android 10+.", "url": "https://fuzailmansuri.github.io/browser_pineapple/", "applicationCategory": "BrowserApplication", "operatingSystem": "Android 10 or later", "downloadUrl": "https://github.com/fuzailmansuri/browser_pineapple/releases/latest", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Which Android browser has uBlock Origin built in?", "acceptedAnswer": {"@type": "Answer", "text": "Pineapple ships with the full uBlock Origin turned on. It uses GeckoView, the engine of Firefox for Android."}}, {"@type": "Question", "name": "Does Chrome on Android have an ad blocker or extensions?", "acceptedAnswer": {"@type": "Answer", "text": "Chrome on Android has no full ad blocker and does not take extensions. A browser such as Pineapple, Brave or Firefox is the usual way round that."}}, {"@type": "Question", "name": "Can I download videos with it?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, for files and common streaming formats, and YouTube. Live and copy-protected video cannot be saved."}}, {"@type": "Question", "name": "Does Pineapple sync with my computer?", "acceptedAnswer": {"@type": "Answer", "text": "No. It can import Chrome history and bookmarks from a Google Takeout file, and make a password-locked backup."}}, {"@type": "Question", "name": "Is it free and open source?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, under the GPL 3.0."}}, {"@type": "Question", "name": "How do I install it?", "acceptedAnswer": {"@type": "Answer", "text": "Download the APK from the releases page, open it on your phone and allow your browser to install apps when Android asks."}}]}</script>
+<style>@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:400 800;font-display:swap}:root{color-scheme:light dark;--bg:#fbf8ee;--fg:#17241f;--mute:#4d5c55;--accent:#0b5c4c;--on:#ffffff;--field:#ffd65a;--onfield:#10261f;--tint:#f3ecd4}@media(prefers-color-scheme:dark){:root{--bg:#0b1613;--fg:#eef4ef;--mute:#a9bbb2;--accent:#ffd65a;--on:#10261f;--field:#0f4a3e;--onfield:#fff6d8;--tint:#12231e}}*{box-sizing:border-box;margin:0;padding:0}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{font:400 1.0625rem/1.6 Inter,system-ui,sans-serif;background:var(--bg);color:var(--fg);overflow-wrap:break-word}a{color:var(--accent);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:3px solid currentColor;outline-offset:3px;border-radius:4px}.skip{position:absolute;left:-999px}.skip:focus{left:1rem;top:1rem;background:var(--bg);padding:.75rem;z-index:1}.w{width:min(100% - 2.5rem,68rem);margin-inline:auto}h1,h2,h3{line-height:1.12;text-wrap:balance;letter-spacing:-.02em}h1{font-size:clamp(2.1rem,1.2rem + 4vw,4rem);font-weight:800}h2{font-size:clamp(1.6rem,1.2rem + 1.6vw,2.4rem);font-weight:750}h3{font-size:1.15rem;font-weight:700;letter-spacing:-.01em}p{text-wrap:pretty;max-width:62ch}header.top{background:var(--field);color:var(--onfield);border-radius:0 0 3rem 3rem;padding:1rem 0 3rem}header.top a:not(.get){color:inherit}nav{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-weight:650}nav a{display:inline-block;padding:.75rem 0}.hero{display:grid;gap:2rem;margin-top:1.5rem;align-items:center}.hero>div{display:grid;gap:1.25rem;justify-items:start}.lede{font-size:1.2rem}.mark{display:grid;place-items:center;width:min(11rem,45vw);aspect-ratio:1;order:-1}.mark>*{grid-area:1/1}.mark svg.s{width:100%;height:100%;fill:var(--bg)}.mark img{width:62%;height:auto}.get{display:inline-flex;align-items:center;min-height:3.5rem;padding:.9rem 2rem;border-radius:2rem;background:var(--onfield);color:var(--field);font-weight:700;text-decoration:none;transition:border-radius .2s}.get:hover,.get:active{border-radius:1rem}.small{font-size:.95rem}@media(min-width:52rem){.hero{grid-template-columns:1fr auto}.mark{order:0;width:18rem}}section{padding:3.5rem 0 0}section>h2{margin-bottom:1.5rem}.shots{display:flex;flex-wrap:wrap;justify-content:center;gap:1.25rem}.shots img{width:min(100%,17rem);height:auto;border-radius:2rem;border:1px solid color-mix(in srgb,var(--fg) 18%,transparent)}.shots img.wide{width:100%;border:0;border-radius:1.5rem}.does{display:grid;gap:1.75rem 3rem;list-style:none}.does li{display:grid;gap:.35rem;align-content:start}.does p,.vs p{color:var(--mute)}@media(min-width:44rem){.does{grid-template-columns:1fr 1fr}}.vs>div{display:grid;gap:.5rem;padding:1.5rem 0;border-top:1px solid color-mix(in srgb,var(--fg) 16%,transparent)}.vs b{color:var(--fg)}@media(min-width:52rem){.vs>div{grid-template-columns:14rem 1fr 1fr;gap:2rem}}.two{display:grid;gap:0 3rem}@media(min-width:52rem){.two{grid-template-columns:1fr 1fr}}ul.plain{padding-left:1.2rem;display:grid;gap:.6rem}details{background:var(--tint);border-radius:1.75rem;margin-bottom:.5rem}details[open]{border-radius:1rem}summary{cursor:pointer;font-weight:650;padding:1rem 1.4rem;min-height:3.5rem}details p{padding:0 1.4rem 1.2rem}footer{margin-top:4rem;background:var(--tint);border-radius:3rem 3rem 0 0;padding:2.5rem 0 3rem}footer .w{display:grid;gap:.75rem}footer a{display:inline-block;padding:.35rem 0}@media(prefers-reduced-motion:reduce){*{transition:none!important}}</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="w">
+<nav aria-label="Site"><a href="https://fuzailmansuri.github.io/">All five apps</a><a href="https://github.com/fuzailmansuri/browser_pineapple">Source on GitHub</a></nav>
+<div class="hero">
+<div class="mark" aria-hidden="true"><svg class="s" viewBox="0 0 200 200"><path d="M100.0 8.0L104.0 8.4L107.9 9.5L111.7 11.2L115.3 13.1L118.8 15.1L122.3 16.9L125.7 18.4L129.3 19.4L133.1 20.1L137.1 20.5L141.1 21.0L145.2 21.7L149.1 22.9L152.7 24.7L155.9 27.1L158.7 30.1L160.9 33.5L162.8 37.2L164.5 40.9L166.1 44.5L168.0 47.8L170.1 50.9L172.7 53.7L175.5 56.4L178.5 59.1L181.5 62.0L184.1 65.2L186.3 68.6L187.7 72.3L188.4 76.3L188.5 80.4L188.0 84.5L187.2 88.5L186.4 92.4L185.8 96.3L185.6 100.0L185.8 103.7L186.4 107.6L187.2 111.5L188.0 115.5L188.5 119.6L188.4 123.7L187.7 127.7L186.3 131.4L184.1 134.8L181.5 138.0L178.5 140.9L175.5 143.6L172.7 146.3L170.1 149.1L168.0 152.2L166.1 155.5L164.5 159.1L162.8 162.8L160.9 166.5L158.7 169.9L155.9 172.9L152.7 175.3L149.1 177.1L145.2 178.3L141.1 179.0L137.1 179.5L133.1 179.9L129.3 180.6L125.7 181.6L122.3 183.1L118.8 184.9L115.3 186.9L111.7 188.8L107.9 190.5L104.0 191.6L100.0 192.0L96.0 191.6L92.1 190.5L88.3 188.8L84.7 186.9L81.2 184.9L77.7 183.1L74.3 181.6L70.7 180.6L66.9 179.9L62.9 179.5L58.9 179.0L54.8 178.3L50.9 177.1L47.3 175.3L44.1 172.9L41.3 169.9L39.1 166.5L37.2 162.8L35.5 159.1L33.9 155.5L32.0 152.2L29.9 149.1L27.3 146.3L24.5 143.6L21.5 140.9L18.5 138.0L15.9 134.8L13.7 131.4L12.3 127.7L11.6 123.7L11.5 119.6L12.0 115.5L12.8 111.5L13.6 107.6L14.2 103.7L14.4 100.0L14.2 96.3L13.6 92.4L12.8 88.5L12.0 84.5L11.5 80.4L11.6 76.3L12.3 72.3L13.7 68.6L15.9 65.2L18.5 62.0L21.5 59.1L24.5 56.4L27.3 53.7L29.9 50.9L32.0 47.8L33.9 44.5L35.5 40.9L37.2 37.2L39.1 33.5L41.3 30.1L44.1 27.1L47.3 24.7L50.9 22.9L54.8 21.7L58.9 21.0L62.9 20.5L66.9 20.1L70.7 19.4L74.3 18.4L77.7 16.9L81.2 15.1L84.7 13.1L88.3 11.2L92.1 9.5L96.0 8.4Z"/></svg><img src="icon.png" alt="" width="192" height="192"></div>
+<div>
+<h1>Pineapple: an Android browser with an ad blocker built in</h1>
+<p class="lede">Pineapple is a free, open source browser on Firefox&#x27;s engine, with uBlock Origin running before the first page loads.</p>
+<a class="get" href="https://github.com/fuzailmansuri/browser_pineapple/releases/latest">Download Pineapple</a>
+<p class="small">APK from GitHub releases. Android 10 or later, 64-bit ARM.</p>
+</div>
+</div>
+</div></header>
+<main id="main" class="w">
+<section aria-label="Screens"><div class="shots">
+<img src="img/start-tabs.webp" alt="Pineapple&#x27;s start page with a greeting, open tabs and favorite sites" width="548" height="1187" loading="lazy">
+<img src="img/private.webp" alt="The private tabs screen with Burn all, Tor and lock switches" width="548" height="1187" loading="lazy">
+<img src="img/menu.webp" alt="The page menu with Pilot, add-ons, private tab and the ad blocker" width="548" height="1187" loading="lazy">
+</div></section>
+<section><h2>What Pineapple does</h2><ul class="does">
+<li><h3>Blocks ads and trackers</h3><p>The full uBlock Origin is built in. You do not install anything.</p></li>
+<li><h3>Takes Firefox add-ons</h3><p>Add them from Mozilla&#x27;s site. They do not run in private tabs.</p></li>
+<li><h3>Keeps private tabs apart</h3><p>Each private tab has its own cookies. They can lock when you leave, be erased with Burn, and go through Tor with one switch.</p></li>
+<li><h3>Plays web video in its own player</h3><p>Quality, speed, captions, sleep timer and a floating window, on sites whose video it can read.</p></li>
+<li><h3>Saves files and page videos</h3><p>Pause, continue and retry where the site allows it. Not live or copy-protected video.</p></li>
+<li><h3>Sorts tabs into spaces</h3><p>Each space has its own color and, if you like, its own sign-ins.</p></li>
+<li><h3>Finds pages by what they said</h3><p>Search your history for words that were on the page. It happens on the phone.</p></li>
+<li><h3>Can work a page for you</h3><p>Pilot uses the AI provider or model you choose, and asks before it buys, sends, deletes or agrees. It is optional.</p></li>
+</ul></section>
+<section><h2>Pineapple and the alternatives</h2><p>Browsers change often.</p><div class="vs">
+<div><h3>Chrome</h3><p><b>For Pineapple:</b> Chrome for Android has no full ad blocker and takes no extensions. Its private tabs share one set of cookies.</p><p><b>For them:</b> Chrome has sync, passwords, passkeys and Google Play updates. Pineapple does not.</p></div>
+<div><h3>Brave</h3><p><b>For Pineapple:</b> Pineapple runs the full uBlock Origin and Firefox add-ons, and has Tor on the phone.</p><p><b>For them:</b> Brave also blocks ads, syncs with a computer and is on Google Play.</p></div>
+<div><h3>Firefox</h3><p><b>For Pineapple:</b> uBlock Origin is there from the first start, and private tabs do not share sign-ins.</p><p><b>For them:</b> Firefox has sync and gets engine updates straight from Mozilla, and it takes the same add-ons.</p></div>
+</div></section>
+<div class="two">
+<section><h2>What it can't do</h2><ul class="plain">
+<li>Sync tabs or bookmarks between devices.</li>
+<li>Be relied on for passkeys.</li>
+<li>Save passwords itself. Use your phone&#x27;s password app or an add-on.</li>
+<li>Install on 32-bit phones or Android 9 and older.</li>
+<li>Update through Google Play. It is not listed there.</li>
+<li>It is an early release, so keep another browser around.</li>
+</ul></section>
+<div><section><h2>Requirements</h2><p>Android 10 or later, 64-bit ARM.</p></section>
+<section><h2>Privacy</h2><p>No account, no analytics and no server of ours.</p><p>Some features ask others, such as search suggestions and a daily update check on GitHub. They can be turned off. <a href="https://github.com/fuzailmansuri/browser_pineapple/blob/HEAD/docs/privacy.md">Every address it contacts</a>.</p></section></div>
+</div>
+<section><h2>Questions</h2>
+<details><summary>Which Android browser has uBlock Origin built in?</summary><p>Pineapple ships with the full uBlock Origin turned on. It uses GeckoView, the engine of Firefox for Android.</p></details>
+<details><summary>Does Chrome on Android have an ad blocker or extensions?</summary><p>Chrome on Android has no full ad blocker and does not take extensions. A browser such as Pineapple, Brave or Firefox is the usual way round that.</p></details>
+<details><summary>Can I download videos with it?</summary><p>Yes, for files and common streaming formats, and YouTube. Live and copy-protected video cannot be saved.</p></details>
+<details><summary>Does Pineapple sync with my computer?</summary><p>No. It can import Chrome history and bookmarks from a Google Takeout file, and make a password-locked backup.</p></details>
+<details><summary>Is it free and open source?</summary><p>Yes, under the GPL 3.0.</p></details>
+<details><summary>How do I install it?</summary><p>Download the APK from the releases page, open it on your phone and allow your browser to install apps when Android asks.</p></details>
+</section>
+</main>
+<footer><div class="w">
+<h2>Licence and credits</h2>
+<p>Pineapple is free software under the <a href="https://github.com/fuzailmansuri/browser_pineapple/blob/HEAD/LICENSE">GPL 3.0</a>. Uses Mozilla&#x27;s GeckoView, uBlock Origin by Raymond Hill and contributors, Tor, and Android&#x27;s Media3.</p>
+<p>Font: Inter by Rasmus Andersson, <a href="OFL.txt">SIL Open Font License</a>.</p>
+<p><a href="https://github.com/fuzailmansuri/browser_pineapple/blob/HEAD/CREDITS.md">Full credits</a> · <a href="https://github.com/fuzailmansuri/browser_pineapple">Source code</a> · <a href="https://github.com/fuzailmansuri/browser_pineapple/issues">Report a problem</a></p>
+<p>Built with AI assistance. This page sets no cookies and loads nothing from other sites.</p>
+</div></footer>
+</body>
+</html>
